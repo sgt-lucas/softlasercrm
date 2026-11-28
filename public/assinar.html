@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Assinar contrato</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/css/publico.css">
+</head>
+<body>
+<main class="box wide">
+  <div class="brand"><span class="brand-mark" aria-hidden="true"></span><div><b id="clinica">Soft Laser</b><small>Contrato de prestação de serviços</small></div></div>
+  <div id="msg" class="msg" role="alert" hidden></div>
+  <form id="f" hidden>
+    <div style="display:flex;flex-direction:column;gap:14px">
+      <p class="muted">Leia o contrato até o fim. Depois confira seu nome, assine no quadro com o dedo (ou o mouse) e toque em Assinar.</p>
+      <p id="menor" class="msg info" hidden>Cliente menor de idade: quem assina é o representante legal.</p>
+      <div class="contrato" id="texto"></div>
+      <label>Nome completo de quem assina<input type="text" name="nome" required autocomplete="name"></label>
+      <label>CPF<input type="text" name="cpf" inputmode="numeric" autocomplete="off"></label>
+      <div><label style="margin-bottom:4px">Assinatura</label><canvas class="sig" id="sig" width="700" height="180" aria-label="Quadro de assinatura"></canvas>
+        <button type="button" class="btn" id="limpar" style="margin-top:6px;padding:6px 10px">Limpar assinatura</button></div>
+      <label class="chk"><input type="checkbox" name="aceite"> Li e concordo com os termos do contrato</label>
+      <button class="btn primary" type="submit">Assinar contrato</button>
+      <p class="muted" style="font-size:.8rem">Ao assinar, registramos data, hora, endereço IP e o aparelho usado, junto com um código que identifica o texto assinado (assinatura eletrônica, Lei 14.063/2020).</p>
+    </div>
+  </form>
+</main>
+<script src="/js/assinar.js"></script>
+</body>
+</html>

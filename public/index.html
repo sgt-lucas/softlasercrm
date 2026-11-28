@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Soft Laser CRM</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><div><b id="brandName">Soft Laser</b><small>Depilação a laser</small></div></div>
+    <nav class="nav" id="nav" aria-label="Menu principal"></nav>
+    <button type="button" class="acct-mini" id="acctMini" data-act="conta" aria-label="Minha conta" hidden></button>
+    <div class="side-foot" id="sideFoot"></div>
+  </aside>
+  <main class="main" id="main">
+    <div class="empty"><b>Carregando a clínica…</b>Conectando ao servidor.</div>
+  </main>
+</div>
+<div id="modalRoot"></div>
+<div id="printArea"></div>
+<script src="/js/dados.js"></script>
+<script src="/js/app.js"></script>
+</body>
+</html>

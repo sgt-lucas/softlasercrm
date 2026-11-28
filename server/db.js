@@ -1,0 +1,130 @@
+// Acesso ao banco. Duas opções com o mesmo SQL:
+//  - PostgreSQL (quando DATABASE_URL está definida), para Docker e servidor;
+//  - PGlite (PostgreSQL embutido, salvo na pasta ./dados), para testar no PC sem instalar banco.
+import fs from 'node:fs';
+import pg from 'pg';
+
+const MIGRACOES = [
+  `create table if not exists docs (
+     col text not null,
+     id text not null,
+     data jsonb not null,
+     criado_em timestamptz not null default now(),
+     atualizado_em timestamptz not null default now(),
+     atualizado_por text,
+     primary key (col, id)
+   );
+   create table if not exists usuarios (
+     id text primary key,
+     login text not null unique,
+     nome text not null,
+     senha_hash text not null,
+     is_owner boolean not null default false,
+     membro_id text,
+     ativo boolean not null default true,
+     trocar_senha boolean not null default false,
+     falhas int not null default 0,
+     bloqueado_ate timestamptz,
+     ultimo_login timestamptz,
+     criado_em timestamptz not null default now()
+   );
+   create table if not exists sessoes (
+     token_hash text primary key,
+     usuario_id text not null references usuarios(id) on delete cascade,
+     criado_em timestamptz not null default now(),
+     expira_em timestamptz not null,
+     ip text,
+     user_agent text
+   );
+   create table if not exists historico (
+     id bigserial primary key,
+     em timestamptz not null default now(),
+     usuario_id text,
+     usuario_nome text,
+     acao text not null,
+     col text,
+     doc_id text,
+     antes jsonb,
+     depois jsonb,
+     ip text
+   );
+   create index if not exists historico_em on historico (em desc);
+   create table if not exists links_assinatura (
+     token_hash text primary key,
+     col text not null,
+     doc_id text not null,
+     texto text not null,
+     texto_hash text not null,
+     criado_por text,
+     criado_em timestamptz not null default now(),
+     expira_em timestamptz not null,
+     usado_em timestamptz
+   );
+   create table if not exists webhook_eventos (
+     id bigserial primary key,
+     provedor text not null,
+     recebido_em timestamptz not null default now(),
+     valido boolean not null,
+     resultado text,
+     payload jsonb,
+     headers jsonb
+   );`,
+];
+
+function envolver(exec, query, tx, close, tipo) {
+  return {
+    tipo,
+    query: (sql, params) => query(sql, params),
+    exec,
+    tx,
+    close,
+  };
+}
+
+export async function abrirBanco(cfg) {
+  let db;
+  if (cfg.databaseUrl) {
+    const pool = new pg.Pool({ connectionString: cfg.databaseUrl, max: 10 });
+    db = envolver(
+      (sql) => pool.query(sql),
+      (sql, p) => pool.query(sql, p),
+      async (fn) => {
+        const c = await pool.connect();
+        try {
+          await c.query('begin');
+          const r = await fn({ query: (s, p) => c.query(s, p) });
+          await c.query('commit');
+          return r;
+        } catch (e) {
+          await c.query('rollback').catch(() => {});
+          throw e;
+        } finally {
+          c.release();
+        }
+      },
+      () => pool.end(),
+      'postgres',
+    );
+  } else {
+    const { PGlite } = await import('@electric-sql/pglite');
+    let alvo = cfg.dataDir;
+    if (alvo !== 'memory://') fs.mkdirSync(alvo, { recursive: true });
+    const lite = alvo === 'memory://' ? new PGlite() : new PGlite(alvo);
+    await lite.waitReady;
+    db = envolver(
+      (sql) => lite.exec(sql),
+      (sql, p) => lite.query(sql, p),
+      (fn) => lite.transaction((t) => fn({ query: (s, p) => t.query(s, p) })),
+      () => lite.close(),
+      'pglite',
+    );
+  }
+  await db.exec('create table if not exists migracoes (n int primary key, em timestamptz not null default now())');
+  const feitas = new Set((await db.query('select n from migracoes')).rows.map((r) => r.n));
+  for (let i = 0; i < MIGRACOES.length; i++) {
+    if (feitas.has(i + 1)) continue;
+    await db.exec(MIGRACOES[i]);
+    await db.query('insert into migracoes (n) values ($1)', [i + 1]);
+  }
+  return db;
+}

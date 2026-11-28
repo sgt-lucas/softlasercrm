@@ -1,0 +1,187 @@
+// Integrações: assinatura de contrato por link, busca de CEP e baixa automática de pagamentos.
+import os from 'node:os';
+import crypto from 'node:crypto';
+import { token, sha256 } from '../seguranca.js';
+import { podeEscrever, papelDoUsuario } from '../permissions.js';
+import { idValido } from '../store.js';
+
+// No PC, "localhost" só abre no próprio PC. Para o celular da cliente na mesma rede Wi-Fi,
+// troca pelo endereço do PC na rede local.
+function enderecoLocal() {
+  for (const lista of Object.values(os.networkInterfaces())) {
+    for (const i of lista || []) {
+      if (i.family === 'IPv4' && !i.internal && /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(i.address)) return i.address;
+    }
+  }
+  return null;
+}
+
+export function urlBase(req, cfg) {
+  if (cfg.publicUrl) return cfg.publicUrl;
+  const host = String(req.headers.host || 'localhost');
+  const [nome, porta] = host.split(':');
+  if (['localhost', '127.0.0.1', '::1'].includes(nome)) {
+    const ip = enderecoLocal();
+    if (ip) return `${req.protocol}://${ip}${porta ? ':' + porta : ''}`;
+  }
+  return `${req.protocol}://${host}`;
+}
+
+const STATUS_PAGO = new Set(['paid', 'pago', 'approved', 'aprovado', 'confirmed', 'confirmado', 'received', 'recebido', 'settled', 'liquidado', 'completed', 'concluido', 'succeeded', 'captured']);
+
+// Procura um campo em vários nomes possíveis, inclusive dentro de objetos (data.x, payment.x…).
+function achar(obj, nomes, prof = 0) {
+  if (!obj || typeof obj !== 'object' || prof > 3) return undefined;
+  for (const n of nomes) if (obj[n] != null && typeof obj[n] !== 'object') return obj[n];
+  for (const v of Object.values(obj)) {
+    if (v && typeof v === 'object') {
+      const r = achar(v, nomes, prof + 1);
+      if (r !== undefined) return r;
+    }
+  }
+  return undefined;
+}
+
+export default async function rotasIntegracoes(app, { db, cfg, store }) {
+  // ---------- Assinatura de contrato por link ----------
+  // A recepção gera o link no sistema e envia por WhatsApp; a cliente lê e assina no celular.
+  app.post('/api/contratos/link', async (req, reply) => {
+    const { col, id, texto } = req.body || {};
+    if (!['vendas', 'pacotes'].includes(col) || !idValido(id)) return reply.code(400).send({ erro: 'Venda inválida.' });
+    if (!podeEscrever(col, papelDoUsuario(req.usuario, store.config()), store.config())) {
+      return reply.code(403).send({ erro: 'Seu perfil não pode enviar contratos.', codigo: 'permissao' });
+    }
+    const doc = await store.obter(col, id);
+    if (!doc) return reply.code(404).send({ erro: 'Venda não encontrada.' });
+    if (doc.contrato?.status === 'assinado') return reply.code(409).send({ erro: 'Este contrato já está assinado.' });
+    const t = String(texto || '').trim();
+    if (t.length < 50 || t.length > 50000) return reply.code(400).send({ erro: 'Texto do contrato inválido.' });
+    const tk = token(24);
+    const expira = new Date(Date.now() + 7 * 24 * 3600e3);
+    await db.query(
+      'insert into links_assinatura (token_hash, col, doc_id, texto, texto_hash, criado_por, expira_em) values ($1,$2,$3,$4,$5,$6,$7)',
+      [sha256(tk), col, id, t, sha256(t), req.usuario.id, expira],
+    );
+    await store.gravar(col, id, (antigo) => ({ ...antigo, contrato: { ...(antigo.contrato || {}), linkEnviadoEm: new Date().toISOString() } }),
+      { usuario: req.usuario, ip: req.ip, acao: 'gerou link de assinatura' });
+    return { ok: true, url: `${urlBase(req, cfg)}/assinar/${tk}`, expiraEm: expira };
+  });
+
+  async function linkValido(tk) {
+    const { rows } = await db.query('select * from links_assinatura where token_hash = $1', [sha256(tk)]);
+    const l = rows[0];
+    if (!l) return { erro: 'Link inválido.', code: 404 };
+    if (l.usado_em) return { erro: 'Este contrato já foi assinado. Obrigado!', code: 410, assinado: true };
+    if (new Date(l.expira_em) < new Date()) return { erro: 'Este link expirou. Peça um novo à clínica.', code: 410 };
+    return { l };
+  }
+
+  const limitePublico = { config: { rateLimit: { max: 30, timeWindow: '1 minute' } } };
+
+  app.get('/api/publico/contrato/:token', limitePublico, async (req, reply) => {
+    const r = await linkValido(req.params.token);
+    if (r.erro) return reply.code(r.code).send({ erro: r.erro, assinado: !!r.assinado });
+    const doc = await store.obter(r.l.col, r.l.doc_id);
+    if (!doc) return reply.code(404).send({ erro: 'Contrato não encontrado.' });
+    const cliente = doc.clienteId ? await store.obter('clientes', doc.clienteId) : null;
+    const idade = cliente?.nasc ? Math.floor((Date.now() - new Date(cliente.nasc).getTime()) / (365.25 * 864e5)) : null;
+    const menor = idade != null && idade < 18 && cliente?.resp?.nome;
+    return {
+      clinica: store.config().nome || 'Soft Laser',
+      texto: r.l.texto,
+      nome: menor ? cliente.resp.nome : (cliente?.nome || ''),
+      menor: !!menor,
+    };
+  });
+
+  app.post('/api/publico/contrato/:token', { ...limitePublico, bodyLimit: 1024 * 1024 }, async (req, reply) => {
+    const r = await linkValido(req.params.token);
+    if (r.erro) return reply.code(r.code).send({ erro: r.erro });
+    const { nome, cpf, assinatura, aceite } = req.body || {};
+    if (aceite !== true) return reply.code(400).send({ erro: 'Marque que leu e concorda com o contrato.' });
+    if (String(nome || '').trim().length < 3) return reply.code(400).send({ erro: 'Informe seu nome completo.' });
+    if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(String(assinatura || '')) || assinatura.length > 600000) {
+      return reply.code(400).send({ erro: 'Faça sua assinatura no quadro.' });
+    }
+    const { l } = r;
+    const agora = new Date().toISOString();
+    const usou = await db.query('update links_assinatura set usado_em = now() where token_hash = $1 and usado_em is null returning token_hash', [l.token_hash]);
+    if (!usou.rows.length) return reply.code(410).send({ erro: 'Este contrato já foi assinado.' });
+    await store.gravar(l.col, l.doc_id, (antigo) => {
+      if (!antigo) throw Object.assign(new Error('sumiu'), { status: 404 });
+      return {
+        ...antigo,
+        contrato: {
+          ...(antigo.contrato || {}),
+          status: 'assinado', assinadoEm: agora, via: 'link',
+          nomeAssinante: String(nome).trim().slice(0, 200), cpfAssinante: String(cpf || '').trim().slice(0, 20),
+          assinatura, texto: l.texto, textoSha256: l.texto_hash,
+          ip: req.ip, navegador: String(req.headers['user-agent'] || '').slice(0, 300),
+        },
+      };
+    }, { usuario: { id: null, nome: `Cliente (link): ${String(nome).trim().slice(0, 80)}` }, ip: req.ip, acao: 'assinou o contrato pelo link' });
+    return { ok: true };
+  });
+
+  // ---------- Busca de endereço pelo CEP (ViaCEP) ----------
+  app.get('/api/cep/:cep', async (req, reply) => {
+    const cep = String(req.params.cep || '').replace(/\D/g, '');
+    if (cep.length !== 8) return reply.code(400).send({ erro: 'CEP precisa ter 8 números.' });
+    try {
+      const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal: AbortSignal.timeout(6000) });
+      const j = await r.json();
+      if (j.erro) return reply.code(404).send({ erro: 'CEP não encontrado.' });
+      return { logradouro: j.logradouro || '', bairro: j.bairro || '', cidade: j.localidade || '', uf: j.uf || '' };
+    } catch {
+      return reply.code(502).send({ erro: 'Não foi possível consultar o CEP agora.' });
+    }
+  });
+
+  // ---------- Baixa automática: webhooks PagoLivre e Afinz ----------
+  // IMPORTANTE: formato genérico até recebermos a documentação oficial dos dois provedores.
+  // Segurança: exige o segredo configurado (WEBHOOK_SECRET_PAGOLIVRE / WEBHOOK_SECRET_AFINZ),
+  // enviado como assinatura HMAC-SHA256 do corpo (cabeçalho x-signature) ou como ?token= na URL.
+  app.post('/api/webhooks/:provedor', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const provedor = String(req.params.provedor);
+    if (!['pagolivre', 'afinz'].includes(provedor)) return reply.code(404).send({ erro: 'Provedor desconhecido.' });
+    const segredo = cfg.webhookSecrets[provedor];
+    const cabecalhos = { 'content-type': req.headers['content-type'], 'user-agent': req.headers['user-agent'] };
+    const registrar = (valido, resultado) => db.query(
+      'insert into webhook_eventos (provedor, valido, resultado, payload, headers) values ($1,$2,$3,$4::jsonb,$5::jsonb)',
+      [provedor, valido, resultado, JSON.stringify(req.body ?? null), JSON.stringify(cabecalhos)],
+    );
+    if (!segredo) { await registrar(false, 'segredo não configurado'); return reply.code(503).send({ erro: 'Integração não configurada.' }); }
+    const assinatura = String(req.headers['x-signature'] || req.headers['x-hub-signature-256'] || '').replace(/^sha256=/, '');
+    const esperado = crypto.createHmac('sha256', segredo).update(req.corpoBruto || '').digest('hex');
+    const igual = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+    const valido = (assinatura && igual(assinatura, esperado)) || igual(String(req.query?.token || ''), segredo);
+    if (!valido) { await registrar(false, 'assinatura inválida'); return reply.code(401).send({ erro: 'Assinatura inválida.' }); }
+
+    const b = req.body || {};
+    const ref = achar(b, ['pagamentoId', 'external_reference', 'externalReference', 'external_id', 'externalId', 'reference', 'referencia', 'order_id', 'orderId']);
+    const cobranca = achar(b, ['charge_id', 'chargeId', 'id_cobranca', 'transaction_id', 'transactionId', 'id']);
+    const status = String(achar(b, ['status', 'situacao', 'event', 'evento']) || '').toLowerCase().replace(/^.*[._]/, '');
+    const valorPago = Number(achar(b, ['paid_amount', 'valor_pago', 'amount_paid', 'amount', 'valor']));
+    if (!STATUS_PAGO.has(status)) { await registrar(true, `ignorado (status "${status || 'vazio'}")`); return { ok: true, ignorado: true }; }
+
+    // Acha a parcela: pelo id do pagamento no CRM (referência enviada na cobrança) ou pelo id da cobrança.
+    let alvo = ref && /^[A-Za-z0-9_-]{1,80}$/.test(String(ref)) ? String(ref) : null;
+    if (alvo && !(await store.obter('pagamentos', alvo))) alvo = null;
+    if (!alvo && cobranca) {
+      const { rows } = await db.query("select id from docs where col = 'pagamentos' and data->>'cobrancaId' = $1 limit 1", [String(cobranca)]);
+      alvo = rows[0]?.id || null;
+    }
+    if (!alvo) { await registrar(true, `parcela não encontrada (ref ${ref ?? '-'}, cobrança ${cobranca ?? '-'})`); return { ok: true, encontrado: false }; }
+    const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+    await store.gravar('pagamentos', alvo, (p) => {
+      if (p.status === 'pago' || p.status === 'validado') return p;
+      return {
+        ...p, status: 'pago', pagoEm: hoje,
+        ...(Number.isFinite(valorPago) && valorPago > 0 && Math.abs(valorPago - (+p.valor || 0)) > 0.01 ? { valorRecebidoGateway: valorPago } : {}),
+        baixaAutomatica: { provedor, em: new Date().toISOString(), cobrancaId: cobranca ?? null },
+      };
+    }, { usuario: { id: null, nome: `Webhook ${provedor}` }, ip: req.ip, acao: 'baixa automática' });
+    await registrar(true, `baixa na parcela ${alvo}`);
+    return { ok: true, pagamentoId: alvo };
+  });
+}

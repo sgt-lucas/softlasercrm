@@ -1,0 +1,115 @@
+# Soft Laser CRM
+
+Sistema da clínica Soft Laser (depilação a laser): agenda, clientes e anamnese, leads e orçamentos, vendas com contrato assinado, contas a receber, financeiro, comissões, estoque, relacionamento e relatórios.
+
+Cada pessoa da equipe entra com usuário e senha próprios, e vê só o que a função dela permite (Administração, Gerência, Vendas, Aplicadora).
+
+---
+
+## Testar no seu computador (Windows) — o jeito mais simples
+
+Você só precisa instalar **uma coisa** (o Node.js) uma única vez.
+
+1. **Instale o Node.js**: entre em <https://nodejs.org/pt>, baixe a versão **LTS** e instale clicando em *Avançar* até o fim.
+2. **Baixe o sistema**: nesta página do GitHub, clique no botão verde **Code** → **Download ZIP**. Clique com o botão direito no arquivo baixado → **Extrair tudo…** e escolha uma pasta (por exemplo, *Documentos\softlasercrm*).
+3. **Abra o sistema**: dentro da pasta extraída, dê dois cliques em **`iniciar.bat`**.
+   - Na primeira vez ele baixa os componentes (1 a 2 minutos, precisa de internet).
+   - Se o Windows perguntar sobre o Firewall, clique em **Permitir acesso** (isso deixa celulares do mesmo Wi-Fi abrirem o sistema e assinarem contratos).
+   - O navegador abre sozinho em **http://localhost:3000**.
+4. **Primeiro acesso**: crie o login da administração (seu nome, usuário e senha). Esse login vê e configura tudo.
+5. Para **fechar** o sistema, feche a janela preta. Para abrir de novo, dois cliques em `iniciar.bat`.
+
+Os dados ficam na pasta **`dados`**, dentro da pasta do sistema. Não apague essa pasta.
+
+> No Mac ou Linux, use `iniciar.command` (Mac) ou `iniciar.sh` no lugar do `iniciar.bat`.
+
+### Trazer os dados do protótipo
+
+Em **Configurações → Segurança → Importar cópia ou dados do protótipo**, escolha o arquivo `dados-do-prototipo.json` (está na pasta do projeto, em *crm-codigo*). Ele traz áreas, preços, pacotes, equipe e os registros de exemplo.
+
+### Colocar a equipe para usar
+
+1. **Configurações → Equipe e acesso**: cadastre cada pessoa com a função certa e clique em **Salvar configurações**.
+2. Na linha da pessoa, clique em **Criar login**. O sistema mostra o usuário e uma **senha temporária**: passe para ela.
+3. No primeiro acesso, a pessoa cria a senha dela.
+4. Para cortar um acesso: **Desativar login** (ou desmarque *Ativa* na pessoa). Vale na hora.
+
+Esqueceu a senha? A administração clica em **Nova senha** na linha da pessoa.
+
+### Usar pelo celular ou outro computador da clínica
+
+Com o sistema aberto no PC, outros aparelhos **no mesmo Wi-Fi** acessam pelo endereço do PC na rede, por exemplo `http://192.168.0.15:3000`. O link de assinatura de contrato já sai com esse endereço.
+
+---
+
+## Cópia de segurança
+
+Em **Configurações → Segurança → Baixar cópia de segurança**. Faça pelo menos uma vez por semana e guarde fora do computador (Google Drive, por exemplo). Para restaurar, use **Importar** na mesma tela.
+
+---
+
+## O que mudou em relação ao protótipo
+
+| Antes (protótipo) | Agora |
+|---|---|
+| Acesso pela conta do claude.ai | Login próprio com usuário e senha, senha temporária no primeiro acesso, bloqueio após 5 tentativas erradas |
+| Permissões só escondiam telas | O **servidor** só entrega e só aceita o que cada função pode: a aplicadora não recebe valores financeiros; vendas não recebe dados de saúde (LGPD) |
+| Sem registro de alterações | **Histórico**: quem fez o quê e quando (Configurações → Segurança) |
+| Contrato assinado só no aparelho da clínica | Também por **link no celular da cliente** (WhatsApp), com data, hora, IP, aparelho e código do texto assinado |
+| Endereço digitado à mão | **CEP** preenche o endereço |
+| Baixa manual dos pagamentos | Pronto para **baixa automática** PagoLivre/Afinz (falta a documentação e as credenciais deles) |
+
+### Ainda falta
+
+- **PagoLivre / Afinz**: o endereço que recebe os avisos de pagamento já existe (`/api/webhooks/pagolivre` e `/api/webhooks/afinz`), em formato genérico. Para ligar de verdade precisamos da documentação da API e das credenciais de teste de cada uma.
+- **Nota fiscal (NFS-e)**: depende de escolher o emissor (sistema da prefeitura/DF ou um serviço como Focus NFe, NFE.io, eNotas) e do certificado digital da clínica.
+- **Hospedagem na internet**: para usar fora da clínica (e para o link de assinatura funcionar em qualquer lugar), o sistema precisa ir para um servidor com HTTPS. O `docker-compose.yml` já está pronto para isso.
+- Envio automático de WhatsApp (hoje os botões abrem o WhatsApp com a mensagem pronta).
+
+---
+
+## Parte técnica
+
+**Estrutura**
+
+```
+server/            servidor (Node.js + Fastify)
+  app.js           segurança (CSP, cookies, anti-CSRF), login obrigatório, rotas
+  permissions.js   o que cada função pode ler e gravar (regras no servidor)
+  store.js         gravação dos dados, histórico e aviso ao vivo para as telas
+  db.js            PostgreSQL (DATABASE_URL) ou PostgreSQL embutido (PGlite) na pasta ./dados
+  routes/          auth (login), dados, admin (logins, histórico, backup), integracoes (contrato, CEP, webhooks)
+public/            telas (HTML/CSS/JS sem etapa de build)
+  js/app.js        telas do CRM (vindas do protótipo)
+  js/dados.js      ligação das telas com a API + atualização ao vivo (Server-Sent Events)
+  entrar.html      login, primeiro acesso e troca de senha
+  assinar.html     página pública de assinatura do contrato
+test/              testes da API (npm test)
+```
+
+**Comandos**
+
+```bash
+npm install        # instala dependências
+npm start          # sobe em http://localhost:3000 (banco embutido em ./dados)
+npm run dev        # reinicia sozinho ao editar o servidor
+npm test           # testes (banco em memória); com TEST_DATABASE_URL=postgres://... testa no PostgreSQL
+```
+
+**Docker (com PostgreSQL)**
+
+```bash
+cp .env.exemplo .env      # ajuste POSTGRES_PASSWORD, PUBLIC_URL e segredos
+docker compose up -d
+```
+
+**Configuração** (variáveis de ambiente ou arquivo `.env`, veja `.env.exemplo`): `PORT`, `DATABASE_URL`, `PUBLIC_URL`, `WEBHOOK_SECRET_PAGOLIVRE`, `WEBHOOK_SECRET_AFINZ`, `SESSAO_HORAS`, `TRUST_PROXY`.
+
+**Segurança, em resumo**
+
+- Senhas com scrypt; sessão em cookie `HttpOnly` + `SameSite=Strict` (e `Secure` com HTTPS); sessões encerradas ao trocar/redefinir senha ou desativar o login.
+- Toda requisição que altera dados exige o cabeçalho `X-SL` (bloqueia requisições forjadas de outros sites).
+- Content-Security-Policy sem scripts de terceiros; limite de tentativas no login e nas páginas públicas.
+- Permissões por coleção e por campo aplicadas no servidor; o perfil de cada login vem da função da pessoa em *Equipe e acesso*. Quem não é administração não altera permissões nem funções.
+- Webhooks só aceitos com o segredo (assinatura HMAC-SHA256 no cabeçalho `x-signature` ou `?token=`); todos os avisos ficam registrados.
+- Link de assinatura: token aleatório guardado só como hash, vale 7 dias e uma única vez.
