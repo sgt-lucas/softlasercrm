@@ -69,6 +69,18 @@ const MIGRACOES = [
      payload jsonb,
      headers jsonb
    );`,
+  // Importações do sistema antigo: guarda o que cada lote criou ou alterou, para poder desfazer.
+  `create table if not exists importacoes (
+     id text primary key,
+     em timestamptz not null default now(),
+     usuario_id text,
+     usuario_nome text,
+     tipo text not null,
+     arquivo text,
+     resumo jsonb,
+     itens jsonb not null,
+     desfeito_em timestamptz
+   );`,
 ];
 
 function envolver(exec, query, tx, close, tipo) {

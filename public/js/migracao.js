@@ -1,0 +1,82 @@
+/* Configurações → Migração: trazer clientes, vendas, contas a receber e leads do sistema antigo.
+   Passos: escolher o tipo e o arquivo → conferir as colunas → testar (não grava) → importar.
+   O arquivo fica só na memória desta tela; o servidor também não guarda o arquivo. */
+"use strict";
+window.SLMigracao=function({S,A,esc,opt,toast,render,openModal,baixarCSV,today}){
+const MIG_TIPOS=[["clientes","1. Clientes","Cadastro das clientes. Comece por aqui: as outras planilhas procuram a cliente por CPF, celular, código ou nome."],
+  ["vendas","2. Vendas e pacotes","Pacotes vendidos e quantas sessões a cliente já fez. É o que garante que ninguém perca sessões."],
+  ["receber","3. Contas a receber","Parcelas pagas e em aberto, ligadas à venda pelo código da venda."],
+  ["leads","4. Leads","Contatos que ainda não compraram."]];
+const MIG_ACAO={novo:["Novo","realizado"],juntar:["Completa cadastro","pendente"],atualizar:["Atualiza","pendente"],igual:["Já existe","cancelado"]};
+function migEstado(){return S.mig||(S.mig={tipo:"clientes",criarClientes:false})}
+function migCarregarLotes(forcar){const m=migEstado();if(m._lotes&&!forcar)return;m._lotes=true;
+  SL.api("GET","/api/admin/migracao/lotes").then(l=>{m.lotes=l;render()}).catch(()=>{m.lotes=[]})}
+async function migEnviar(extra={}){const m=migEstado();if(!m.arquivo){toast("Escolha o arquivo");return null}
+  m.carregando=true;render();
+  try{const r=await SL.api("POST","/api/admin/migracao",{arquivo:m.arquivo,nome:m.nome,tipo:m.tipo,planilha:m.planilha||"",linhaCabecalho:m.linhaCabecalho,mapa:m.mapa||null,criarClientes:!!m.criarClientes,...extra});
+    m.leitura=r;m.tipo=r.tipo;m.planilha=r.planilha;m.linhaCabecalho=r.linhaCabecalho;m.mapa={...r.mapa};m.faltam=r.faltam||null;return r}
+  catch(e){toast(e.userMessage||"Não foi possível ler o arquivo");return null}
+  finally{m.carregando=false;render()}}
+function migracaoTab(){const m=migEstado();migCarregarLotes();const L=m.leitura;
+  const tipoInfo=MIG_TIPOS.find(t=>t[0]===m.tipo);
+  let h=`<div class="card"><div class="card-head"><h2>Trazer dados do sistema antigo</h2></div>
+    <p style="margin:0 0 10px;color:var(--muted);max-width:78ch">No sistema antigo, abra cada lista e use o botão de exportar para Excel. Depois importe aqui <b>nesta ordem</b>. Antes de gravar, o sistema faz um <b>teste</b> e mostra o que vai entrar, o que já existe e o que tem erro. Cada importação pode ser <b>desfeita</b>.</p>
+    <div class="tabs" role="tablist" style="margin:6px 0 10px">${MIG_TIPOS.map(([k,l])=>`<button role="tab" class="${m.tipo===k?"on":""}" data-act="migTipo" data-t="${k}">${esc(l)}</button>`).join("")}</div>
+    <p style="margin:0 0 10px">${esc(tipoInfo[2])}</p>
+    <div class="row"><label class="btn primary">${m.nome?"Trocar arquivo":"Escolher arquivo (.xlsx, .xls ou .csv)"}<input type="file" id="migArq" accept=".xlsx,.xls,.csv,.txt,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden></label>
+      ${m.nome?`<span><b>${esc(m.nome)}</b></span><button class="btn ghost sm" data-act="migLimpar">Limpar</button>`:""}${m.carregando?`<span class="pill">Lendo…</span>`:""}</div>
+    ${m.tipo==="vendas"||m.tipo==="receber"?`<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="migCriar" ${m.criarClientes?"checked":""} style="width:auto"> Cadastrar as clientes que não forem encontradas (só com nome, CPF e celular da linha)</label>`:""}
+  </div>`;
+  if(L&&L.tipo===m.tipo){const campos=L.tipos[m.tipo].campos;
+    h+=`<div class="card"><div class="card-head"><h2>Confira de onde vem cada informação</h2><span>${esc(L.arquivo)}</span></div>
+      <p style="margin:0 0 10px;color:var(--muted);max-width:78ch">O sistema tentou adivinhar as colunas pelo nome. Confira os exemplos ao lado e corrija se algo estiver trocado. Campos com * são obrigatórios. Deixe em "não usar" o que a planilha não tem.</p>
+      <div class="row" style="margin-bottom:10px">${L.planilhas.length>1?`<label>Aba da planilha <select id="migPlan" style="width:auto">${L.planilhas.map(p=>opt(p,p,p===L.planilha)).join("")}</select></label>`:""}
+        <label>Linha dos títulos das colunas <input type="number" id="migCab" min="1" value="${L.linhaCabecalho+1}" style="width:80px"></label></div>
+      <div class="tbl-wrap"><table><thead><tr><th>Informação no sistema novo</th><th>Coluna da planilha</th><th>Exemplos</th></tr></thead><tbody>
+      ${campos.map(f=>{const ci=m.mapa[f.k];return`<tr><td>${esc(f.rotulo)}${f.obrig?" *":""}</td><td><select data-mig-campo="${esc(f.k)}" style="min-width:180px"><option value="">— não usar —</option>${L.cabecalhos.map((c,i)=>opt(String(i),c,ci===i)).join("")}</select></td><td><small style="color:var(--muted)">${ci!=null?esc((L.exemplos[ci]||[]).join(" · ")||"(vazia)"):""}</small></td></tr>`}).join("")}
+      </tbody></table></div>
+      ${m.faltam?.length?`<div class="note bad" style="margin-top:10px">Falta escolher: ${esc(m.faltam.join(", "))}.</div>`:""}
+      <div class="row" style="margin-top:12px"><button class="btn primary" data-act="migTestar" ${m.carregando?"disabled":""}>Testar (não grava nada)</button></div></div>`;
+    const R=L.relatorio;
+    if(R){const gr=L.gravou||L.gravaria||{};const nomesCol={clientes:"clientes",vendas:"vendas",pacotes:"pacotes",pagamentos:"parcelas",leads:"leads"};
+      h+=`<div class="card"><div class="card-head"><h2>${L.lote?"Importação concluída":L.gravou?"Nada para gravar":"Resultado do teste"}</h2><span>${R.total} linha${R.total===1?"":"s"} lidas</span></div>
+        <div class="kpis" style="margin-bottom:12px"><div class="kpi"><label>Novos</label><b>${R.novos}</b></div><div class="kpi"><label>Já existiam (completados ou atualizados)</label><b>${R.juntados+R.atualizados}</b></div><div class="kpi"><label>Sem nada novo</label><b>${R.ignorados}</b></div><div class="kpi"><label>Com erro (não entram)</label><b class="${R.erros.length?"neg":""}">${R.erros.length}</b></div><div class="kpi"><label>Avisos</label><b>${R.avisos.length}</b></div></div>
+        ${Object.keys(gr).length?`<p style="margin:0 0 10px">${L.lote?"Gravado":"Vai gravar"}: ${Object.entries(gr).map(([c,n])=>`${n} ${nomesCol[c]||c}`).join(", ")}.</p>`:""}
+        ${L.lote?`<div class="note ok">Pronto. Se algo ficou errado, use <b>Desfazer</b> em "Importações feitas" abaixo e importe de novo.</div>`:
+          `<div class="note info">Nada foi gravado ainda. ${R.erros.length?"As linhas com erro ficam de fora; você pode corrigir a planilha e importar só elas depois (repetir a importação não duplica). ":""}Clientes que já existem nunca têm dados apagados: só os campos vazios são preenchidos.</div>
+           <div class="row" style="margin-top:10px"><button class="btn primary" data-act="migAplicar" ${m.carregando||!(R.novos+R.juntados+R.atualizados)?"disabled":""}>Importar de verdade</button></div>`}
+        <div class="row" style="margin-top:10px">${S.dl&&(R.erros.length||R.avisos.length)?`<button class="btn sm" data-act="migCsv">Baixar lista de erros e avisos</button>`:""}</div>
+        ${R.erros.length?`<h3 class="det-h">Erros (${R.erros.length})</h3>${migTabela(R.erros)}`:""}
+        ${R.avisos.length?`<h3 class="det-h">Avisos (${R.avisos.length})</h3><p style="margin:0 0 6px;color:var(--muted);font-size:.85rem">Estas linhas entram, mas vale conferir depois.</p>${migTabela(R.avisos)}`:""}
+        ${R.amostra.length?`<h3 class="det-h">O que ${L.lote?"entrou":"vai entrar"}${R.amostra.length>=200?" (primeiras 200 linhas)":""}</h3><div class="tbl-wrap" style="max-height:320px;overflow:auto"><table><thead><tr><th>Linha</th><th></th><th>Registro</th></tr></thead><tbody>${R.amostra.map(a=>`<tr><td class="num">${a.linha}</td><td><span class="pill ${MIG_ACAO[a.acao]?.[1]||""}">${esc(MIG_ACAO[a.acao]?.[0]||a.acao)}</span></td><td>${esc(a.resumo)}</td></tr>`).join("")}</tbody></table></div>`:""}
+      </div>`}}
+  const lotes=m.lotes||[];const nomeT=Object.fromEntries(MIG_TIPOS.map(([k,l])=>[k,l.replace(/^\d\.\s*/,"")]));
+  h+=`<div class="card"><div class="card-head"><h2>Importações feitas</h2></div>
+    ${lotes.length?`<div class="list">${lotes.map(l=>`<div class="li"><div class="who"><b>${esc(nomeT[l.tipo]||l.tipo)} · ${esc(l.arquivo||"")}</b><small>${new Date(l.em).toLocaleString("pt-BR")} · ${esc(l.usuario_nome||"")} · ${l.resumo?`${l.resumo.novos} novos, ${(l.resumo.juntados||0)+(l.resumo.atualizados||0)} atualizados, ${l.resumo.erros} com erro`:""}${l.desfeito_em?` · <b>desfeita em ${new Date(l.desfeito_em).toLocaleString("pt-BR")}</b>`:""}</small></div>${l.desfeito_em?"":`<button class="btn sm ghost" data-act="migDesfazer" data-id="${esc(l.id)}">Desfazer</button>`}</div>`).join("")}</div>`:`<div class="empty">Nenhuma importação ainda.</div>`}
+    <p style="margin:10px 0 0;font-size:.82rem;color:var(--muted)">Desfazer apaga o que a importação criou e devolve ao estado anterior os cadastros que ela completou. Se alguém editou esses registros depois, essas edições também se perdem.</p></div>`;
+  return h}
+function migTabela(l){return`<div class="tbl-wrap" style="max-height:240px;overflow:auto"><table><thead><tr><th>Linha</th><th>Nome</th><th>O que houve</th></tr></thead><tbody>${l.slice(0,500).map(e=>`<tr><td class="num">${e.linha}</td><td>${esc(e.nome||"—")}</td><td>${esc(e.motivo)}</td></tr>`).join("")}</tbody></table></div>${l.length>500?`<p style="margin:6px 0 0;color:var(--muted);font-size:.85rem">Mostrando 500 de ${l.length}. Baixe a lista para ver todos.</p>`:""}`}
+
+Object.assign(A,{
+  migTipo:d=>{const m=migEstado();if(m.tipo===d.t)return;m.tipo=d.t;m.mapa=null;m.leitura=null;m.faltam=null;m.linhaCabecalho=undefined;if(m.arquivo)migEnviar();else render()},
+  migLimpar:()=>{const m=migEstado();Object.assign(m,{arquivo:null,nome:"",leitura:null,mapa:null,faltam:null,planilha:"",linhaCabecalho:undefined});render()},
+  migTestar:()=>migEnviar(),
+  migAplicar:()=>{const m=migEstado();const R=m.leitura?.relatorio;if(!R)return;
+    openModal({title:"Importar de verdade?",submit:"Importar",body:`<p style="margin:0">Vão entrar <b>${R.novos}</b> registro(s) novo(s) e <b>${R.juntados+R.atualizados}</b> existente(s) serão completados ou atualizados.${R.erros.length?` ${R.erros.length} linha(s) com erro ficam de fora.`:""}</p><p style="margin:10px 0 0;color:var(--muted)">Se precisar, dá para desfazer depois em "Importações feitas".</p>`,
+      onSubmit:async()=>{const r=await migEnviar({aplicar:true});if(r?.lote){toast("Importação concluída");migCarregarLotes(true)}return true}})},
+  migDesfazer:d=>{const m=migEstado();const l=(m.lotes||[]).find(x=>x.id===d.id);if(!l)return;
+    openModal({title:"Desfazer importação",submit:"Desfazer",body:`<p style="margin:0">Desfazer a importação <b>${esc(l.arquivo||"")}</b> de ${new Date(l.em).toLocaleString("pt-BR")}? O que ela criou será apagado e os cadastros que ela completou voltam a ser como eram antes.</p>`,
+      onSubmit:async()=>{try{const r=await SL.api("POST",`/api/admin/migracao/lotes/${encodeURIComponent(l.id)}/desfazer`,{});toast(`Desfeita: ${r.apagados} apagado(s), ${r.restaurados} restaurado(s)`);migCarregarLotes(true);return true}catch(e){toast(e.userMessage||"Não foi possível desfazer");return false}}})},
+  migCsv:()=>{const R=migEstado().leitura?.relatorio;if(!R)return;
+    baixarCSV(`Migracao ${migEstado().tipo} erros e avisos ${today()}`,[["Linha da planilha","n"],["Tipo","t"],["Nome","t"],["O que houve","t"]],[...R.erros.map(e=>[e.linha,"Erro (não entrou)",e.nome,e.motivo]),...R.avisos.map(e=>[e.linha,"Aviso",e.nome,e.motivo])])},
+});
+document.addEventListener("change",e=>{const m=migEstado();
+  if(e.target.id==="migArq"){const f=e.target.files[0];e.target.value="";if(!f)return;
+    if(f.size>25*1024*1024){toast("Arquivo maior que 25 MB");return}
+    const fr=new FileReader();fr.onload=()=>{m.arquivo=String(fr.result).split(",")[1]||"";m.nome=f.name;m.mapa=null;m.leitura=null;m.planilha="";m.linhaCabecalho=undefined;migEnviar()};fr.readAsDataURL(f);return}
+  if(e.target.id==="migCriar"){m.criarClientes=e.target.checked;if(m.leitura?.relatorio){m.leitura.relatorio=null;render()}return}
+  if(e.target.id==="migPlan"){m.planilha=e.target.value;m.mapa=null;m.linhaCabecalho=undefined;migEnviar();return}
+  if(e.target.id==="migCab"){const n=parseInt(e.target.value,10);if(n>=1){m.linhaCabecalho=n-1;m.mapa=null;migEnviar()}return}
+  const k=e.target.dataset?.migCampo;if(k){m.mapa=m.mapa||{};if(e.target.value==="")delete m.mapa[k];else m.mapa[k]=+e.target.value;if(m.leitura){m.leitura.relatorio=null;m.leitura.mapa={...m.mapa}}render()}});
+return{tab:migracaoTab};
+};

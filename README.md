@@ -42,6 +42,19 @@ Com o sistema aberto no PC, outros aparelhos **no mesmo Wi-Fi** acessam pelo end
 
 ---
 
+## Trazer os dados do sistema antigo
+
+Em **Configurações → Migração** (só a administração vê):
+
+1. No sistema antigo, exporte para Excel as listas de **Clientes**, **Vendas**, **Contas a receber** e **Leads**.
+2. Importe nesta ordem: clientes primeiro, depois vendas e pacotes, depois contas a receber, por último leads.
+3. Escolha o arquivo (.xlsx, .xls ou .csv). O sistema adivinha de qual coluna vem cada informação; confira os exemplos e corrija se precisar.
+4. Clique em **Testar**: nada é gravado. Aparece o que é novo, o que já existe (mesmo CPF, celular ou código) e o que tem erro.
+5. Clique em **Importar de verdade**. Se algo ficar errado, use **Desfazer** em "Importações feitas".
+
+Repetir a mesma planilha não duplica nada. Cliente que já existe nunca perde dados: só os campos vazios são preenchidos.
+Os arquivos com dados das clientes não ficam guardados no sistema e **nunca devem ser colocados no GitHub**.
+
 ## Cópia de segurança
 
 Em **Configurações → Segurança → Baixar cópia de segurança**. Faça pelo menos uma vez por semana e guarde fora do computador (Google Drive, por exemplo). Para restaurar, use **Importar** na mesma tela.
