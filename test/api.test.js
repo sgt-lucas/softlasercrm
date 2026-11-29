@@ -229,6 +229,12 @@ test('fotos de antes e depois: só com acesso à anamnese, imagem conferida e ap
   assert.ok(!(await req('GET', '/api/dados', admin)).json().colecoes.fotos.some((f) => f.id === id));
 });
 
+test('créditos da cliente: vendas lança e usa; aplicadora não mexe', async () => {
+  assert.equal((await req('PUT', '/api/dados/creditos/cr1', vendas, { clienteId: 'c1', valor: 50, tipo: 'indicacao', indicadaId: 'c2' })).statusCode, 200);
+  assert.equal((await req('PUT', '/api/dados/creditos/cr2', aplicadora, { clienteId: 'c1', valor: 999, tipo: 'manual' })).statusCode, 403);
+  assert.equal((await req('GET', '/api/dados', aplicadora)).json().colecoes.creditos.length, 1, 'aplicadora vê o saldo na ficha (módulo clientes)');
+});
+
 test('LGPD: exportar e anonimizar cliente', async () => {
   await req('PUT', '/api/dados/clientes/lg1', admin, { nome: 'Maria Titular', cpf: '123.456.789-00', tel: '61999990000', email: 'm@x.com', anamnese: { gestante: false }, origem: 'Instagram' });
   await req('PUT', '/api/dados/vendas/lgv1', admin, { clienteId: 'lg1', total: 900, contrato: { status: 'assinado', assinadoEm: '2026-11-01', nomeAssinante: 'Maria Titular', cpfAssinante: '123', assinatura: 'data:image/png;base64,AAA', texto: 'contrato com nome' } });

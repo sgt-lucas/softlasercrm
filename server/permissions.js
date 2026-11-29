@@ -42,6 +42,7 @@ export const COLECOES = {
   // Fotos de antes e depois: dados sensíveis. As imagens só passam pelas rotas de /api/fotos.
   fotos:         { ler: ['anamnese'], escrever: [] },
   fotosArquivos: { ler: SO_ADMIN, escrever: SO_ADMIN },
+  creditos:      { ler: ['pacotes', 'clientes', 'relacionamento'], escrever: ['pacotes', 'relacionamento'] },
 };
 
 // Dados de saúde (LGPD, art. 11): só quem tem o módulo "anamnese".
