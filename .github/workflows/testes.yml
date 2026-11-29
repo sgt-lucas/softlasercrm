@@ -26,7 +26,12 @@ jobs:
       - run: npm ci
       - name: Testes (banco embutido)
         run: npm test
+      # Cada arquivo de teste começa do zero (cria a administração), então usa um banco vazio próprio.
       - name: Testes (PostgreSQL)
-        run: npm test
         env:
-          TEST_DATABASE_URL: postgres://teste:teste@localhost:5432/teste
+          PGPASSWORD: teste
+        run: |
+          for f in test/*.test.js; do
+            psql -h localhost -U teste -d teste -qc "drop database if exists t" -c "create database t"
+            TEST_DATABASE_URL=postgres://teste:teste@localhost:5432/t node --test "$f"
+          done
