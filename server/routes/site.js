@@ -1,8 +1,9 @@
-// Site da clínica (área pública, sem login): vitrine de áreas e pacotes, compra pelo Mercado Pago,
-// agendamento da primeira sessão na compra e "já sou cliente" para marcar as próximas sessões.
+// Site da clínica (área pública, sem login): vitrine de áreas e pacotes e compra com pagamento online.
+// O agendamento é feito pelo WhatsApp da clínica. O agendamento online (horário na compra e
+// "já sou cliente") continua aqui, mas só funciona se for ligado em Configurações > Site.
 //
 // Como funciona uma compra:
-//  1. A cliente monta o carrinho, preenche os dados e escolhe um horário livre.
+//  1. A cliente monta o carrinho e preenche os dados (e escolhe o horário, se o agendamento online estiver ligado).
 //  2. O servidor confere os preços na tabela do CRM (o navegador não manda preço), cadastra ou
 //     encontra a cliente, segura o horário na agenda e cria o pedido em "pedidosSite".
 //  3. A cliente paga no Mercado Pago. Quando o pagamento é aprovado (aviso automático ou conferência),
@@ -22,7 +23,7 @@ export const SITE_PADRAO = {
   razaoSocial: '', cnpj: '',
   areasOcultas: [], pacotesOcultos: [],
   antecedenciaHoras: 12, diasAgenda: 30, reservaMinutos: 30, intervaloMinDias: 25, passoMinutos: 30,
-  agendamentoClientes: true,
+  agendamentoOnline: false, // desligado: a cliente agenda pelo WhatsApp
 };
 
 const soDig = (s) => String(s || '').replace(/\D/g, '');
@@ -143,7 +144,7 @@ export default async function rotasSite(app, ctx) {
         return { id: m.id, nome: m.nome, areas: m.areas, sessoes: +m.sessoes || 1, precoVista: +m.precoVista, precoPrazo: +m.precoPrazo || +m.precoVista, maxParcelas: +m.maxParcelas || 1, economia: avulso > +m.precoVista ? arred(avulso - m.precoVista) : 0 };
       }),
       pagamentoOnline: !!(await segredos.ler('mp_token')),
-      agendamentoClientes: s.agendamentoClientes !== false,
+      agendamentoOnline: s.agendamentoOnline === true,
       diasAgenda: +s.diasAgenda || 30,
       reservaMinutos: +s.reservaMinutos || 30,
       intervaloMin: +s.intervaloMinDias || 0,
@@ -151,7 +152,9 @@ export default async function rotasSite(app, ctx) {
   });
 
   // Dias com horário livre (para o calendário) e horários de um dia.
+  const semAgenda = (reply) => reply.code(403).send({ erro: 'O agendamento é feito pelo WhatsApp da clínica.' });
   app.get('/api/publico/site/dias', limite(60), async (req, reply) => {
+    if (conf().agendamentoOnline !== true) return semAgenda(reply);
     const dur = Math.min(240, Math.max(15, +req.query.dur || 30));
     const s = conf(); const hoje = agoraLocal().data; const out = [];
     for (let i = 0; i <= (+s.diasAgenda || 30); i++) {
@@ -162,6 +165,7 @@ export default async function rotasSite(app, ctx) {
   });
 
   app.get('/api/publico/site/horarios', limite(120), async (req, reply) => {
+    if (conf().agendamentoOnline !== true) return semAgenda(reply);
     const data = String(req.query.data || '');
     if (!DATA_OK.test(data)) return reply.code(400).send({ erro: 'Data inválida.' });
     const dur = Math.min(240, Math.max(15, +req.query.dur || 30));
@@ -184,7 +188,7 @@ export default async function rotasSite(app, ctx) {
     const car = montarCarrinho(b.itens, forma);
     if (car.erro) return reply.code(400).send({ erro: car.erro });
     if (car.total < 1) return reply.code(400).send({ erro: 'Valor do pedido inválido.' });
-    const h = b.horario && DATA_OK.test(b.horario.data) && HORA_OK.test(b.horario.hora) ? { data: b.horario.data, hora: b.horario.hora } : null;
+    const h = s.agendamentoOnline === true && b.horario && DATA_OK.test(b.horario.data) && HORA_OK.test(b.horario.hora) ? { data: b.horario.data, hora: b.horario.hora } : null;
 
     let api;
     try { api = await mp(); } catch (e) { return reply.code(409).send({ erro: e.message }); }
@@ -428,7 +432,7 @@ export default async function rotasSite(app, ctx) {
   }
 
   app.post('/api/publico/site/cliente/entrar', limite(8), async (req, reply) => {
-    if (conf().agendamentoClientes === false) return reply.code(403).send({ erro: 'O agendamento pelo site está pausado. Fale com a clínica pelo WhatsApp.' });
+    if (conf().agendamentoOnline !== true) return semAgenda(reply);
     const cpf = soDig(req.body?.cpf); const nasc = String(req.body?.nasc || '');
     if (!cpfValido(cpf) || !DATA_OK.test(nasc)) return reply.code(400).send({ erro: 'Confira o CPF e a data de nascimento.' });
     const todas = await listar('clientes');
@@ -441,6 +445,7 @@ export default async function rotasSite(app, ctx) {
   });
 
   app.post('/api/publico/site/cliente/agendar', limite(10), async (req, reply) => {
+    if (conf().agendamentoOnline !== true) return semAgenda(reply);
     const ss = sessao(req.body?.token);
     if (!ss) return reply.code(401).send({ erro: 'Sua sessão terminou. Entre de novo com CPF e data de nascimento.' });
     const { pacoteId, data, hora } = req.body || {};

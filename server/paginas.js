@@ -8,7 +8,7 @@ import { SITE_PADRAO } from './routes/site.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const soDig = (s) => String(s || '').replace(/\D/g, '');
 const PAGINAS = {
-  '/': { titulo: (n) => `${n} · Depilação a laser em Brasília`, desc: 'Depilação a laser com tecnologia e cuidado. Veja preços de áreas e pacotes, compre online pelo Mercado Pago e agende sua sessão.' },
+  '/': { titulo: (n) => `${n} · Depilação a laser em Brasília`, desc: 'Depilação a laser com tecnologia e cuidado. Veja preços de áreas e pacotes, compre online com segurança e agende sua sessão pelo WhatsApp.' },
   '/termos': { titulo: (n) => `Termos de compra · ${n}`, desc: 'Regras de compra, agendamento, remarcação e cancelamento das sessões compradas pelo site.' },
   '/privacidade': { titulo: (n) => `Política de privacidade · ${n}`, desc: 'Como a clínica trata os seus dados pessoais, conforme a LGPD.' },
 };
