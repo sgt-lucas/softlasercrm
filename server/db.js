@@ -81,6 +81,18 @@ const MIGRACOES = [
      externa text
    );
    create index if not exists copias_em on copias (em desc);`,
+  // Credenciais das integrações (Mercado Pago, emissor de nota), cifradas e nunca enviadas às telas.
+  `create table if not exists segredos (
+     chave text primary key,
+     valor text not null,
+     atualizado_em timestamptz not null default now(),
+     atualizado_por text
+   );`,
+  // Numeração sequencial (ex.: número da DPS da nota fiscal), sem repetir nem com dois cliques ao mesmo tempo.
+  `create table if not exists contadores (
+     nome text primary key,
+     valor bigint not null
+   );`,
 ];
 
 function envolver(exec, query, tx, close, tipo) {

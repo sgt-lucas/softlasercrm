@@ -110,10 +110,17 @@ export function protegerEscrita(col, novo, antigo, papel, config, parcial) {
 
 // Quem não é administração pode editar as configurações (se tiver o módulo), mas não muda
 // permissões nem a função/ativação das pessoas da equipe, para não aumentar o próprio acesso.
+// Campos de config cuidados só por rotas próprias do servidor (ex.: nota fiscal): a tela de
+// Configurações nunca os apaga nem altera ao salvar.
+const CONFIG_DO_SERVIDOR = ['nfse'];
+
 export function protegerConfig(novo, antigo, papel) {
-  if (papel === 'admin') return novo;
-  const out = { ...novo };
   const velho = antigo || {};
+  const out = { ...novo };
+  for (const k of CONFIG_DO_SERVIDOR) {
+    if (velho[k] !== undefined) out[k] = velho[k]; else delete out[k];
+  }
+  if (papel === 'admin') return out;
   out.permissoes = velho.permissoes;
   const antes = new Map((velho.profissionais || []).map((p) => [p.id, p]));
   out.profissionais = (novo.profissionais || []).map((p) => {

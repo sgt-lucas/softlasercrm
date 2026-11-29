@@ -15,6 +15,9 @@ import rotasAuth from './routes/auth.js';
 import rotasDados from './routes/dados.js';
 import rotasAdmin from './routes/admin.js';
 import rotasIntegracoes from './routes/integracoes.js';
+import rotasMercadoPago from './routes/mercadopago.js';
+import rotasNotas from './routes/notas.js';
+import { criarSegredos } from './segredos.js';
 
 // Rotas da API que não exigem login.
 const PUBLICAS = ['/api/estado', '/api/configurar', '/api/entrar', '/api/sair', '/api/publico/', '/api/webhooks/', '/api/saude'];
@@ -114,10 +117,14 @@ export async function criarApp(cfg) {
     }
   });
 
-  const ctx = { db, cfg, store };
+  const segredos = criarSegredos(db, cfg);
+  app.decorate('segredos', segredos);
+  const ctx = { db, cfg, store, segredos };
   await app.register(rotasAuth, ctx);
   await app.register(rotasDados, ctx);
   await app.register(rotasIntegracoes, ctx);
+  await app.register(async (sub) => rotasMercadoPago(sub, ctx));
+  await app.register(async (sub) => rotasNotas(sub, ctx));
   await app.register(async (sub) => rotasAdmin(sub, ctx));
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.

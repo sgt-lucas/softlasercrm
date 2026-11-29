@@ -28,6 +28,8 @@ services:
       WEBHOOK_SECRET_PAGOLIVRE: ${WEBHOOK_SECRET_PAGOLIVRE:-}
       WEBHOOK_SECRET_AFINZ: ${WEBHOOK_SECRET_AFINZ:-}
       TRUST_PROXY: ${TRUST_PROXY:-false}
+      CHAVE_SEGREDOS: ${CHAVE_SEGREDOS:-}
+      TZ: America/Sao_Paulo
 
 volumes:
   banco:

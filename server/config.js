@@ -53,6 +53,15 @@ export function lerConfig(over = {}) {
       chave: over.s3Chave ?? e.COPIA_S3_CHAVE ?? '',
       segredo: over.s3Segredo ?? e.COPIA_S3_SEGREDO ?? '',
     },
+    chaveSegredos: over.chaveSegredos ?? e.CHAVE_SEGREDOS ?? '',
+    // Credenciais por variável de ambiente (opcional; se vazias, valem as salvas na tela Integrações).
+    env: {
+      mp_token: e.MERCADOPAGO_ACCESS_TOKEN || '',
+      mp_webhook_segredo: e.MERCADOPAGO_WEBHOOK_SECRET || '',
+      nfse_token: e.NFSE_TOKEN || '',
+    },
+    nfseBase: over.nfseBase ?? null, // só para testes automáticos
+    mpBase: over.mpBase ?? e.MERCADOPAGO_API ?? 'https://api.mercadopago.com',
     versao: e.RENDER_GIT_COMMIT?.slice(0, 7) || e.VERSAO || 'local',
   };
 }

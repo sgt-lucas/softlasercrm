@@ -21,6 +21,9 @@ services:
       # Código pedido no primeiro acesso para criar a administração (veja em Environment no painel).
       - key: CODIGO_INSTALACAO
         generateValue: true
+      # Chave que cifra as credenciais (Mercado Pago, certificado da nota). Não apague.
+      - key: CHAVE_SEGREDOS
+        generateValue: true
 
 databases:
   - name: softlaser-banco
