@@ -88,12 +88,12 @@ export function montarDps(cfg, nota) {
   const xml = `<DPS xmlns="${NS}" versao="1.01"><infDPS Id="${id}">`
     + `<tpAmb>${amb.tpAmb}</tpAmb><dhEmi>${dh}</dhEmi><verAplic>softlasercrm-1</verAplic>`
     + `<serie>${esc(String(cfg.serie || '1'))}</serie><nDPS>${Number(nota.numero)}</nDPS><dCompet>${dh.slice(0, 10)}</dCompet>`
-    + `<tpEmit>1</tpEmit><cLocEmi>${cfg.municipio}</cLocEmi>`
+    + `<tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>${cfg.municipio}</cLocEmi>`
     + `<prest><CNPJ>${soDig(cfg.cnpj)}</CNPJ>${im ? `<IM>${im}</IM>` : ''}`
     + `<regTrib><opSimpNac>${op}</opSimpNac>${op === '3' ? `<regApTribSN>${cfg.regApTribSN || 1}</regApTribSN>` : ''}<regEspTrib>0</regEspTrib></regTrib></prest>`
     + toma
     + `<serv><locPrest><cLocPrestacao>${cfg.municipio}</cLocPrestacao></locPrest>`
-    + `<cServ><cTribNac>${soDig(cfg.cTribNac).padStart(6, '0')}</cTribNac><xDescServ>${txt(nota.descricao, 2000)}</xDescServ>${cfg.cNBS ? `<cNBS>${soDig(cfg.cNBS)}</cNBS>` : ''}</cServ></serv>`
+    + `<cServ><cTribNac>${soDig(cfg.cTribNac).padStart(6, '0')}</cTribNac>${cfg.cNBS ? `<cNBS>${soDig(cfg.cNBS)}</cNBS>` : ''}<xDescServ>${txt(nota.descricao, 2000)}</xDescServ></cServ></serv>`
     + `<valores><vServPrest><vServ>${dec(nota.valor)}</vServ></vServPrest>`
     + `<trib><tribMun><tribISSQN>1</tribISSQN><tpRetISSQN>1</tpRetISSQN></tribMun><totTrib>${totTrib}</totTrib></trib></valores>`
     + '</infDPS></DPS>';
@@ -137,7 +137,7 @@ export const descomprimir = (b64) => zlib.gunzipSync(Buffer.from(b64, 'base64'))
 function mensagemErro(j, status) {
   const lista = j?.erros || j?.erro || (j?.codigo ? [j] : []);
   const arr = Array.isArray(lista) ? lista : [lista];
-  const msg = arr.map((e) => [e.codigo || e.Codigo, e.descricao || e.Descricao || e.mensagem, e.complemento].filter(Boolean).join(' - ')).filter(Boolean).join(' | ');
+  const msg = arr.map((e) => [e.codigo || e.Codigo, e.descricao || e.Descricao || e.mensagem, e.complemento || e.Complemento].filter(Boolean).join(' - ')).filter(Boolean).join(' | ');
   return msg || `a Receita respondeu com erro ${status}`;
 }
 
