@@ -84,6 +84,7 @@ const CATEGORIAS_PADRAO=["Aluguel","Condomínio e IPTU","Energia","Internet e te
 const CUSTOS_DIRETOS=["Comissões","Taxas de cartão e boleto","Insumos (gel, descartáveis)","Manutenção de equipamento"];const IMPOSTOS=["Impostos"];
 const TIPOS_CONTA={caixa:"Caixa (dinheiro)",banco:"Conta bancária",gateway:"Maquininha / gateway"};
 const DIAS=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+const SITE_PADRAO={ativo:true,agendamentoClientes:true,frase:"Depilação a laser com tecnologia de ponta, conforto e resultado de verdade.",sobre:"",whatsapp:"",telefone:"",email:"",instagram:"",endereco:"",mapa:"",razaoSocial:"",cnpj:"",areasOcultas:[],pacotesOcultos:[],antecedenciaHoras:12,diasAgenda:30,reservaMinutos:30,intervaloMinDias:25,passoMinutos:30};
 const HORARIO_VAZIO={pausaIni:"",pausaFim:""};
 const HORARIO_PADRAO={0:{aberto:false,ini:"08:00",fim:"12:00"},1:{aberto:true,ini:"08:00",fim:"20:00"},2:{aberto:true,ini:"08:00",fim:"20:00"},3:{aberto:true,ini:"08:00",fim:"20:00"},4:{aberto:true,ini:"08:00",fim:"20:00"},5:{aberto:true,ini:"08:00",fim:"20:00"},6:{aberto:true,ini:"08:00",fim:"14:00"}};
 const REACOES=["Nenhuma","Eritema leve","Edema perifolicular (esperado)","Eritema intenso","Ardor/desconforto","Bolha ou crosta","Hipo/hiperpigmentação"];
@@ -462,9 +463,9 @@ function loginsCard(){if(papelReal()!=="admin")return"";const dono=(S.usuarios||
     ${dono?`<p style="margin:10px 0 0">Administração principal: <b>${esc(dono.nome)}</b> (usuário <b>${esc(dono.login)}</b>).</p>`:""}</div>`}
 function mostrarSenhaModal(nome,login,senha){
   openModal({title:"Login pronto",submit:"",body:`<p style="margin:0">Passe estes dados para <b>${esc(nome)}</b>. A senha aparece só agora; no primeiro acesso ela troca por uma senha pessoal.</p>
-    <dl class="dl"><div><dt>Endereço</dt><dd>${esc(location.origin)}</dd></div><div><dt>Usuário</dt><dd><b>${esc(login)}</b></dd></div><div><dt>Senha temporária</dt><dd><b style="font-size:1.15rem;letter-spacing:.04em">${esc(senha)}</b></dd></div></dl>
+    <dl class="dl"><div><dt>Endereço</dt><dd>${esc(location.origin)}/sistema</dd></div><div><dt>Usuário</dt><dd><b>${esc(login)}</b></dd></div><div><dt>Senha temporária</dt><dd><b style="font-size:1.15rem;letter-spacing:.04em">${esc(senha)}</b></dd></div></dl>
     <div class="row"><button type="button" class="btn" id="cpSenha">Copiar dados</button></div>`,
-    onOpen:()=>{$("#cpSenha").onclick=()=>{navigator.clipboard?.writeText(`Soft Laser CRM\nEndereço: ${location.origin}\nUsuário: ${login}\nSenha temporária: ${senha}`).then(()=>toast("Copiado"),()=>toast("Copie manualmente"))}}})}
+    onOpen:()=>{$("#cpSenha").onclick=()=>{navigator.clipboard?.writeText(`Soft Laser CRM\nEndereço: ${location.origin}/sistema\nUsuário: ${login}\nSenha temporária: ${senha}`).then(()=>toast("Copiado"),()=>toast("Copie manualmente"))}}})}
 function segurancaTab(){if(!S.hist&&!S._carregHist){S._carregHist=true;SL.api("GET","/api/admin/historico?limite=200").then(h=>{S.hist=h;render()}).catch(()=>{S.hist=[]})}
   const COL={clientes:"Cliente",agendamentos:"Agendamento",vendas:"Venda",pacotes:"Pacote",pagamentos:"Conta a receber",despesas:"Despesa",config:"Configurações",leads:"Lead",orcamentos:"Orçamento",bloqueios:"Bloqueio",comissoes:"Comissão",fechamentos:"Caixa",produtos:"Produto",movEstoque:"Estoque",nps:"NPS",campanhas:"Campanha",fornecedores:"Fornecedor",exclusoes:"Exclusão"};
   const nomeDoc=h=>{if(h.col==="clientes")return cli(h.doc_id)?.nome||"";if(h.col==="agendamentos"){const a=S.ags.find(x=>x.id===h.doc_id);return a?`${cli(a.clienteId)?.nome||""} ${fmtDate(a.data)} ${a.hora||""}`:""}if(h.col==="vendas"){const v=venda(h.doc_id);return v?cli(v.clienteId)?.nome||"":""}if(h.col==="pagamentos"){const p=S.pags.find(x=>x.id===h.doc_id);return p?`${cli(p.clienteId)?.nome||""} ${BRL(p.valor)}`:""}return""};
@@ -914,8 +915,8 @@ function loteModal(){const ps=S.pags.filter(p=>S.pagSel.includes(p.id)&&p.status
     onSubmit:async fd=>{const v=fd.get("val")==="on";let k=0;for(const p of ps){const forma=fd.get("forma")||p.forma;if(await patch("pagamentos",p.id,{status:v?"validado":"pago",pagoEm:fd.get("pagoEm")||today(),forma,contaId:fd.get("contaId")||contaPadrao(forma),...(v?{validadoEm:today()}:{})}))k++}S.pagSel=[];toast(`${k} cobrança${k>1?"s":""} recebida${k>1?"s":""}`)}})}
 
 /* ----- Configurações ----- */
-V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacotesModelo=S.cfgDraft.pacotesModelo||[];S.cfgDraft.contas=S.cfgDraft.contas||[];S.cfgDraft.categoriasTxt=categorias().join("\n");S.cfgDraft.horarios=horarios();S.cfgDraft.permissoes=permissoes();S.cfgDraft.perfisComissao=S.cfgDraft.perfisComissao||[];S.cfgDraft.origensTxt=origens().join("\n");S.cfgDraft.campanhasTxt=campanhasMkt().join("\n")}const d=S.cfgDraft;const tab=S.cfgTab;
-  const tabs=[["clinica","Clínica e salas"],["equipe","Equipe e acesso"],["catalogo","Catálogo e preços"],["horarios","Horários e bloqueios"],["midias","Mídias e campanhas"],["financeiro","Financeiro"],...(papelReal()==="admin"?[["integracoes","Integrações"],["seguranca","Segurança"]]:[])];
+V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacotesModelo=S.cfgDraft.pacotesModelo||[];S.cfgDraft.contas=S.cfgDraft.contas||[];S.cfgDraft.categoriasTxt=categorias().join("\n");S.cfgDraft.horarios=horarios();S.cfgDraft.permissoes=permissoes();S.cfgDraft.perfisComissao=S.cfgDraft.perfisComissao||[];S.cfgDraft.origensTxt=origens().join("\n");S.cfgDraft.campanhasTxt=campanhasMkt().join("\n");S.cfgDraft.site={...SITE_PADRAO,...(S.cfgDraft.site||{})}}const d=S.cfgDraft;const tab=S.cfgTab;
+  const tabs=[["clinica","Clínica e salas"],["equipe","Equipe e acesso"],["catalogo","Catálogo e preços"],["horarios","Horários e bloqueios"],["site","Site"],["midias","Mídias e campanhas"],["financeiro","Financeiro"],...(papelReal()==="admin"?[["integracoes","Integrações"],["seguranca","Segurança"]]:[])];
   const pend=0;
   let body="";
   if(tab==="clinica"){
@@ -969,6 +970,26 @@ V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacote
     <div class="card"><div class="card-head"><h2>Pacotes de venda (tabela de preços)</h2><button class="btn sm" data-act="cfgAdd" data-k="pacotesModelo">Adicionar pacote</button></div>
       <p style="margin:0 0 6px;color:var(--muted)">Ao vender, escolha um destes pacotes e áreas, sessões e preço são preenchidos sozinhos. O preço parcelado vale para cartão, recorrente ou boleto em mais de 1x.</p>
       ${d.pacotesModelo.map(rowM).join("")||`<div class="empty">Nenhum pacote de venda cadastrado.</div>`}</div>`}
+  else if(tab==="site"){const st=d.site;const url=location.origin+"/";const inp=(k,l,tipo="text",extra="")=>fld("cfs_"+k,l,`<input type="${tipo}" id="cfs_${k}" data-cfg="site.${k}" value="${esc(st[k]??"")}" ${extra}>`);
+    const vis=(lista,k)=>lista.filter(x=>String(x.nome||"").trim()).map(x=>`<label class="chip"><input type="checkbox" data-siteoculta="${k}" value="${esc(x.id)}" ${(st[k]||[]).includes(x.id)?"":"checked"}><span>${esc(x.nome)}</span></label>`).join("");
+    body=`<div class="card"><div class="card-head"><h2>Seu site</h2><a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">Abrir o site</a></div>
+      <p style="margin:0 0 10px;color:var(--muted);max-width:75ch">Endereço: <b>${esc(url)}</b>. As clientes veem as áreas e pacotes do Catálogo, compram pelo Mercado Pago e escolhem o horário nos horários livres da Agenda. Compras pagas entram sozinhas em <b>Vendas</b> (com a sessão confirmada na Agenda). Quem começa a compra e não paga vira <b>lead</b> no Comercial, com origem “Site”, para a equipe ligar.</p>
+      ${mpOn()?"":`<div class="note warn">O Mercado Pago ainda não está ligado (Integrações). Até lá, o carrinho do site envia o pedido pelo WhatsApp.</div>`}
+      <div class="row" style="gap:18px;margin-top:8px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-cfgbool="site.ativo" ${st.ativo!==false?"checked":""}> Vendas pelo site ligadas</label>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-cfgbool="site.agendamentoClientes" ${st.agendamentoClientes!==false?"checked":""}> Clientes podem marcar as sessões do pacote pelo site</label></div></div>
+    <div class="card"><h2 style="margin-bottom:12px">Textos e contato</h2>
+      <div class="field"><label for="cfs_frase">Frase de apresentação</label><input type="text" id="cfs_frase" data-cfg="site.frase" value="${esc(st.frase||"")}" maxlength="180"></div>
+      <div class="field"><label for="cfs_sobre">Sobre a clínica (opcional)</label><textarea id="cfs_sobre" data-cfg="site.sobre" style="min-height:80px">${esc(st.sobre||"")}</textarea></div>
+      <div class="fgrid">${inp("whatsapp","WhatsApp","tel",'placeholder="(61) 90000-0000"')}${inp("telefone","Telefone fixo (opcional)","tel")}${inp("email","E-mail","email")}${inp("instagram","Instagram","text",'placeholder="@softlaser"')}</div>
+      <div class="fgrid">${inp("endereco","Endereço completo","text",'placeholder="Rua, número, bairro - Cidade/UF"')}${inp("mapa","Link do Google Maps (opcional)")}</div>
+      <div class="fgrid">${inp("razaoSocial","Razão social")}${inp("cnpj","CNPJ","text",'placeholder="00.000.000/0000-00"')}</div>
+      <p style="margin:6px 0 0;color:var(--muted)">Razão social, CNPJ e endereço aparecem no rodapé e nos termos. O Mercado Pago confere esses dados ao liberar a conta.</p></div>
+    <div class="card"><h2 style="margin-bottom:8px">O que aparece no site</h2><p style="margin:0 0 8px;color:var(--muted)">Desmarque o que não quer vender pelo site. Preços e nomes vêm de Catálogo e preços; áreas sem preço não aparecem.</p>
+      <h3 class="det-h">Pacotes</h3><div class="chips">${vis(d.pacotesModelo,"pacotesOcultos")||`<span style="color:var(--muted)">Nenhum pacote no catálogo.</span>`}</div>
+      <h3 class="det-h">Sessões avulsas por área</h3><div class="chips">${vis(d.areas,"areasOcultas")||`<span style="color:var(--muted)">Nenhuma área no catálogo.</span>`}</div></div>
+    <div class="card"><h2 style="margin-bottom:12px">Regras do agendamento pelo site</h2>
+      <div class="fgrid">${inp("antecedenciaHoras","Antecedência mínima (horas)","number",'min="0" step="1"')}${inp("diasAgenda","Mostrar agenda dos próximos (dias)","number",'min="1" max="120" step="1"')}${inp("reservaMinutos","Reserva enquanto paga (minutos)","number",'min="10" max="240" step="5"')}${inp("intervaloMinDias","Intervalo mínimo entre sessões (dias)","number",'min="0" step="1"')}${inp("passoMinutos","Horários de quantos em quantos minutos","number",'min="10" step="5"')}</div>
+      <p style="margin:6px 0 0;color:var(--muted)">O site usa os horários de atendimento, folgas e bloqueios da aba Horários e as aplicadoras ativas da Equipe. Sessões do site aparecem na Agenda com a observação “pelo site”.</p></div>`}
   else if(tab==="midias"){body=`<div class="grid2"><div class="card"><h2 style="margin-bottom:8px">Mídias (como conheceu)</h2><p style="margin:0 0 8px;color:var(--muted)">Uma por linha. Usadas no cadastro de clientes e leads.</p><textarea id="cfgOri" data-cfg="origensTxt" style="min-height:220px">${esc(d.origensTxt||"")}</textarea></div>
       <div class="card"><h2 style="margin-bottom:8px">Campanhas</h2><p style="margin:0 0 8px;color:var(--muted)">Uma por linha (ex.: Campanha paga Instagram novembro). Permite saber qual ação trouxe cada cliente.</p><textarea id="cfgCamp" data-cfg="campanhasTxt" style="min-height:220px">${esc(d.campanhasTxt||"")}</textarea></div></div>`}
   else if(tab==="financeiro"){
@@ -1875,6 +1896,7 @@ const A={
     if(typeof d.categoriasTxt==="string"){d.categoriasDespesa=d.categoriasTxt.split("\n").map(x=>x.trim()).filter(Boolean)}delete d.categoriasTxt;d.areas.forEach(a=>{a.preco=+a.preco||0;a.duracao=+a.duracao||15});
     d.profissionais.forEach(p=>{p.funcao=funcaoOf(p);p.comissao=p.comissao===""||p.comissao==null?null:+p.comissao;p.ativo=p.ativo!==false;p.userId=S.config.profissionais.find(o=>o.id===p.id)?.userId||p.userId||""});
     d.pacotesModelo.forEach(m=>{m.sessoes=+m.sessoes||1;m.precoVista=+m.precoVista||0;m.precoPrazo=+m.precoPrazo||0;m.maxParcelas=+m.maxParcelas||1});
+    if(d.site){["antecedenciaHoras","diasAgenda","reservaMinutos","intervaloMinDias","passoMinutos"].forEach(k=>{const v=Number(d.site[k]);d.site[k]=d.site[k]!==""&&Number.isFinite(v)?Math.max(0,v):SITE_PADRAO[k]});d.site.diasAgenda=Math.min(120,d.site.diasAgenda);d.site.reservaMinutos=Math.max(10,d.site.reservaMinutos);d.site.passoMinutos=Math.max(10,d.site.passoMinutos)}
     for(let i=0;i<7;i++){const h=d.horarios[i];if(h.aberto&&toMin(h.fim)<=toMin(h.ini)){toast(`Confira o horário de ${DIAS[i]}`);return}}
     if(S.verComo){toast("Volte para a visão de administração para salvar");return}
     if(await save("config","clinica",d)){S.cfgDraft=null;toast("Configurações salvas");render()}}
@@ -1910,6 +1932,7 @@ document.addEventListener("change",e=>{const t=e.target;
   else if(t.id==="relAte"&&t.value){S.relAte=t.value;render()}
   else if(t.id==="comBase"){if(S.verComo){toast("Volte para a visão de administração para alterar");render();return}patch("config","clinica",{comissaoBase:t.value}).then(ok=>{if(ok){if(S.cfgDraft)S.cfgDraft.comissaoBase=t.value;toast("Base da comissão salva")}})}
   else if(t.dataset.cfgbool&&S.cfgDraft){const path=t.dataset.cfgbool.split(".");let o=S.cfgDraft;for(let i=0;i<path.length-1;i++){o[path[i]]=o[path[i]]||{};o=o[path[i]]}o[path[path.length-1]]=t.checked;if(path[0]==="horarios"||path[0]==="profissionais")render()}
+  else if(t.dataset.siteoculta&&S.cfgDraft){const k=t.dataset.siteoculta;const arr=new Set(S.cfgDraft.site[k]||[]);t.checked?arr.delete(t.value):arr.add(t.value);S.cfgDraft.site[k]=[...arr]}
   else if(t.dataset.cfgarr&&S.cfgDraft){const path=t.dataset.cfgarr.split(".");let o=S.cfgDraft;for(let i=0;i<path.length-1;i++)o=o[path[i]];const k=path[path.length-1];const arr=new Set(o[k]||[]);t.checked?arr.add(t.value):arr.delete(t.value);o[k]=[...arr];render()}
   else if(t.dataset.cfg&&S.cfgDraft&&t.tagName==="SELECT"){render()}});
 function route(){const h=location.hash.slice(1);const v=VIEWS.some(x=>x[0]===h)?h:"painel";if(v!==S.view){if(v!=="config")S.cfgDraft=null;if(v==="agenda")S._scrolled=false}S.view=v;render()}

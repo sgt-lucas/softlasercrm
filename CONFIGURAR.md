@@ -1,6 +1,58 @@
-# Como ligar pagamentos, nota fiscal e cópias de segurança
+# Como ligar o site, pagamentos, nota fiscal e cópias de segurança
 
 Guia para a administração da clínica. Tudo é feito na tela do sistema, em **Configurações**. Nenhuma senha ou credencial precisa ser mandada por WhatsApp ou e-mail: cole direto no sistema, que guarda tudo cifrado.
+
+---
+
+## 0. Site da clínica (vendas e agendamento online)
+
+**O que é**
+
+O mesmo sistema agora tem duas portas:
+
+| Endereço | Para quem | O que tem |
+|---|---|---|
+| `https://www.seudominio.com.br` | Clientes | Site: pacotes e áreas com preço, carrinho, pagamento pelo Mercado Pago, escolha do horário e "Já sou cliente" para marcar as próximas sessões |
+| `https://www.seudominio.com.br/sistema` | Equipe | O CRM (entra com login e senha, como antes) |
+
+No computador da clínica: site em <http://localhost:3000> e sistema em <http://localhost:3000/sistema> (o `iniciar.bat` já abre o sistema).
+
+**Tudo vem do CRM, nada é cadastrado duas vezes**
+
+- Preços, áreas e pacotes: **Configurações → Catálogo e preços**.
+- Horários livres: **Configurações → Horários e bloqueios**, folgas e as sessões da Agenda. Só aparecem horários de aplicadoras ativas.
+- Textos, contato, CNPJ e o que aparece ou não no site: **Configurações → Site**.
+
+**O que acontece em cada compra**
+
+1. A cliente escolhe pacote ou áreas, preenche nome, WhatsApp, e-mail, CPF e nascimento e escolhe um horário (ou "marcar depois").
+2. O horário fica **reservado na Agenda** (status Agendado, observação "aguardando pagamento") enquanto ela paga. Padrão: 30 minutos.
+3. Pagou: entram sozinhos a **venda** (Vendas), o **pacote**, a **conta recebida** (com a taxa do Mercado Pago) e a sessão vira **Confirmada**. Se a cliente já tinha ficha (mesmo CPF ou WhatsApp), a compra entra na ficha dela.
+4. Não pagou no prazo: a reserva é apagada e ela vira um **lead quente** no Comercial (origem "Site"), com o que tentou comprar, para a equipe ligar.
+
+O contrato da venda fica como "pendente": envie pelo botão de assinatura, como nas vendas da clínica.
+
+**Já sou cliente**
+
+A cliente entra com CPF e data de nascimento (os da ficha), vê as sessões marcadas e marca a próxima do pacote. O site respeita o intervalo mínimo entre sessões (padrão 25 dias) e não deixa marcar mais sessões do que o saldo. Remarcar e cancelar continua pelo WhatsApp.
+
+**Enquanto o Mercado Pago não está em produção**
+
+O site funciona assim mesmo: o carrinho mostra **Enviar pedido pelo WhatsApp**, com a lista e o total prontos. Assim que o Access Token de produção for colado, o botão vira **Continuar** para pagamento online.
+
+### Colocar o site no ar com o domínio .com.br
+
+1. **Comprar o domínio** em <https://registro.br> (cerca de R$ 40 por ano), no CNPJ da clínica. Veja se `softlaser.com.br` está livre; se não, tente `softlaserbsb.com.br` ou `softlaserdf.com.br`.
+2. **Hospedar no Render** (o arquivo `render.yaml` já está pronto): no Render, *New → Blueprint* e escolha este repositório. Ele cria o sistema e o banco (cerca de US$ 7 + US$ 7 por mês).
+3. **Ligar o domínio**: no Render, abra o serviço *softlaser-crm → Settings → Custom Domains → Add* e digite `www.seudominio.com.br` e depois `seudominio.com.br`. O Render mostra os apontamentos (DNS). No Registro.br, abra o domínio → **DNS → Editar zona** e crie exatamente o que o Render mostrou (um registro `CNAME` para o `www` e um `A` para o domínio sem www). Em até algumas horas o Render emite o cadeado (HTTPS) sozinho.
+4. No Render, em *Environment*, crie `PUBLIC_URL` com `https://www.seudominio.com.br` e salve (o sistema reinicia).
+5. Abra o sistema em `https://www.seudominio.com.br/sistema`, entre e preencha **Configurações → Site** (WhatsApp, endereço, razão social, CNPJ).
+
+### Credenciais de produção do Mercado Pago
+
+No painel do Mercado Pago (*Suas integrações → sua aplicação → Credenciais de produção*), quando pedir o **site da empresa**, informe `https://www.seudominio.com.br`. O Mercado Pago confere se o site mostra o nome, CNPJ, contato e políticas: o rodapé e as páginas **Termos de compra** (`/termos`) e **Privacidade** (`/privacidade`) já estão prontos, preenchidos com os dados de **Configurações → Site**. Peça a um advogado para revisar esses textos.
+
+Depois cole o Access Token de produção em **Configurações → Integrações** e cadastre o webhook (passo abaixo). Para parcelar sem juros para a cliente, ajuste em *Seu negócio → Custos → Parcelamento* no Mercado Pago; senão os juros do parcelamento ficam com a cliente.
 
 ---
 

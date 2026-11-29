@@ -19,17 +19,17 @@
   enviar($("#fEntrar"), async (d) => {
     const r = await post("/api/entrar", { login: d.login, senha: d.senha });
     if (r.trocarSenha) { $("#fTrocar").atual.value = d.senha; mostrar("#fTrocar"); msg("Senha temporária aceita. Agora crie a sua.", "info"); }
-    else location.href = "/";
+    else location.href = "/sistema";
   });
   enviar($("#fConfigurar"), async (d) => {
     if (d.senha !== d.conf) throw new Error("As senhas não são iguais.");
     await post("/api/configurar", { nome: d.nome, login: d.login, senha: d.senha, codigo: d.codigo || "" });
-    location.href = "/";
+    location.href = "/sistema";
   });
   enviar($("#fTrocar"), async (d) => {
     if (d.nova !== d.conf) throw new Error("As senhas novas não são iguais.");
     await post("/api/eu/senha", { atual: d.atual, nova: d.nova });
-    location.href = "/";
+    location.href = "/sistema";
   });
   (async () => {
     try {

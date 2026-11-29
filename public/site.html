@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Soft Laser · Depilação a laser</title>
+<meta name="description" content="Depilação a laser: veja preços de áreas e pacotes, compre online com segurança pelo Mercado Pago e agende sua sessão.">
+<meta name="theme-color" content="#0D7A72">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/css/site.css">
+</head>
+<body>
+<a class="pular" href="#conteudo">Pular para o conteúdo</a>
+<header class="topo">
+  <div class="faixa">
+    <a class="marca" href="/" aria-label="Início"><span class="marca-sinal" aria-hidden="true"></span><span><b data-nome>Soft Laser</b><small>Depilação a laser</small></span></a>
+    <nav class="menu" aria-label="Menu do site">
+      <a href="/#pacotes">Pacotes</a>
+      <a href="/#areas">Áreas</a>
+      <a href="/#como">Como funciona</a>
+      <a href="/#cliente" data-so-agenda>Já sou cliente</a>
+      <a href="/#contato">Contato</a>
+    </nav>
+    <button type="button" class="btn-carrinho" id="abrirCarrinho" aria-label="Abrir carrinho">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h15l-1.5 9h-12z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="9" cy="20" r="1.4" fill="currentColor"/><circle cx="18" cy="20" r="1.4" fill="currentColor"/><path d="M6 6 5 3H2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <span>Carrinho</span><b id="qtdCarrinho" hidden>0</b>
+    </button>
+  </div>
+</header>
+
+<main id="conteudo">
+  <div class="carregando">Carregando…</div>
+</main>
+
+<footer class="rodape" id="rodape"></footer>
+
+<a class="zap" id="zap" href="#" target="_blank" rel="noopener" hidden aria-label="Falar no WhatsApp">
+  <svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M16 3a13 13 0 0 0-11.2 19.6L3 29l6.6-1.7A13 13 0 1 0 16 3zm0 23.6c-2 0-4-.6-5.7-1.6l-.4-.2-3.9 1 1-3.8-.3-.4A10.6 10.6 0 1 1 16 26.6zm5.8-7.9c-.3-.2-1.9-.9-2.2-1-.3-.1-.5-.2-.7.2l-1 1.2c-.2.2-.4.2-.7.1a8.7 8.7 0 0 1-4.3-3.8c-.3-.6.3-.5 1-1.7.1-.2 0-.4 0-.6l-1-2.4c-.3-.6-.5-.5-.7-.5h-.6c-.2 0-.6.1-.9.4-.3.3-1.2 1.1-1.2 2.8s1.2 3.2 1.4 3.5c.2.2 2.4 3.6 5.8 5 2.1.9 3 1 4 .8.7-.1 1.9-.8 2.2-1.5.3-.8.3-1.4.2-1.5-.1-.2-.3-.3-.6-.4z"/></svg>
+</a>
+
+<div id="gaveta" class="gaveta" hidden>
+  <div class="gaveta-fundo" data-fechar></div>
+  <aside class="gaveta-painel" role="dialog" aria-modal="true" aria-labelledby="gavetaTitulo">
+    <div class="gaveta-topo"><h2 id="gavetaTitulo">Seu carrinho</h2><button type="button" class="fechar" data-fechar aria-label="Fechar">×</button></div>
+    <div class="gaveta-corpo" id="gavetaCorpo"></div>
+  </aside>
+</div>
+
+<div id="janela" class="janela" hidden>
+  <div class="janela-fundo"></div>
+  <div class="janela-caixa" role="dialog" aria-modal="true" aria-labelledby="janelaTitulo">
+    <div class="janela-topo"><h2 id="janelaTitulo"></h2><button type="button" class="fechar" id="fecharJanela" aria-label="Fechar">×</button></div>
+    <div class="passos" id="passos"></div>
+    <div class="janela-corpo" id="janelaCorpo"></div>
+  </div>
+</div>
+
+<div id="aviso" class="aviso" role="status" aria-live="polite" hidden></div>
+<script src="/js/site.js"></script>
+</body>
+</html>

@@ -37,6 +37,7 @@ export const COLECOES = {
   nps:           { ler: ['relacionamento', 'clientes'], escrever: ['relacionamento', 'clientes'] },
   campanhas:     { ler: ['relacionamento'], escrever: ['relacionamento'] },
   solicitacoes:  { ler: SO_ADMIN, escrever: SO_ADMIN },
+  pedidosSite:   { ler: ['comercial', 'pacotes', 'pagamentos'], escrever: ['pacotes'] },
 };
 
 // Dados de saúde (LGPD, art. 11): só quem tem o módulo "anamnese".

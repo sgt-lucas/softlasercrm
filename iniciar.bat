@@ -24,6 +24,6 @@ if not exist node_modules (
   )
 )
 
-start "" cmd /c "timeout /t 4 >nul & start http://localhost:3000"
+start "" cmd /c "timeout /t 4 >nul & start http://localhost:3000/sistema"
 node server\index.js
 pause
