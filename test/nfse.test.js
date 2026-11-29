@@ -56,7 +56,7 @@ before(async () => {
         recebidos.push(xml);
         if (!assinaturaValida(xml)) return ok({ erros: [{ codigo: 'E0714', descricao: 'Assinatura inválida' }] }, 400);
         if (xml.includes('<vServ>13.00</vServ>')) return ok({ erros: [{ codigo: 'E0312', descricao: 'Código de tributação não permitido' }] }, 400);
-        const nota = `<NFSe><infNFSe><nNFSe>${recebidos.length}</nNFSe></infNFSe></NFSe>`;
+        const nota = `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse"><infNFSe Id="NFS53001082266818218000166000000000000126110123456789"><nNFSe>${recebidos.length}</nNFSe><ambGer>2</ambGer><emit><CNPJ>66818218000166</CNPJ><xNome>SOFT &lt;LASER&gt;</xNome></emit><valores><vLiq>350.00</vLiq></valores></infNFSe></NFSe>`;
         return ok({ chaveAcesso: '53001082266818218000166000000000000126110123456789'.slice(0, 50), idDps: 'x', nfseXmlGZipB64: zlib.gzipSync(nota).toString('base64') }, 201);
       }
       if (rq.method === 'POST' && u.pathname.endsWith('/eventos')) {
@@ -145,7 +145,11 @@ test('emite nota de teste, baixa o PDF e cancela', async () => {
   assert.equal((await req('POST', '/api/pagamentos/r1/nfse', vendas, {})).statusCode, 409, 'não emite duas vezes');
   const pdf = await req('GET', '/api/pagamentos/r1/nfse/pdf?teste=1', vendas);
   assert.equal(pdf.statusCode, 200);
-  assert.equal(pdf.headers['content-type'], 'application/pdf');
+  assert.match(pdf.headers['content-type'], /text\/html/);
+  assert.match(pdf.body, /DANFSe/);
+  assert.match(pdf.body, /SEM VALOR FISCAL/);
+  assert.match(pdf.body, /SOFT &lt;LASER&gt;/, 'dados da nota escapados');
+  assert.match(pdf.body, /66\.818\.218\/0001-66/);
   assert.equal((await req('POST', '/api/pagamentos/r1/nfse/cancelar', vendas, { teste: true, motivo: 'curto' })).statusCode, 400);
   const c = await req('POST', '/api/pagamentos/r1/nfse/cancelar', vendas, { teste: true, codigo: 1, motivo: 'Erro no valor informado na nota' });
   assert.equal(c.statusCode, 200);

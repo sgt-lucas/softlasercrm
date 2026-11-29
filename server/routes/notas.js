@@ -4,6 +4,7 @@ import {
 } from '../nfse.js';
 import { podeEscrever, podeLer, papelDoUsuario } from '../permissions.js';
 import { idValido } from '../store.js';
+import { htmlDanfse } from '../danfse.js';
 
 const soDig = (s) => String(s || '').replace(/\D/g, '');
 const hoje = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
@@ -155,11 +156,20 @@ export default async function rotasNotas(app, { db, cfg, store, segredos }) {
     const p = await store.obter('pagamentos', req.params.id);
     const nf = p?.[req.query?.teste ? 'nfTeste' : 'nf'];
     if (!nf?.chave) return reply.code(404).send({ erro: 'Nota não encontrada.' });
-    try {
-      const pdf = await criarClienteNfse({ ambiente: nf.ambiente, cert: await certificado(), base: cfg.nfseBase }).danfse(nf.chave);
-      reply.header('Content-Type', 'application/pdf').header('Content-Disposition', `inline; filename="nfse-${nf.numero || nf.chave}.pdf"`);
-      return reply.send(pdf);
-    } catch (e) { return falha(reply, e); }
+    // A Receita não gera mais o PDF (NT 008/2026): o sistema monta o DANFSe a partir do XML autorizado.
+    let xml = nf.xml || null;
+    if (!xml) {
+      const { rows } = await db.query("select depois from historico where acao = 'xml da nota fiscal' and doc_id = $1 order by id desc", [req.params.id]);
+      xml = rows.map((r) => r.depois).find((d) => d?.chave === nf.chave)?.xml || null;
+    }
+    if (!xml) {
+      try {
+        xml = await criarClienteNfse({ ambiente: nf.ambiente, cert: await certificado(), base: cfg.nfseBase }).buscarXml(nf.chave);
+        await db.query('insert into historico (usuario_id, usuario_nome, acao, col, doc_id, depois) values ($1,$2,$3,$4,$5,$6::jsonb)', [req.usuario.id, req.usuario.nome, 'xml da nota fiscal', 'pagamentos', req.params.id, JSON.stringify({ chave: nf.chave, xml })]);
+      } catch (e) { return falha(reply, e); }
+    }
+    reply.header('Content-Type', 'text/html; charset=utf-8');
+    return reply.send(htmlDanfse(xml, { cancelada: nf.status === 'cancelada' }));
   });
 
   app.post('/api/pagamentos/:id/nfse/cancelar', async (req, reply) => {

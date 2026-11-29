@@ -199,10 +199,11 @@ export function criarClienteNfse({ ambiente, cert, base }) {
       if (status < 300 && !j?.erro && !j?.erros) return { ok: true, resposta: j };
       throw new ErroNfse(`Cancelamento recusado: ${mensagemErro(j, status)}`);
     },
-    async danfse(chave) {
-      const r = await chamar('GET', `${adn}/danfse/${chave}`, null, true);
-      if (Buffer.isBuffer(r)) return r;
-      throw new ErroNfse(`PDF indisponível agora: ${mensagemErro(r.j, r.status)}`);
+    // XML autorizado da nota, guardado no Ambiente de Dados Nacional (usado para gerar o DANFSe).
+    async buscarXml(chave) {
+      const { status, j } = await chamar('GET', `${adn}/contribuintes/NFSe/${chave}`);
+      if (j?.nfseXmlGZipB64) return descomprimir(j.nfseXmlGZipB64);
+      throw new ErroNfse(`Não foi possível buscar a nota na Receita: ${mensagemErro(j, status)}`);
     },
   };
 }
