@@ -204,6 +204,31 @@ test('cópias guardadas no servidor: fazer, baixar e restaurar', async () => {
   assert.ok(st.ultimaCopia);
 });
 
+test('fotos de antes e depois: só com acesso à anamnese, imagem conferida e apagada na anonimização', async () => {
+  await req('PUT', '/api/dados/clientes/ft1', admin, { nome: 'Foto Teste', tel: '61988887777' });
+  const jpg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9]).toString('base64');
+  assert.equal((await req('POST', '/api/fotos', vendas, { clienteId: 'ft1', imagem: jpg })).statusCode, 403, 'vendas não tem anamnese');
+  assert.equal((await req('POST', '/api/fotos', admin, { clienteId: 'ft1', imagem: 'data:image/jpeg;base64,' + Buffer.from('<svg>').toString('base64') })).statusCode, 400, 'conteúdo que não é imagem');
+  const r = await req('POST', '/api/fotos', aplicadora, { clienteId: 'ft1', imagem: jpg, data: '2026-11-29', momento: 'antes', legenda: 'axila direita' });
+  assert.equal(r.statusCode, 200, r.body);
+  const id = r.json().id;
+  const g = await req('GET', `/api/fotos/${id}`, aplicadora);
+  assert.equal(g.statusCode, 200);
+  assert.equal(g.headers['content-type'], 'image/jpeg');
+  assert.equal((await req('GET', `/api/fotos/${id}`, vendas)).statusCode, 403);
+  const dv = (await req('GET', '/api/dados', vendas)).json();
+  assert.equal(dv.colecoes.fotos.length, 0, 'vendas não recebe nem os dados das fotos');
+  const da = (await req('GET', '/api/dados', admin)).json();
+  assert.equal(da.colecoes.fotos.find((f) => f.id === id).momento, 'antes');
+  assert.equal(da.colecoes.fotosArquivos, undefined, 'imagens não vêm no carregamento');
+  assert.equal((await req('PUT', `/api/dados/fotosArquivos/${id}`, vendas, { dados: 'x' })).statusCode, 403);
+  const cp = (await req('GET', '/api/admin/backup', admin)).json();
+  assert.ok(cp.colecoes.fotosArquivos.some((f) => f.id === id), 'a imagem entra na cópia de segurança');
+  await req('POST', '/api/admin/lgpd/clientes/ft1/anonimizar', admin, { confirmar: 'ANONIMIZAR' });
+  assert.equal((await req('GET', `/api/fotos/${id}`, admin)).statusCode, 404);
+  assert.ok(!(await req('GET', '/api/dados', admin)).json().colecoes.fotos.some((f) => f.id === id));
+});
+
 test('LGPD: exportar e anonimizar cliente', async () => {
   await req('PUT', '/api/dados/clientes/lg1', admin, { nome: 'Maria Titular', cpf: '123.456.789-00', tel: '61999990000', email: 'm@x.com', anamnese: { gestante: false }, origem: 'Instagram' });
   await req('PUT', '/api/dados/vendas/lgv1', admin, { clienteId: 'lg1', total: 900, contrato: { status: 'assinado', assinadoEm: '2026-11-01', nomeAssinante: 'Maria Titular', cpfAssinante: '123', assinatura: 'data:image/png;base64,AAA', texto: 'contrato com nome' } });

@@ -39,6 +39,9 @@ export const COLECOES = {
   solicitacoes:  { ler: SO_ADMIN, escrever: SO_ADMIN },
   pedidosSite:   { ler: ['comercial', 'pacotes', 'pagamentos'], escrever: ['pacotes'] },
   espera:        { ler: ['agenda', 'comercial'], escrever: ['agenda', 'comercial'] },
+  // Fotos de antes e depois: dados sensíveis. As imagens só passam pelas rotas de /api/fotos.
+  fotos:         { ler: ['anamnese'], escrever: [] },
+  fotosArquivos: { ler: SO_ADMIN, escrever: SO_ADMIN },
 };
 
 // Dados de saúde (LGPD, art. 11): só quem tem o módulo "anamnese".

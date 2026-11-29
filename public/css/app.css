@@ -315,3 +315,33 @@ kbd{font:600 .72rem/1 var(--f-body,inherit);padding:3px 6px;border:1px solid var
 .br-item.on,.br-item:hover{background:var(--accent-weak)}
 .br-dica{padding:16px 12px;color:var(--muted);font-size:.9rem}
 .br-item .avatar{width:34px;height:34px;font-size:.85rem}
+
+/* ---------- fotos de antes e depois ---------- */
+.fotos-topo{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.fotos-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+.foto-card{margin:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface);transition:border-color .15s}
+.foto-card.on{border-color:var(--beam);box-shadow:0 0 0 2px var(--beam-weak)}
+.foto-img{display:block;width:100%;aspect-ratio:4/5;padding:0;border:0;background:var(--surface-2);cursor:zoom-in}
+.foto-img img{width:100%;height:100%;object-fit:cover;display:block}
+.foto-card figcaption{display:flex;gap:8px;align-items:flex-start;padding:8px 10px;font-size:.82rem}
+.foto-card figcaption small{display:block;color:var(--muted)}
+.foto-chk input{width:16px;height:16px;margin-top:2px;accent-color:var(--accent)}
+.fotos-prevs{display:flex;gap:10px;overflow-x:auto;margin-bottom:12px;padding-bottom:4px}
+.foto-prev{flex:none;width:120px}
+.foto-prev img{width:120px;height:150px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block;background:var(--surface-2)}
+.foto-prev small{display:block;color:var(--muted);font-size:.72rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ovl.lb{background:rgba(6,10,22,.86);align-items:center}
+.lb-box{width:min(1100px,96vw);max-height:94vh;display:flex;flex-direction:column;gap:10px}
+.lb-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;color:#fff}
+.lb-top small{display:block;color:rgba(255,255,255,.7)}
+.lb-top .x{color:#fff}
+.lb-n{color:rgba(255,255,255,.7);font-size:.85rem}
+.lb-img{position:relative;display:flex;justify-content:center;align-items:center;min-height:0}
+.lb-img img{max-width:100%;max-height:80vh;border-radius:8px;object-fit:contain}
+.lb-nav{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:44px;border-radius:50%;border:0;background:rgba(255,255,255,.9);color:#101B39;font-size:1.6rem;line-height:1;cursor:pointer}
+.lb-nav.l{left:8px}.lb-nav.r{right:8px}
+.comparar{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.comparar figure{margin:0}
+.comparar img{width:100%;max-height:62vh;object-fit:contain;border-radius:8px;background:var(--surface-2);display:block}
+.comparar figcaption{text-align:center;margin-top:6px;font-size:.9rem}
+@media (max-width:600px){.comparar{grid-template-columns:1fr}}

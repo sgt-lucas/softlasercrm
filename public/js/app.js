@@ -93,7 +93,7 @@ const DAY_START=7*60,DAY_END=21*60,PX=1.6,PASSO_AG=5; // a agenda trabalha de 5 
 /* ---------- estado ---------- */
 const S={db:null,dbState:"loading",readOnly:false,
   config:{nome:"Soft Laser",profissionais:[],salas:[],areas:[],pacotesModelo:[]},configLoaded:false,
-  clientes:[],ags:[],pacotes:[],pags:[],bloqueios:[],solicitacoes:[],leads:[],orcs:[],despesas:[],fechamentos:[],comissoes:[],fornecedores:[],exclusoes:[],produtos:[],movs:[],nps:[],campanhas:[],vendas:[],espera:[],loaded:{espera:false,vendas:false,produtos:false,movs:false,nps:false,campanhas:false,comissoes:false,fornecedores:false,exclusoes:false,despesas:false,fechamentos:false,clientes:false,ags:false,pacotes:false,pags:false,bloqueios:false,solicitacoes:false,leads:false,orcs:false},
+  clientes:[],ags:[],pacotes:[],pags:[],bloqueios:[],solicitacoes:[],leads:[],orcs:[],despesas:[],fechamentos:[],comissoes:[],fornecedores:[],exclusoes:[],produtos:[],movs:[],nps:[],campanhas:[],vendas:[],espera:[],fotos:[],loaded:{espera:false,fotos:false,vendas:false,produtos:false,movs:false,nps:false,campanhas:false,comissoes:false,fornecedores:false,exclusoes:false,despesas:false,fechamentos:false,clientes:false,ags:false,pacotes:false,pags:false,bloqueios:false,solicitacoes:false,leads:false,orcs:false},
   comTab:"funil",finTab:"resumo",finDate:today(),finDesp:"abertas",finConta:"",finMes:today().slice(0,7),comResp:"",comQ:"",comPer:"mes",relTab:"faturamento",rcTab:"campanhas",campSel:"",npsPer:90,estQ:"",relDe:today().slice(0,8)+"01",relAte:today(),dl:null,
   me:null,userNs:null,verComo:"",cfgTab:"clinica",
   view:"painel",agDate:today(),agMode:"dia",agGroup:"prof",agProf:"",
@@ -444,7 +444,7 @@ function subscribe(){
   const done=()=>{if(S.configLoaded&&Object.values(S.loaded).every(Boolean)){clearTimeout(timer);S.slow=false}};
   S.db.doc("config/clinica").onSnapshot(s=>{if(s.exists){const d=clone(s.data());S.config={nome:"Soft Laser",profissionais:[],salas:[],areas:[],pacotesModelo:[],...d}}
     if(!s.metadata.fromCache)S.configLoaded=true;done();render()},err);
-  [["clientes","clientes"],["agendamentos","ags"],["pacotes","pacotes"],["pagamentos","pags"],["bloqueios","bloqueios"],["solicitacoes","solicitacoes"],["leads","leads"],["orcamentos","orcs"],["despesas","despesas"],["fechamentos","fechamentos"],["comissoes","comissoes"],["fornecedores","fornecedores"],["exclusoes","exclusoes"],["produtos","produtos"],["movEstoque","movs"],["nps","nps"],["campanhas","campanhas"],["vendas","vendas"],["espera","espera"]].forEach(([col,key])=>{
+  [["clientes","clientes"],["agendamentos","ags"],["pacotes","pacotes"],["pagamentos","pags"],["bloqueios","bloqueios"],["solicitacoes","solicitacoes"],["leads","leads"],["orcamentos","orcs"],["despesas","despesas"],["fechamentos","fechamentos"],["comissoes","comissoes"],["fornecedores","fornecedores"],["exclusoes","exclusoes"],["produtos","produtos"],["movEstoque","movs"],["nps","nps"],["campanhas","campanhas"],["vendas","vendas"],["espera","espera"],["fotos","fotos"]].forEach(([col,key])=>{
     S.db.collection(col).onSnapshot(s=>{S[key]=s.docs.map(d=>({id:d.id,...clone(d.data())}));if(!s.metadata.fromCache)S.loaded[key]=true;done();render()},err)});
   function err(e){clearTimeout(timer);S.dbState=e?.code==="revoked"?"revoked":"error";render()}
 }
@@ -811,7 +811,7 @@ function ficha(c){
   const pks=S.pacotes.filter(p=>p.clienteId===c.id);const pgs=S.pags.filter(p=>p.clienteId===c.id).sort((x,y)=>(y.vencimento||"").localeCompare(x.vencimento||""));
   const devido=pgs.filter(p=>p.status==="pendente").reduce((s,p)=>s+(+p.valor||0),0);
   const tab=S.cliTab;
-  const tabs=[["resumo","Resumo"],["anamnese","Anamnese"],["sessoes",`Sessões (${ags.filter(x=>x.status==="realizado").length})`],["pacotes",`Pacotes (${pks.length})`],["pagamentos",`Pagamentos (${pgs.length})`]].filter(([k])=>k==="resumo"||k==="sessoes"?true:pode(k));
+  const tabs=[["resumo","Resumo"],["anamnese","Anamnese"],["sessoes",`Sessões (${ags.filter(x=>x.status==="realizado").length})`],["pacotes",`Pacotes (${pks.length})`],["fotos",`Fotos (${fotosDe(c.id).length})`],["pagamentos",`Pagamentos (${pgs.length})`]].filter(([k])=>k==="resumo"||k==="sessoes"?true:k==="fotos"?pode("anamnese"):pode(k));
   if(!tabs.some(([k])=>k===S.cliTab))S.cliTab="resumo";
   let body="";
   if(tab==="resumo"){const nx=proxSessao(c.id);const ft=FOTOTIPOS.find(f=>f.v===c.fototipo);
@@ -838,6 +838,7 @@ function ficha(c){
       ${r?`<div style="overflow-x:auto"><table class="params"><thead><tr><th>Área</th><th class="num">Fluência J/cm²</th><th class="num">Pulso ms</th><th class="num">Spot mm</th><th class="num">Freq. Hz</th></tr></thead><tbody>${(r.params||[]).map(p=>`<tr><td>${esc(area(p.areaId)?.nome||"Área")}</td><td class="num">${esc(p.fluencia||"—")}</td><td class="num">${esc(p.pulso||"—")}</td><td class="num">${esc(p.spot||"—")}</td><td class="num">${esc(p.freq||"—")}</td></tr>`).join("")}</tbody></table></div>
       <p style="margin:8px 0 0;font-size:.85rem;color:var(--muted)">${esc([r.equipamento&&"Equipamento: "+r.equipamento,r.resfriamento&&"Resfriamento: "+r.resfriamento,r.reacao&&"Reação: "+r.reacao].filter(Boolean).join(" · "))}${r.obs?`<br>${esc(r.obs)}`:""}</p>`:""}</div>`}).join(""):`<div class="card empty"><b>Sem sessões</b>Agende a primeira sessão desta cliente.</div>`}
   else if(tab==="pacotes"){body=pks.length?`<div class="pkgs">${pks.map(pkgCard).join("")}</div>`:`<div class="card empty"><b>Sem pacotes</b>Venda um pacote para controlar o saldo de sessões.</div>`}
+  else if(tab==="fotos"){body=fotosTab(c)}
   else{body=pagTable(pgs,false)}
   return `<div class="row" style="margin-bottom:14px"><button class="btn sm ghost" data-act="backCli">‹ Todas as clientes</button></div>
   <div class="ficha-head"><div class="row" style="gap:14px;flex-wrap:nowrap;min-width:0"><span class="avatar">${safeImg(c.foto)?`<img src="${safeImg(c.foto)}" alt="">`:esc(initials(c.nome))}</span><div style="min-width:0"><h1>${esc(c.nomeSocial||c.nome)}</h1>${c.nomeSocial?`<small style="color:var(--muted)">${esc(c.nome)}</small>`:""}
@@ -2001,6 +2002,67 @@ Object.assign(A,{
   cfAbrir:d=>{const a=S.ags.find(x=>x.id===d.id);if(a){closeModal();agModal(a)}},
   esAgendar:d=>{const e=S.espera.find(x=>x.id===d.id);if(!e)return;closeModal();agModal(null,{cli:e.clienteId,prof:e.profissionalId||"",date:d.date||"",hora:d.hora||""})},
   esTirar:async d=>{const e=S.espera.find(x=>x.id===d.id);if(!e)return;if(await patch("espera",e.id,{status:"resolvido",resolvidoEm:new Date().toISOString()})){e.status="resolvido";S._esDesenhar&&S._esDesenhar();toast("Tirada da lista de espera")}},
+});
+
+/* ---------- fotos de antes e depois (prontuário da cliente) ---------- */
+const MOMENTOS=[["antes","Antes"],["durante","Durante o tratamento"],["depois","Depois"]];
+const AUT_IMG=[["","Não informada"],["prontuario","Só para o prontuário"],["divulgacao","Prontuário e divulgação (redes sociais, site)"]];
+const fotosDe=cid=>S.fotos.filter(f=>f.clienteId===cid).sort((a,b)=>(a.data||"").localeCompare(b.data||"")||(a.criadoEm||"").localeCompare(b.criadoEm||""));
+const fotoUrl=f=>`/api/fotos/${encodeURIComponent(f.id)}`;
+const fotoTit=f=>[fmtDate(f.data),f.areaId?area(f.areaId)?.nome:"",(MOMENTOS.find(m=>m[0]===f.momento)||[,""])[1],f.sessao?`${f.sessao}ª sessão`:""].filter(Boolean).join(" · ");
+// Reduz a foto no navegador antes de enviar (até 1600 px, JPEG): fica leve e nítida.
+function reduzirImagem(file,max=1600){return new Promise((ok,falha)=>{const url=URL.createObjectURL(file);const img=new Image();
+  img.onload=()=>{const k=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const w=Math.round(img.naturalWidth*k),h=Math.round(img.naturalHeight*k);
+    const cv=document.createElement("canvas");cv.width=w;cv.height=h;const g=cv.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,w,h);g.drawImage(img,0,0,w,h);URL.revokeObjectURL(url);
+    let q=.85,d=cv.toDataURL("image/jpeg",q);while(d.length>2.6e6&&q>.5){q-=.1;d=cv.toDataURL("image/jpeg",q)}ok({dados:d,largura:w,altura:h})};
+  img.onerror=()=>{URL.revokeObjectURL(url);falha(new Error("Não foi possível ler esta imagem."))};img.src=url})}
+function fotosTab(c){const fs=fotosDe(c.id);const sel=(S.fotoSel||[]).filter(id=>fs.some(f=>f.id===id));S.fotoSel=sel;
+  const porArea={};fs.forEach(f=>{const k=f.areaId||"";(porArea[k]||=[]).push(f)});
+  const aut=c.autorizacaoImagem||"";
+  return `<div class="card fotos-topo"><div class="grow"><b>Autorização de uso de imagem</b><div class="row" style="margin-top:6px"><select id="fAut" data-cli="${esc(c.id)}" aria-label="Autorização de uso de imagem" style="max-width:360px">${AUT_IMG.map(([k,l])=>opt(k,l,aut===k)).join("")}</select>${aut?"":`<span class="pill atencao">Peça a autorização antes de usar fotos fora do prontuário</span>`}</div></div>
+    <div class="row">${sel.length===2?`<button class="btn" data-act="fotoComparar">Comparar as 2 fotos</button>`:fs.length>1?`<span style="color:var(--muted);font-size:.86rem">Marque 2 fotos para comparar</span>`:""}<label class="btn primary">Adicionar fotos<input type="file" id="fArq" accept="image/*" multiple hidden data-cli="${esc(c.id)}"></label></div></div>
+  ${fs.length?Object.entries(porArea).map(([k,l])=>`<div class="card"><div class="card-head"><h2>${esc(k?area(k)?.nome||"Área removida":"Sem área definida")}</h2><span>${l.length} foto${l.length===1?"":"s"}</span></div>
+    <div class="fotos-grade">${l.map(f=>`<figure class="foto-card ${sel.includes(f.id)?"on":""}"><button type="button" class="foto-img" data-act="fotoVer" data-id="${esc(f.id)}" aria-label="Ampliar foto de ${esc(fotoTit(f))}"><img src="${fotoUrl(f)}" alt="${esc(fotoTit(f))}" loading="lazy"></button>
+      <figcaption><label class="foto-chk"><input type="checkbox" data-act="fotoSel" data-id="${esc(f.id)}" ${sel.includes(f.id)?"checked":""} aria-label="Marcar para comparar"></label><span><b>${esc(fmtDate(f.data))}</b><small>${esc([(MOMENTOS.find(m=>m[0]===f.momento)||[,""])[1],f.sessao?`${f.sessao}ª sessão`:""].filter(Boolean).join(" · "))}</small>${f.legenda?`<small>${esc(f.legenda)}</small>`:""}</span></figcaption></figure>`).join("")}</div></div>`).join("")
+    :`<div class="card empty"><b>Nenhuma foto ainda</b>Registre a área antes da 1ª sessão e acompanhe a evolução a cada retorno. As fotos ficam no prontuário, visíveis só para quem tem acesso à anamnese.</div>`}`}
+function fotoUploadModal(cid,files){const c=cli(cid);const areasCli=[...new Set(S.pacotes.filter(p=>p.clienteId===cid).flatMap(p=>p.areas||[]))];const areas=[...areasCli.map(area).filter(Boolean),...S.config.areas.filter(a=>!areasCli.includes(a.id))];
+  const feitas=S.ags.filter(a=>a.clienteId===cid&&a.status==="realizado").length;const ult=fotosDe(cid).slice(-1)[0];
+  const prev=[...files].map((f,i)=>`<div class="foto-prev"><img id="fp_${i}" alt="Prévia ${i+1}"><small>${esc(f.name)}</small></div>`).join("");
+  openModal({title:`Fotos de ${c?.nome||"cliente"}`,wide:true,submit:files.length>1?`Enviar ${files.length} fotos`:"Enviar foto",
+    body:`<div class="fotos-prevs">${prev}</div>
+      <div class="fgrid">${fld("fu_d","Data",`<input type="date" id="fu_d" name="data" value="${esc(today())}" required>`)}${fld("fu_a","Área",`<select id="fu_a" name="areaId">${opt("","Sem área",false)}${areas.map(a=>opt(a.id,a.nome,ult?ult.areaId===a.id:areasCli[0]===a.id)).join("")}</select>`)}${fld("fu_m","Momento",`<select id="fu_m" name="momento">${MOMENTOS.map(([k,l])=>opt(k,l,k===(feitas?"durante":"antes"))).join("")}</select>`)}${fld("fu_s","Sessão nº",`<input type="number" id="fu_s" name="sessao" min="1" max="99" value="${feitas?feitas:""}" placeholder="Opcional">`)}</div>
+      ${fld("fu_l","Legenda",`<input type="text" id="fu_l" name="legenda" maxlength="200" placeholder="Ex.: mesma luz e ângulo da foto anterior">`)}
+      <p style="margin:6px 0 0;color:var(--muted)">Dica: fotografe sempre com a mesma luz, distância e ângulo. Assim a comparação mostra a evolução real.</p>`,
+    onOpen:()=>{[...files].forEach((f,i)=>{const u=URL.createObjectURL(f);const el=$("#fp_"+i);if(el){el.onload=()=>URL.revokeObjectURL(u);el.src=u}})},
+    onSubmit:async fd=>{let n=0;for(const f of files){try{const r=await reduzirImagem(f);await SL.api("POST","/api/fotos",{clienteId:cid,data:fd.get("data"),areaId:fd.get("areaId")||"",momento:fd.get("momento"),sessao:fd.get("sessao")?+fd.get("sessao"):null,legenda:String(fd.get("legenda")||""),imagem:r.dados,largura:r.largura,altura:r.altura});n++}catch(e){toast(`${f.name}: ${e.userMessage||e.message||"não foi possível enviar"}`)}}
+      if(n)toast(n===1?"Foto salva no prontuário":`${n} fotos salvas no prontuário`);return n?true:false}})}
+function fotoVer(id){const f0=S.fotos.find(x=>x.id===id);if(!f0)return;const lista=fotosDe(f0.clienteId);let i=lista.findIndex(x=>x.id===id);
+  const ov=document.createElement("div");ov.className="ovl lb";ov.id="lbOvl";document.body.appendChild(ov);
+  const fechar=()=>{ov.remove();document.removeEventListener("keydown",tecla)};
+  const desenhar=()=>{const f=lista[i];ov.innerHTML=`<div class="lb-box" role="dialog" aria-modal="true" aria-label="Foto"><div class="lb-top"><div><b>${esc(fotoTit(f))}</b>${f.legenda?`<small>${esc(f.legenda)}</small>`:""}</div><div class="row"><span class="lb-n">${i+1} de ${lista.length}</span><a class="btn sm" href="${fotoUrl(f)}" download="foto-${esc(f.data)}.jpg">Baixar</a><button type="button" class="btn sm" id="lbEd">Editar</button><button type="button" class="btn sm danger" id="lbDel">Apagar</button><button type="button" class="x" id="lbX" aria-label="Fechar">×</button></div></div>
+    <div class="lb-img">${i>0?`<button type="button" class="lb-nav l" id="lbP" aria-label="Foto anterior">‹</button>`:""}<img src="${fotoUrl(f)}" alt="${esc(fotoTit(f))}">${i<lista.length-1?`<button type="button" class="lb-nav r" id="lbN" aria-label="Próxima foto">›</button>`:""}</div></div>`;
+    $("#lbX").onclick=fechar;const p=$("#lbP");if(p)p.onclick=()=>{i--;desenhar()};const nx=$("#lbN");if(nx)nx.onclick=()=>{i++;desenhar()};
+    $("#lbEd").onclick=()=>{fechar();fotoEditModal(f)};
+    const d=$("#lbDel");d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure="1";d.textContent="Confirmar exclusão";return}try{await logExclusao("foto",`${cli(f.clienteId)?.nome||"Cliente"} · ${fotoTit(f)}`,{clienteId:f.clienteId,data:f.data});await SL.api("DELETE",`/api/fotos/${encodeURIComponent(f.id)}`);toast("Foto apagada");S.fotoSel=(S.fotoSel||[]).filter(x=>x!==f.id);fechar()}catch(e){toast(e.userMessage||"Não foi possível apagar.")}}};
+  const tecla=e=>{if(e.key==="Escape")fechar();if(e.key==="ArrowLeft"&&i>0){i--;desenhar()}if(e.key==="ArrowRight"&&i<lista.length-1){i++;desenhar()}};
+  document.addEventListener("keydown",tecla);ov.addEventListener("mousedown",e=>{if(e.target===ov)fechar()});desenhar()}
+function fotoEditModal(f){openModal({title:"Dados da foto",
+  body:`<div class="fgrid">${fld("fe_d","Data",`<input type="date" id="fe_d" name="data" value="${esc(f.data)}" required>`)}${fld("fe_a","Área",`<select id="fe_a" name="areaId">${opt("","Sem área",!f.areaId)}${S.config.areas.map(a=>opt(a.id,a.nome,f.areaId===a.id)).join("")}</select>`)}</div>
+    <div class="fgrid">${fld("fe_m","Momento",`<select id="fe_m" name="momento">${MOMENTOS.map(([k,l])=>opt(k,l,f.momento===k)).join("")}</select>`)}${fld("fe_s","Sessão nº",`<input type="number" id="fe_s" name="sessao" min="1" max="99" value="${esc(f.sessao??"")}">`)}</div>
+    ${fld("fe_l","Legenda",`<input type="text" id="fe_l" name="legenda" maxlength="200" value="${esc(f.legenda||"")}">`)}`,
+  onSubmit:async fd=>{try{await SL.api("PATCH",`/api/fotos/${encodeURIComponent(f.id)}`,{data:fd.get("data"),areaId:fd.get("areaId")||"",momento:fd.get("momento"),sessao:fd.get("sessao")?+fd.get("sessao"):null,legenda:String(fd.get("legenda")||"")});toast("Foto atualizada")}catch(e){toast(e.userMessage||"Não foi possível salvar.");return false}}})}
+function fotoComparar(){const [a,b]=(S.fotoSel||[]).map(id=>S.fotos.find(f=>f.id===id)).filter(Boolean).sort((x,y)=>(x.data||"").localeCompare(y.data||""));if(!a||!b)return;
+  const dias=Math.round((parseYmd(b.data)-parseYmd(a.data))/864e5);
+  openModal({title:"Comparar fotos",wide:true,submit:"",
+    body:`<div class="comparar"><figure><img src="${fotoUrl(a)}" alt="${esc(fotoTit(a))}"><figcaption><b>${esc(fotoTit(a))}</b></figcaption></figure><figure><img src="${fotoUrl(b)}" alt="${esc(fotoTit(b))}"><figcaption><b>${esc(fotoTit(b))}</b></figcaption></figure></div>
+    <p style="margin:10px 0 0;color:var(--muted);text-align:center">${dias>0?`${dias} dias entre as duas fotos`:"Fotos do mesmo dia"}</p>`})}
+document.addEventListener("change",async e=>{const t=e.target;
+  if(t.id==="fArq"&&t.files?.length){const fs=[...t.files].filter(f=>/^image\//.test(f.type));if(fs.length>12){toast("Envie até 12 fotos por vez");t.value="";return}if(fs.length)fotoUploadModal(t.dataset.cli,fs);t.value=""}
+  if(t.id==="fAut"){if(await patch("clientes",t.dataset.cli,{autorizacaoImagem:t.value,autorizacaoImagemEm:today()}))toast("Autorização registrada")}});
+Object.assign(A,{
+  fotoVer:d=>fotoVer(d.id),
+  fotoSel:d=>{let s=S.fotoSel||[];s=s.includes(d.id)?s.filter(x=>x!==d.id):[...s,d.id].slice(-2);S.fotoSel=s;render()},
+  fotoComparar:()=>fotoComparar(),
 });
 
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b||b.closest("#modalRoot form")&&!b.dataset.act)return;const f=A[b.dataset.act];if(f){f({...b.dataset},e)}});
