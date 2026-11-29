@@ -88,7 +88,7 @@ const SITE_PADRAO={ativo:true,agendamentoOnline:false,frase:"Depilação a laser
 const HORARIO_VAZIO={pausaIni:"",pausaFim:""};
 const HORARIO_PADRAO={0:{aberto:false,ini:"08:00",fim:"12:00"},1:{aberto:true,ini:"08:00",fim:"20:00"},2:{aberto:true,ini:"08:00",fim:"20:00"},3:{aberto:true,ini:"08:00",fim:"20:00"},4:{aberto:true,ini:"08:00",fim:"20:00"},5:{aberto:true,ini:"08:00",fim:"20:00"},6:{aberto:true,ini:"08:00",fim:"14:00"}};
 const REACOES=["Nenhuma","Eritema leve","Edema perifolicular (esperado)","Eritema intenso","Ardor/desconforto","Bolha ou crosta","Hipo/hiperpigmentação"];
-const DAY_START=7*60,DAY_END=21*60,PX=1.15,PASSO_AG=5; // a agenda trabalha de 5 em 5 minutos
+const DAY_START=7*60,DAY_END=21*60,PX=1.6,PASSO_AG=5; // a agenda trabalha de 5 em 5 minutos
 
 /* ---------- estado ---------- */
 const S={db:null,dbState:"loading",readOnly:false,

@@ -167,6 +167,7 @@ textarea{resize:vertical;min-height:64px}
 .ag-slot.half{border-top-style:dashed;border-top-color:color-mix(in srgb,var(--line) 60%,transparent)}
 .ag-slot.q{border-top-color:transparent}
 .ag-slot:hover{background:var(--accent-weak)}
+.ag-slot:hover::after{content:attr(data-hora);position:absolute;left:6px;top:50%;transform:translateY(-50%);font-size:11px;font-weight:600;line-height:1;color:var(--accent);background:var(--surface);padding:2px 5px;border-radius:4px;box-shadow:0 1px 3px rgba(0,0,0,.12);pointer-events:none}
 .ag-now{position:absolute;left:0;right:0;height:2px;background:var(--beam);z-index:3;pointer-events:none}
 .ev{position:absolute;left:3px;right:3px;border-radius:6px;padding:4px 7px;font-size:.76rem;overflow:hidden;cursor:pointer;z-index:1;
   background:color-mix(in srgb,var(--evc) 16%,var(--surface));border-left:3px solid var(--evc);color:var(--fg);line-height:1.25}
