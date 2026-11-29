@@ -7,7 +7,7 @@ services:
     plan: starter            # não use o plano gratuito: ele "dorme" e apaga o banco depois de 30 dias
     region: virginia
     branch: main
-    autoDeploy: true         # cada atualização aprovada no GitHub entra no ar sozinha
+    autoDeployTrigger: commit  # cada atualização aprovada no GitHub entra no ar sozinha
     healthCheckPath: /api/saude
     envVars:
       - key: NODE_ENV

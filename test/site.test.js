@@ -41,8 +41,12 @@ before(async () => {
   await new Promise((r) => mock.listen(0, '127.0.0.1', r));
   app = await criarApp(lerConfig({ databaseUrl: process.env.TEST_DATABASE_URL || '', dataDir: 'memory://', logger: false, publicUrl: 'https://softlaser.exemplo.com.br', mpBase: `http://127.0.0.1:${mock.address().port}`, codigoInstalacao: '' }));
   admin = cookieDe(await req('POST', '/api/configurar', null, { nome: 'Admin', login: 'admin', senha: 'umaSenhaBoa1' }));
-  const aberto = { aberto: true, ini: '08:00', fim: '20:00' };
-  await req('PUT', '/api/dados/config/clinica', admin, {
+
+  await req('PUT', '/api/dados/config/clinica', admin, CONFIG);
+});
+after(async () => { await app.close(); mock.close(); });
+const aberto = { aberto: true, ini: '08:00', fim: '20:00' };
+const CONFIG = {
     nome: 'Soft Laser',
     contas: [{ id: 'ct1', nome: 'Mercado Pago', tipo: 'gateway' }],
     profissionais: [{ id: 'm2', nome: 'Ana', funcao: 'aplicadora', ativo: true }],
@@ -50,10 +54,8 @@ before(async () => {
     horarios: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => [i, aberto])),
     areas: [{ id: 'a1', nome: 'Axilas', preco: 120, duracao: 15 }, { id: 'a2', nome: 'Buço', preco: 80, duracao: 10 }, { id: 'a3', nome: 'Oculta', preco: 50, duracao: 10 }],
     pacotesModelo: [{ id: 'pm1', nome: 'Axilas 10 sessões', areas: ['a1'], sessoes: 10, precoVista: 900, precoPrazo: 1000, maxParcelas: 10 }],
-    site: { whatsapp: '(61) 99999-0000', areasOcultas: ['a3'], antecedenciaHoras: 0, intervaloMinDias: 25 },
-  });
-});
-after(async () => { await app.close(); mock.close(); });
+    site: { whatsapp: '(61) 99999-0000', areasOcultas: ['a3'], antecedenciaHoras: 0, intervaloMinDias: 25, agendamentoOnline: true },
+};
 
 test('CPF: confere os dígitos', () => {
   assert.equal(cpfValido(CPF), true);
@@ -216,4 +218,20 @@ test('site seguro e pronto para o Google: cabeçalhos, robots, sitemap, 404 e da
   assert.equal((await req('GET', '/api/nao-existe', admin)).statusCode, 404, 'API desconhecida responde 404 em JSON');
   assert.match((await app.inject({ method: 'GET', url: '/.well-known/security.txt' })).body, /Contact:/);
   assert.match((await app.inject({ method: 'GET', url: '/marca/favicon.png' })).headers['cache-control'], /max-age=2592000/);
+});
+
+test('agendamento pelo WhatsApp (padrão): o site vende sem mexer na agenda e não deixa a cliente agendar', async () => {
+  await req('PUT', '/api/dados/config/clinica', admin, { ...CONFIG, site: { ...CONFIG.site, agendamentoOnline: undefined } });
+  const c = (await pub('GET', '/api/publico/site')).json();
+  assert.equal(c.agendamentoOnline, false);
+  assert.equal((await pub('GET', '/api/publico/site/dias?dur=15')).statusCode, 403);
+  assert.equal((await pub('GET', `/api/publico/site/horarios?data=${dia}&dur=15`)).statusCode, 403);
+  assert.equal((await pub('POST', '/api/publico/site/cliente/entrar', { cpf: CPF, nasc: '1990-05-10' })).statusCode, 403);
+  const antes = (await dados('agendamentos')).length;
+  const r = await pub('POST', '/api/publico/site/pedido', { nome: 'Joana Reis', tel: '61966665555', email: 'joana@ex.com', cpf: '390.533.447-05', nasc: '1995-03-03', itens: [{ tipo: 'area', id: 'a1' }], horario: { data: dia, hora: '16:00' }, aceite: true });
+  assert.equal(r.statusCode, 200, r.body);
+  assert.equal((await dados('agendamentos')).length, antes, 'nenhuma reserva na agenda');
+  assert.equal((await pub('GET', `/api/publico/site/pedido/${r.json().token}`)).json().horario, null);
+  const site = (await app.inject({ method: 'GET', url: '/' })).body + (await app.inject({ method: 'GET', url: '/js/site.js' })).body;
+  assert.ok(!/Mercado Pago/i.test(site), 'o site não cita o Mercado Pago');
 });

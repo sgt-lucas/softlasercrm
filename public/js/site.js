@@ -1,4 +1,5 @@
-// Site da clínica: vitrine, carrinho, compra com horário e "já sou cliente".
+// Site da clínica: vitrine, carrinho, compra com pagamento online e agendamento pelo WhatsApp
+// (o agendamento online só aparece se for ligado em Configurações > Site).
 (() => {
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
@@ -42,6 +43,8 @@
   const total = () => linhas().reduce((s, x) => s + x.valor, 0);
   const maxParcelas = () => Math.max(1, ...carrinho.filter((x) => x.tipo === "pacote").map((x) => pacotePorId(x.id)?.maxParcelas || 1));
   const duracao = () => { const ids = new Set(linhas().flatMap((x) => x.areas)); return Math.max(15, [...ids].reduce((t, id) => t + (areaPorId(id)?.duracao || 15), 0)); };
+  const online = () => C.agendamentoOnline === true;
+  const MSG_AGENDAR = "Olá! Vim pelo site e gostaria de agendar uma sessão.";
   const zapLink = (txt) => (C.contato.whatsapp ? `https://wa.me/55${soDig(C.contato.whatsapp).replace(/^55(?=\d{10,11}$)/, "")}${txt ? `?text=${encodeURIComponent(txt)}` : ""}` : "");
 
   function alternar(tipo, id) {
@@ -71,12 +74,12 @@
         <p class="sub">${esc(C.frase)}</p>
         <div class="acoes">
           <a class="btn dourado" href="#${C.pacotes.length ? "pacotes" : "areas"}">Ver pacotes e preços</a>
-          ${C.agendamentoClientes ? `<a class="btn" href="#cliente">Já sou cliente: agendar</a>` : ""}
+          ${online() ? `<a class="btn" href="#cliente">Já sou cliente: agendar</a>` : c.whatsapp ? `<a class="btn" href="${esc(zapLink(MSG_AGENDAR))}" target="_blank" rel="noopener">Agendar pelo WhatsApp</a>` : ""}
         </div>
         <div class="garantias">
-          <span>${ICONE_OK} Pagamento seguro pelo Mercado Pago</span>
+          <span>${ICONE_OK} Pagamento online seguro</span>
           <span>${ICONE_OK} Pix ou cartão${C.pacotes.some((p) => p.maxParcelas > 1) ? ` em até ${Math.max(...C.pacotes.map((p) => p.maxParcelas))}x` : ""}</span>
-          <span>${ICONE_OK} Você escolhe o horário</span>
+          <span>${ICONE_OK} ${online() ? "Você escolhe o horário" : "Agendamento fácil pelo WhatsApp"}</span>
         </div>
         ${menorPreco ? `<p class="parcela" style="margin-top:14px">Sessões avulsas a partir de ${BRL(menorPreco)}.</p>` : ""}
     </div></div></section>
@@ -104,27 +107,34 @@
 
     <section class="bloco azul" id="como"><div class="secao como">
       <div class="foto" role="img" aria-label="Pele delicada e cuidada"></div>
-      <div><div class="cabeca"><div><h2>Como funciona</h2><p>Tudo pelo site, no seu tempo, com a segurança do Mercado Pago.</p></div></div>
+      <div><div class="cabeca"><div><h2>Como funciona</h2><p>Simples, rápido e com pagamento seguro.</p></div></div>
       <div class="etapas">
         <div class="etapa"><h3>Escolha</h3><p>Monte o carrinho com o pacote ou as áreas que deseja e veja o valor na hora.</p></div>
-        <div class="etapa"><h3>Marque o horário e pague</h3><p>Escolha um dia e horário livres na nossa agenda e pague com Pix ou cartão pelo Mercado Pago.</p></div>
-        <div class="etapa"><h3>Venha para a sessão</h3><p>Seu horário fica confirmado assim que o pagamento é aprovado. As próximas sessões você marca aqui mesmo.</p></div>
+        ${online()
+          ? `<div class="etapa"><h3>Marque o horário e pague</h3><p>Escolha um dia e horário livres na nossa agenda e pague com Pix ou cartão em ambiente seguro.</p></div>
+        <div class="etapa"><h3>Venha para a sessão</h3><p>Seu horário fica confirmado assim que o pagamento é aprovado. As próximas sessões você marca aqui mesmo.</p></div>`
+          : `<div class="etapa"><h3>Pague online</h3><p>Pague com Pix ou cartão em ambiente seguro. Seu cadastro e o pacote ficam prontos na clínica na hora.</p></div>
+        <div class="etapa"><h3>Agende pelo WhatsApp</h3><p>Fale com a nossa equipe pelo WhatsApp e escolha o melhor dia e horário para você. As próximas sessões também são marcadas por lá.</p></div>`}
       </div></div>
     </div></section>
 
-    ${C.agendamentoClientes ? `<section class="bloco" id="cliente"><div class="secao">
+    ${online() ? `<section class="bloco" id="cliente"><div class="secao">
       <div class="cabeca"><div><h2>Já sou cliente</h2><p>Marque a próxima sessão do seu pacote. Entre com o CPF e a data de nascimento do seu cadastro.</p></div></div>
       <div id="areaCliente"></div>
-    </div></section>` : ""}
+    </div></section>` : `<section class="bloco" id="cliente"><div class="secao">
+      <div class="cartao chamada-zap"><div><h2>Já sou cliente</h2><p>Para marcar, remarcar ou tirar dúvidas sobre as suas sessões, fale com a nossa equipe pelo WhatsApp. Respondemos no horário de atendimento.</p></div>
+      ${c.whatsapp ? `<a class="btn dourado" href="${esc(zapLink("Olá! Já sou cliente e gostaria de agendar minha próxima sessão."))}" target="_blank" rel="noopener">Agendar pelo WhatsApp</a>` : c.telefone ? `<a class="btn dourado" href="tel:${esc(soDig(c.telefone))}">Ligar para a clínica</a>` : ""}</div>
+    </div></section>`}
 
     <section class="bloco alt" id="duvidas"><div class="secao">
       <div class="cabeca"><div><h2>Dúvidas frequentes</h2></div></div>
       <div class="duvidas">
         <details><summary>Quantas sessões são necessárias?</summary><p>Depende da área, da cor e espessura dos pelos e do tipo de pele. Em geral são necessárias várias sessões para um bom resultado. Na primeira sessão a profissional avalia e orienta você.</p></details>
-        <details><summary>Qual o intervalo entre as sessões?</summary><p>Normalmente entre 30 e 45 dias, que é o tempo do ciclo de crescimento do pelo. Por isso o site só deixa marcar a próxima sessão do mesmo pacote depois de ${esc(String(C.intervaloMin || 25))} dias.</p></details>
+        <details><summary>Qual o intervalo entre as sessões?</summary><p>Normalmente entre 30 e 45 dias, que é o tempo do ciclo de crescimento do pelo. ${online() ? `Por isso o site só deixa marcar a próxima sessão do mesmo pacote depois de ${esc(String(C.intervaloMin || 25))} dias.` : "A equipe acompanha esse intervalo ao marcar as suas sessões."}</p></details>
+        <details><summary>Como faço para agendar?</summary><p>${online() ? "Você escolhe o horário na hora da compra e marca as próximas sessões em “Já sou cliente”." : "Pelo WhatsApp da clínica. Depois do pagamento, é só chamar a nossa equipe e escolher o melhor dia e horário."}</p></details>
         <details><summary>Preciso me preparar para a sessão?</summary><p>Raspe a área com lâmina de 1 a 2 dias antes, não use cera ou pinça, e evite sol forte e bronzeamento nas semanas anteriores. Avise a clínica se estiver usando algum medicamento ou se estiver grávida.</p></details>
         <details><summary>Posso remarcar ou cancelar?</summary><p>Sim. Fale com a clínica pelo WhatsApp com pelo menos 24 horas de antecedência. Veja as regras completas nos <a href="/termos">termos de compra</a>.</p></details>
-        <details><summary>O pagamento é seguro?</summary><p>Sim. O pagamento é feito no ambiente do Mercado Pago. A clínica não recebe nem guarda os dados do seu cartão.</p></details>
+        <details><summary>O pagamento é seguro?</summary><p>Sim. O pagamento é feito em ambiente seguro de uma instituição de pagamento autorizada pelo Banco Central, com Pix ou cartão. A clínica não recebe nem guarda os dados do seu cartão.</p></details>
       </div>
     </div></section>
 
@@ -147,7 +157,7 @@
     const busca = $("#buscaArea");
     if (busca) busca.addEventListener("input", () => { const q = busca.value.trim().toLowerCase(); document.querySelectorAll("#listaAreas .area").forEach((el) => { el.hidden = q && !el.dataset.nome.includes(q); }); });
     marcarBotoes();
-    if (C.agendamentoClientes) clienteEntrar();
+    if (online()) clienteEntrar();
     if (location.hash) setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 50);
   }
 
@@ -171,7 +181,7 @@
       </div>` : ""}
       <div class="total"><span>Total</span><span>${BRL(total())}</span></div>
       ${C.pagamentoOnline
-        ? `<button type="button" class="btn dourado largo" id="finalizar">Continuar</button><p class="parcela" style="text-align:center">Na próxima etapa você escolhe o horário da sessão.</p>`
+        ? `<button type="button" class="btn dourado largo" id="finalizar">Continuar</button><p class="parcela" style="text-align:center">${online() ? "Na próxima etapa você escolhe o horário da sessão." : "Depois do pagamento, você agenda a sessão pelo WhatsApp."}</p>`
         : `<div class="msg info">O pagamento online estará disponível em breve. Envie seu pedido pelo WhatsApp e a equipe confirma com você.</div>${C.contato.whatsapp ? `<a class="btn primario largo" target="_blank" rel="noopener" href="${esc(zapLink(`Olá! Quero comprar pelo site:\n${ls.map((x) => `• ${x.nome} (${BRL(x.valor)})`).join("\n")}\nTotal: ${BRL(total())}`))}">Enviar pedido pelo WhatsApp</a>` : ""}`}`;
   }
   function abrirGaveta() { $("#gaveta").hidden = false; desenharGaveta(); document.body.style.overflow = "hidden"; setTimeout(() => $("#gaveta .fechar").focus(), 30); }
@@ -181,6 +191,7 @@
   const compra = { passo: 1, dados: {}, horario: null, depois: false };
   function abrirJanela(titulo) { $("#janelaTitulo").textContent = titulo; $("#janela").hidden = false; document.body.style.overflow = "hidden"; }
   function fecharJanela() { $("#janela").hidden = true; document.body.style.overflow = ""; }
+  const nPassos = () => (online() ? 3 : 2);
   const passos = (n, de) => { $("#passos").innerHTML = Array.from({ length: de }, (_, i) => `<span class="${i < n ? "feito" : ""}"></span>`).join(""); };
 
   function iniciarCompra() {
@@ -191,7 +202,7 @@
   }
 
   function passoDados() {
-    passos(1, 3); $("#janelaTitulo").textContent = "Seus dados";
+    passos(1, nPassos()); $("#janelaTitulo").textContent = "Seus dados";
     const d = compra.dados;
     $("#janelaCorpo").innerHTML = `
       <form class="form" id="fDados" novalidate>
@@ -220,7 +231,7 @@
       if (!f.nasc) return erro("Informe a data de nascimento.");
       compra.dados = f;
       try { sessionStorage.setItem("sl_dados", JSON.stringify(f)); } catch { /* ignore */ }
-      passoHorario();
+      if (online()) passoHorario(); else passoRevisao();
     };
     setTimeout(() => $("#cNome").focus(), 30);
   }
@@ -239,7 +250,7 @@
   }
 
   function passoRevisao() {
-    passos(3, 3); $("#janelaTitulo").textContent = "Revisar e pagar";
+    passos(nPassos(), nPassos()); $("#janelaTitulo").textContent = "Revisar e pagar";
     const ls = linhas(); const d = compra.dados;
     $("#janelaCorpo").innerHTML = `
       <div class="resumo">
@@ -248,13 +259,13 @@
       </div>
       <div class="resumo">
         <div><span>Cliente</span><b>${esc(d.nome)}</b></div>
-        <div><span>Primeira sessão</span><b>${compra.horario ? `${esc(fmtData(compra.horario.data))}, ${esc(compra.horario.hora)}` : "Vou marcar depois"}</b></div>
+        <div><span>Primeira sessão</span><b>${!online() ? "Agendamento pelo WhatsApp" : compra.horario ? `${esc(fmtData(compra.horario.data))}, ${esc(compra.horario.hora)}` : "Vou marcar depois"}</b></div>
       </div>
       <label class="chk"><input type="checkbox" id="aceite"> <span>Li e aceito os <a href="/termos" target="_blank">termos de compra e cancelamento</a> e a <a href="/privacidade" target="_blank">política de privacidade</a>.</span></label>
       <div id="ePag" class="msg erro" hidden></div>
       <div class="acoes-janela"><button type="button" class="btn" id="voltar2">Voltar</button><button type="button" class="btn dourado" id="pagar">Ir para o pagamento</button></div>
-      <p class="parcela" style="text-align:center">Você será levada ao ambiente seguro do Mercado Pago.</p>`;
-    $("#voltar2").onclick = passoHorario;
+      <p class="parcela" style="text-align:center">Você será levada ao ambiente seguro de pagamento (Pix ou cartão).</p>`;
+    $("#voltar2").onclick = online() ? passoHorario : passoDados;
     $("#pagar").onclick = async (e) => {
       const b = e.currentTarget; const el = $("#ePag"); el.hidden = true;
       if (!$("#aceite").checked) { el.textContent = "Marque que aceita os termos para continuar."; el.hidden = false; return; }
@@ -382,16 +393,17 @@
       try { p = await api("GET", `/api/publico/site/pedido/${encodeURIComponent(tk)}`); }
       catch (e) { main.innerHTML = `<div class="pagina"><div class="status-pedido"><div class="icone-status erro">!</div><h1>Pedido não encontrado</h1><p>${esc(e.message)}</p><a class="btn" href="/">Voltar ao site</a></div></div>`; return; }
       const zap = zapLink(`Olá! Fiz um pedido no site (${p.nome}).`);
+      const zapPago = zapLink(`Olá! Sou ${p.nome} e acabei de comprar pelo site: ${p.itens.map((x) => x.nome).join(" + ")}. Gostaria de agendar minha primeira sessão.`);
       const itens = `<div class="resumo">${p.itens.map((x) => `<div><span>${esc(x.nome)}</span><b>${BRL(x.valor)}</b></div>`).join("")}<div class="t"><span>Total</span><span>${BRL(p.total)}</span></div></div>`;
       let html;
       if (p.status === "pago") {
         html = `<div class="icone-status ok">${ICONE_OK.replace("<svg", '<svg width="34" height="34"')}</div><h1>Pagamento aprovado, ${esc(p.nome)}!</h1>
-          ${p.horario ? `<div class="msg ok">Sua sessão está confirmada para <b>${esc(fmtData(p.horario.data))}, às ${esc(p.horario.hora)}</b>${p.horario.profissional ? ` com ${esc(p.horario.profissional)}` : ""}.</div>` : p.semHorario ? `<div class="msg alerta">O horário escolhido foi liberado porque o pagamento demorou. A equipe vai falar com você pelo WhatsApp para marcar outro.</div>` : `<div class="msg info">Agora é só marcar sua primeira sessão em <a href="/#cliente">Já sou cliente</a>, com seu CPF e data de nascimento.</div>`}
-          ${itens}<p class="parcela">Chegue 10 minutos antes, com a área raspada de 1 a 2 dias antes. O comprovante do pagamento foi enviado pelo Mercado Pago para o seu e-mail.</p>
-          <div class="acoes-janela"><a class="btn" href="/">Voltar ao site</a>${zap ? `<a class="btn primario" href="${esc(zap)}" target="_blank" rel="noopener">Falar no WhatsApp</a>` : ""}</div>`;
+          ${p.horario ? `<div class="msg ok">Sua sessão está confirmada para <b>${esc(fmtData(p.horario.data))}, às ${esc(p.horario.hora)}</b>${p.horario.profissional ? ` com ${esc(p.horario.profissional)}` : ""}.</div>` : p.semHorario ? `<div class="msg alerta">O horário escolhido foi liberado porque o pagamento demorou. A equipe vai falar com você pelo WhatsApp para marcar outro.</div>` : online() ? `<div class="msg info">Agora é só marcar sua primeira sessão em <a href="/#cliente">Já sou cliente</a>, com seu CPF e data de nascimento.</div>` : `<div class="msg info">Agora é só agendar a sua primeira sessão com a nossa equipe pelo WhatsApp.</div>`}
+          ${itens}<p class="parcela">Chegue 10 minutos antes, com a área raspada de 1 a 2 dias antes. O comprovante do pagamento foi enviado para o seu e-mail.</p>
+          <div class="acoes-janela"><a class="btn" href="/">Voltar ao site</a>${zapPago ? `<a class="btn ${p.horario ? "primario" : "dourado"}" href="${esc(zapPago)}" target="_blank" rel="noopener">${p.horario ? "Falar no WhatsApp" : "Agendar pelo WhatsApp"}</a>` : ""}</div>`;
       } else if (p.status === "aguardando") {
         html = `<div class="icone-status esperando">…</div><h1>Aguardando o pagamento</h1>
-          <p>Assim que o Mercado Pago aprovar, esta página atualiza sozinha. Pagamentos por Pix costumam ser aprovados em poucos segundos.</p>
+          <p>Assim que o pagamento for aprovado, esta página atualiza sozinha. Pagamentos por Pix costumam ser aprovados em poucos segundos.</p>
           ${p.horario ? `<div class="msg info">Horário reservado: <b>${esc(fmtData(p.horario.data))}, às ${esc(p.horario.hora)}</b>. A reserva vale até ${new Date(p.expiraEm).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}.</div>` : ""}
           ${itens}<div class="acoes-janela">${p.url ? `<a class="btn primario" href="${esc(p.url)}">Pagar agora</a>` : ""}<a class="btn" href="/">Voltar ao site</a></div>`;
       } else {
@@ -415,8 +427,8 @@
     $("#conteudo").innerHTML = tipo === "termos" ? `<article class="pagina">
       <h1>Termos de compra e cancelamento</h1>
       <p>Estes termos valem para compras feitas neste site de ${ident}.</p>
-      <h2>1. O que você compra</h2><p>Sessões de depilação a laser, avulsas ou em pacotes, nas áreas e quantidades descritas no pedido. Os preços são os exibidos no momento da compra. O pagamento é processado pelo Mercado Pago.</p>
-      <h2>2. Agendamento</h2><p>O horário escolhido na compra fica reservado por ${C.reservaMinutos} minutos e é confirmado quando o pagamento é aprovado. As demais sessões são marcadas pelo site, na área "Já sou cliente", ou com a equipe, respeitando o intervalo indicado entre sessões.</p>
+      <h2>1. O que você compra</h2><p>Sessões de depilação a laser, avulsas ou em pacotes, nas áreas e quantidades descritas no pedido. Os preços são os exibidos no momento da compra. O pagamento é processado por instituição de pagamento autorizada, com Pix ou cartão.</p>
+      <h2>2. Agendamento</h2><p>${online() ? `O horário escolhido na compra fica reservado por ${C.reservaMinutos} minutos e é confirmado quando o pagamento é aprovado. As demais sessões são marcadas pelo site, na área "Já sou cliente", ou com a equipe, respeitando o intervalo indicado entre sessões.` : `As sessões são agendadas com a equipe da clínica pelo WhatsApp ou telefone, conforme a disponibilidade da agenda e respeitando o intervalo indicado entre sessões.`}</p>
       <h2>3. Avaliação e segurança</h2><p>Antes da primeira sessão a profissional confirma se o procedimento é indicado para você (anamnese). Se houver contraindicação, a sessão não é realizada e você pode escolher entre crédito ou reembolso integral.</p>
       <h2>4. Remarcação e faltas</h2><p>Remarcações e cancelamentos de horário devem ser pedidos com pelo menos 24 horas de antecedência por ${contato}. Faltas sem aviso podem contar como sessão realizada do pacote.</p>
       <h2>5. Direito de arrependimento</h2><p>Em compras pela internet você pode desistir em até 7 dias após a compra (art. 49 do Código de Defesa do Consumidor), com devolução integral, desde que nenhuma sessão tenha sido realizada. Depois de iniciado o tratamento, o cancelamento do pacote devolve o valor das sessões não realizadas, descontadas as sessões já feitas pelo preço avulso.</p>
@@ -429,7 +441,7 @@
       <p>Esta política explica como ${ident} trata seus dados pessoais, conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018).</p>
       <h2>Quais dados coletamos</h2><p>Nome, CPF, data de nascimento, WhatsApp e e-mail informados na compra ou no agendamento, os dados do pedido e, na clínica, as informações de saúde da anamnese necessárias para o atendimento seguro.</p>
       <h2>Para que usamos</h2><p>Para cadastrar você como cliente, agendar e realizar as sessões, emitir nota fiscal, confirmar pagamentos e falar com você sobre seus atendimentos. Não vendemos nem compartilhamos seus dados para publicidade.</p>
-      <h2>Com quem compartilhamos</h2><p>Com o Mercado Pago, para processar o pagamento (a clínica não recebe os dados do cartão), e com a Receita/Prefeitura na emissão da nota fiscal.</p>
+      <h2>Com quem compartilhamos</h2><p>Com a instituição de pagamento que processa a compra (a clínica não recebe os dados do cartão) e com a Receita/Prefeitura na emissão da nota fiscal.</p>
       <h2>Por quanto tempo guardamos</h2><p>Pelo tempo do tratamento e pelos prazos exigidos em lei (por exemplo, registros de saúde e fiscais).</p>
       <h2>Seus direitos</h2><p>Você pode pedir acesso, correção, cópia ou exclusão dos seus dados (quando a lei permitir) por ${contato}.</p>
       <h2>Cookies e armazenamento no navegador</h2><p>Este site não usa cookies de publicidade nem de rastreamento. O carrinho fica guardado apenas no seu próprio navegador para você não perder o que escolheu. A área da equipe usa um cookie de login, necessário para o funcionamento do sistema.</p>
@@ -442,9 +454,9 @@
     const c = C.contato;
     $("#rodape").innerHTML = `<div class="secao">
       <div><img class="logo-rodape" src="/marca/logo-dourado.png" alt="${esc(C.clinica)}" width="228" height="64"><p>${esc(C.frase)}</p></div>
-      <div><h3>Site</h3><ul><li><a href="/#pacotes">Pacotes</a></li><li><a href="/#areas">Áreas</a></li>${C.agendamentoClientes ? `<li><a href="/#cliente">Já sou cliente</a></li>` : ""}<li><a href="/termos">Termos de compra</a></li><li><a href="/privacidade">Privacidade</a></li></ul></div>
+      <div><h3>Site</h3><ul><li><a href="/#pacotes">Pacotes</a></li><li><a href="/#areas">Áreas</a></li><li><a href="/#cliente">Já sou cliente</a></li><li><a href="/termos">Termos de compra</a></li><li><a href="/privacidade">Privacidade</a></li></ul></div>
       <div><h3>Contato</h3><ul>${c.whatsapp ? `<li><a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">WhatsApp ${esc(c.whatsapp)}</a></li>` : ""}${c.email ? `<li><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></li>` : ""}${c.instagram ? `<li><a href="https://instagram.com/${esc(c.instagram.replace(/^@/, ""))}" target="_blank" rel="noopener">Instagram</a></li>` : ""}<li><a href="/entrar">Área da equipe</a></li></ul></div>
-      <div class="legal">${esc(c.razaoSocial || C.clinica)}${c.cnpj ? ` · CNPJ ${esc(c.cnpj)}` : ""}${c.endereco ? ` · ${esc(c.endereco)}` : ""} · Pagamentos processados pelo Mercado Pago.</div>
+      <div class="legal">${esc(c.razaoSocial || C.clinica)}${c.cnpj ? ` · CNPJ ${esc(c.cnpj)}` : ""}${c.endereco ? ` · ${esc(c.endereco)}` : ""}</div>
     </div>`;
   }
 
@@ -480,7 +492,6 @@
   (async () => {
     try { await carregar(); } catch (e) { $("#conteudo").innerHTML = `<div class="pausado"><h1>Site em manutenção</h1><p class="parcela" style="margin-top:12px">Voltamos em instantes.</p></div>`; return; }
     document.querySelectorAll("[data-nome]").forEach((el) => { el.textContent = C.clinica; });
-    if (!C.agendamentoClientes) document.querySelectorAll("[data-so-agenda]").forEach((el) => el.remove());
     if (C.contato.whatsapp) { const z = $("#zap"); z.href = zapLink("Olá! Vim pelo site."); z.hidden = false; }
     rodape(); atualizarCarrinho();
     const caminho = location.pathname;
