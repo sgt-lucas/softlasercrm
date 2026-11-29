@@ -3,6 +3,10 @@ import { gerarHash, senhaTemporaria, novoId } from '../seguranca.js';
 import { papelDoUsuario, COLECOES, colecaoValida } from '../permissions.js';
 import { idValido } from '../store.js';
 import { normalizarLogin } from './auth.js';
+import {
+  montarCopia, gerarCopia, lerCopia, listarCopias, restaurar, s3Ligado,
+} from '../copias.js';
+import { exportarCliente, anonimizarCliente } from '../lgpd.js';
 
 const LOGIN_OK = /^[a-z0-9._-]{3,40}$/;
 
@@ -96,15 +100,93 @@ export default async function rotasAdmin(app, { db, store, cfg }) {
     return rows;
   });
 
-  // Cópia de segurança completa (exceto senhas).
+  // Cópia de segurança completa (exceto senhas), baixada na hora.
   app.get('/api/admin/backup', async (req, reply) => {
-    const { rows } = await db.query('select col, id, data from docs order by col, id');
-    const colecoes = {};
-    for (const r of rows) (colecoes[r.col] ||= []).push({ id: r.id, ...r.data });
+    const dados = await montarCopia(db);
     await store.registrar({ usuario: req.usuario, acao: 'baixou a cópia de segurança', ip: req.ip });
     const nome = `softlaser-backup-${new Date().toISOString().slice(0, 10)}.json`;
     reply.header('Content-Disposition', `attachment; filename="${nome}"`);
-    return { sistema: 'softlasercrm', versao: 1, geradoEm: new Date().toISOString(), colecoes };
+    return dados;
+  });
+
+  // Cópias guardadas no servidor (automáticas de todo dia e manuais).
+  app.get('/api/admin/copias', async () => ({
+    copias: await listarCopias(db),
+    automatica: cfg.copiaAutomatica,
+    hora: cfg.copiaHora,
+    manter: cfg.copiaManter,
+    externa: s3Ligado(cfg),
+  }));
+
+  app.post('/api/admin/copias', { config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req) => {
+    const c = await gerarCopia(db, cfg, { motivo: 'manual', usuario: req.usuario, log: req.log });
+    await store.registrar({ usuario: req.usuario, acao: `fez a cópia de segurança nº ${c.id}`, ip: req.ip });
+    return c;
+  });
+
+  app.get('/api/admin/copias/:id', async (req, reply) => {
+    const dados = await lerCopia(db, Number(req.params.id) || 0);
+    if (!dados) return reply.code(404).send({ erro: 'Cópia não encontrada.' });
+    await store.registrar({ usuario: req.usuario, acao: `baixou a cópia de segurança nº ${req.params.id}`, ip: req.ip });
+    reply.header('Content-Disposition', `attachment; filename="softlaser-copia-${Number(req.params.id)}-${String(dados.geradoEm).slice(0, 10)}.json"`);
+    return dados;
+  });
+
+  // Restaurar: troca todos os dados pelos da cópia (do servidor ou de um arquivo enviado).
+  async function aplicarRestauracao(req, colecoes, origem) {
+    const r = await restaurar(db, cfg, colecoes, { usuario: req.usuario });
+    await store.carregarConfig();
+    await store.registrar({ usuario: req.usuario, acao: `restaurou ${origem} (${r.registros} registros; estado anterior guardado na cópia nº ${r.copiaAnterior})`, ip: req.ip });
+    store.avisarTodos('recarregar', {});
+    return { ok: true, ...r };
+  }
+
+  app.post('/api/admin/copias/:id/restaurar', async (req, reply) => {
+    if (req.body?.confirmar !== 'RESTAURAR') return reply.code(400).send({ erro: 'Digite RESTAURAR para confirmar.' });
+    const dados = await lerCopia(db, Number(req.params.id) || 0);
+    if (!dados) return reply.code(404).send({ erro: 'Cópia não encontrada.' });
+    return aplicarRestauracao(req, dados.colecoes, `a cópia nº ${Number(req.params.id)}`);
+  });
+
+  app.post('/api/admin/restaurar-arquivo', { bodyLimit: 60 * 1024 * 1024 }, async (req, reply) => {
+    if (req.body?.confirmar !== 'RESTAURAR') return reply.code(400).send({ erro: 'Digite RESTAURAR para confirmar.' });
+    return aplicarRestauracao(req, req.body?.colecoes, 'um arquivo de cópia');
+  });
+
+  // Situação do sistema para a administração (e para conferir se as cópias estão em dia).
+  app.get('/api/admin/status', async (req) => {
+    const { rows } = await db.query('select em, motivo, externa from copias order by id desc limit 1');
+    const { rows: usu } = await db.query('select count(*)::int as n from usuarios where ativo');
+    const { rows: reg } = await db.query('select count(*)::int as n from docs');
+    return {
+      versao: cfg.versao,
+      banco: db.tipo,
+      endereco: cfg.publicUrl || `${req.protocol}://${req.headers.host}`,
+      https: (cfg.publicUrl || '').startsWith('https://') || req.protocol === 'https',
+      producao: cfg.producao,
+      ultimaCopia: rows[0] || null,
+      copiaExterna: s3Ligado(cfg),
+      loginsAtivos: usu[0].n,
+      registros: reg[0].n,
+    };
+  });
+
+  // LGPD: dados de uma cliente (pedido de acesso/portabilidade) e anonimização (pedido de eliminação).
+  app.get('/api/admin/lgpd/clientes/:id', async (req, reply) => {
+    if (!idValido(req.params.id)) return reply.code(400).send({ erro: 'Cliente inválida.' });
+    const dados = await exportarCliente(db, req.params.id);
+    if (!dados) return reply.code(404).send({ erro: 'Cliente não encontrada.' });
+    await store.registrar({ usuario: req.usuario, acao: 'exportou os dados da cliente (LGPD)', col: 'clientes', id: req.params.id, ip: req.ip });
+    reply.header('Content-Disposition', `attachment; filename="dados-cliente-${req.params.id}.json"`);
+    return dados;
+  });
+
+  app.post('/api/admin/lgpd/clientes/:id/anonimizar', async (req, reply) => {
+    if (!idValido(req.params.id)) return reply.code(400).send({ erro: 'Cliente inválida.' });
+    if (req.body?.confirmar !== 'ANONIMIZAR') return reply.code(400).send({ erro: 'Digite ANONIMIZAR para confirmar.' });
+    const r = await anonimizarCliente(db, store, req.params.id, { usuario: req.usuario, ip: req.ip, forcar: req.body?.forcar === true });
+    if (r.erro) return reply.code(r.code || 400).send({ erro: r.erro, pendentes: r.pendentes });
+    return { ok: true, ...r };
   });
 
   // Importa uma cópia de segurança ou os dados exportados do protótipo. Mescla: registros com o

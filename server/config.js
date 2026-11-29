@@ -18,8 +18,11 @@ function carregarEnv() {
 export function lerConfig(over = {}) {
   carregarEnv();
   const e = process.env;
-  const publicUrl = (over.publicUrl ?? e.PUBLIC_URL ?? '').replace(/\/+$/, '');
+  // No Render, RENDER_EXTERNAL_URL já vem preenchida com o endereço https do serviço.
+  const publicUrl = (over.publicUrl ?? (e.PUBLIC_URL || e.RENDER_EXTERNAL_URL || '')).replace(/\/+$/, '');
+  const producao = over.producao ?? e.NODE_ENV === 'production';
   return {
+    producao,
     port: Number(over.port ?? e.PORT ?? 3000),
     host: over.host ?? e.HOST ?? '0.0.0.0',
     // Com DATABASE_URL usa PostgreSQL de verdade (Docker/servidor). Sem ela, usa o banco embutido em ./dados.
@@ -33,6 +36,23 @@ export function lerConfig(over = {}) {
       afinz: over.webhookAfinz ?? e.WEBHOOK_SECRET_AFINZ ?? '',
     },
     logger: over.logger ?? (e.LOG === 'debug' ? { level: 'debug' } : { level: 'warn' }),
-    trustProxy: over.trustProxy ?? e.TRUST_PROXY === 'true',
+    trustProxy: over.trustProxy ?? (e.TRUST_PROXY ? e.TRUST_PROXY === 'true' : !!e.RENDER),
+    // Código exigido para criar a primeira conta de administração num servidor na internet
+    // (sem ele, qualquer pessoa que achasse o endereço antes de você poderia virar administradora).
+    codigoInstalacao: over.codigoInstalacao ?? e.CODIGO_INSTALACAO ?? '',
+    databaseSsl: over.databaseSsl ?? e.DATABASE_SSL === 'true',
+    // Cópias automáticas: hora do dia (horário de Brasília) e quantas manter.
+    copiaHora: Number(over.copiaHora ?? e.COPIA_HORA ?? 3),
+    copiaManter: Number(over.copiaManter ?? e.COPIA_MANTER ?? 30),
+    copiaAutomatica: over.copiaAutomatica ?? e.COPIA_AUTOMATICA !== 'false',
+    // Cópia externa opcional em armazenamento compatível com S3 (Cloudflare R2, Backblaze B2, AWS S3…).
+    s3: {
+      endpoint: over.s3Endpoint ?? e.COPIA_S3_ENDPOINT ?? '',
+      regiao: over.s3Regiao ?? e.COPIA_S3_REGIAO ?? 'auto',
+      bucket: over.s3Bucket ?? e.COPIA_S3_BUCKET ?? '',
+      chave: over.s3Chave ?? e.COPIA_S3_CHAVE ?? '',
+      segredo: over.s3Segredo ?? e.COPIA_S3_SEGREDO ?? '',
+    },
+    versao: e.RENDER_GIT_COMMIT?.slice(0, 7) || e.VERSAO || 'local',
   };
 }

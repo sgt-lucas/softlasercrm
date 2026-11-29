@@ -69,6 +69,18 @@ const MIGRACOES = [
      payload jsonb,
      headers jsonb
    );`,
+  // Cópias de segurança guardadas no próprio banco (comprimidas). "externa" = também enviada para fora.
+  `create table if not exists copias (
+     id bigserial primary key,
+     em timestamptz not null default now(),
+     motivo text not null,
+     registros int not null,
+     tamanho int not null,
+     conteudo bytea not null,
+     criado_por text,
+     externa text
+   );
+   create index if not exists copias_em on copias (em desc);`,
 ];
 
 function envolver(exec, query, tx, close, tipo) {
@@ -84,7 +96,7 @@ function envolver(exec, query, tx, close, tipo) {
 export async function abrirBanco(cfg) {
   let db;
   if (cfg.databaseUrl) {
-    const pool = new pg.Pool({ connectionString: cfg.databaseUrl, max: 10 });
+    const pool = new pg.Pool({ connectionString: cfg.databaseUrl, max: 10, ...(cfg.databaseSsl ? { ssl: { rejectUnauthorized: false } } : {}) });
     db = envolver(
       (sql) => pool.query(sql),
       (sql, p) => pool.query(sql, p),

@@ -23,7 +23,7 @@
   });
   enviar($("#fConfigurar"), async (d) => {
     if (d.senha !== d.conf) throw new Error("As senhas não são iguais.");
-    await post("/api/configurar", { nome: d.nome, login: d.login, senha: d.senha });
+    await post("/api/configurar", { nome: d.nome, login: d.login, senha: d.senha, codigo: d.codigo || "" });
     location.href = "/";
   });
   enviar($("#fTrocar"), async (d) => {
@@ -35,7 +35,10 @@
     try {
       const r = await fetch("/api/estado"); const j = await r.json();
       $("#clinica").textContent = j.clinica || "Soft Laser";
-      if (j.precisaConfigurar) return mostrar("#fConfigurar");
+      if (j.precisaConfigurar) {
+        const lb = $("#lbCodigo"); lb.hidden = !j.pedeCodigo; lb.querySelector("input").required = !!j.pedeCodigo;
+        return mostrar("#fConfigurar");
+      }
       if (new URLSearchParams(location.search).has("trocar")) {
         const eu = await fetch("/api/eu", { credentials: "same-origin" });
         if (eu.ok) return mostrar("#fTrocar");

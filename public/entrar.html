@@ -27,6 +27,7 @@
     <h1 style="font-size:1.3rem;margin-bottom:6px">Primeiro acesso</h1>
     <p class="muted" style="margin-bottom:12px">Crie o login da administração. Ele vê e configura tudo, inclusive os logins da equipe.</p>
     <div style="display:flex;flex-direction:column;gap:12px">
+      <label id="lbCodigo" hidden>Código de instalação<input type="text" name="codigo" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="está no painel da hospedagem"></label>
       <label>Seu nome<input type="text" name="nome" autocomplete="name" required></label>
       <label>Usuário (sem espaço e sem acento)<input type="text" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ex.: lucas" required></label>
       <label>Senha (mínimo 8 caracteres)<input type="password" name="senha" autocomplete="new-password" minlength="8" required></label>

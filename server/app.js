@@ -8,7 +8,8 @@ import estatico from '@fastify/static';
 import { ROOT } from './config.js';
 import { abrirBanco } from './db.js';
 import { criarStore } from './store.js';
-import { sessaoDaRequisicao } from './seguranca.js';
+import { sessaoDaRequisicao, token } from './seguranca.js';
+import { iniciarAgendador } from './copias.js';
 import { papelDoUsuario } from './permissions.js';
 import rotasAuth from './routes/auth.js';
 import rotasDados from './routes/dados.js';
@@ -23,11 +24,31 @@ export async function criarApp(cfg) {
   const store = criarStore(db);
   await store.carregarConfig();
 
+  // Servidor na internet sem código de instalação definido: gera um e mostra no registro (log)
+  // enquanto ninguém configurou o sistema. Assim só quem tem acesso ao painel da hospedagem cria a administração.
+  if (cfg.producao && !cfg.codigoInstalacao) {
+    const { rows } = await db.query('select count(*)::int as n from usuarios');
+    if (rows[0].n === 0) {
+      cfg.codigoInstalacao = token(9);
+      console.log(`\n  CÓDIGO DE INSTALAÇÃO (use no primeiro acesso): ${cfg.codigoInstalacao}\n`);
+    }
+  }
+
   const app = Fastify({ logger: cfg.logger, bodyLimit: 5 * 1024 * 1024, trustProxy: cfg.trustProxy });
   app.decorate('db', db);
   app.decorate('store', store);
   app.decorateRequest('usuario', null);
-  app.addHook('onClose', async () => { await db.close(); });
+  const pararAgendador = cfg.dataDir === 'memory://' ? () => {} : iniciarAgendador(db, cfg, console);
+  app.addHook('onClose', async () => { pararAgendador(); await db.close(); });
+
+  // Atrás do proxy com HTTPS, quem chegar por http:// é mandado para https://.
+  if (cfg.trustProxy && cfg.publicUrl.startsWith('https://')) {
+    app.addHook('onRequest', async (req, reply) => {
+      if (req.headers['x-forwarded-proto'] === 'http' && req.url !== '/api/saude') {
+        return reply.redirect(`${cfg.publicUrl}${req.url}`, 301);
+      }
+    });
+  }
 
   // Guarda o corpo original (necessário para conferir a assinatura dos webhooks).
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
@@ -83,7 +104,15 @@ export async function criarApp(cfg) {
     return reply.code(500).send({ erro: 'Erro interno. Tente de novo; se continuar, avise a administração.' });
   });
 
-  app.get('/api/saude', async () => ({ ok: true, banco: db.tipo }));
+  // Usado pela hospedagem e pelo monitor de disponibilidade: confere também o banco.
+  app.get('/api/saude', async (req, reply) => {
+    try {
+      await db.query('select 1');
+      return { ok: true, banco: db.tipo, versao: cfg.versao };
+    } catch {
+      return reply.code(503).send({ ok: false, erro: 'banco indisponível' });
+    }
+  });
 
   const ctx = { db, cfg, store };
   await app.register(rotasAuth, ctx);
