@@ -56,7 +56,7 @@ before(async () => {
         recebidos.push(xml);
         if (!assinaturaValida(xml)) return ok({ erros: [{ codigo: 'E0714', descricao: 'Assinatura inválida' }] }, 400);
         if (xml.includes('<vServ>13.00</vServ>')) return ok({ erros: [{ codigo: 'E0312', descricao: 'Código de tributação não permitido' }] }, 400);
-        const nota = `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse"><infNFSe Id="NFS53001082266818218000166000000000000126110123456789"><nNFSe>${recebidos.length}</nNFSe><ambGer>2</ambGer><emit><CNPJ>66818218000166</CNPJ><xNome>SOFT &lt;LASER&gt;</xNome></emit><valores><vLiq>350.00</vLiq></valores></infNFSe></NFSe>`;
+        const nota = `<NFSe xmlns="http://www.sped.fazenda.gov.br/nfse"><infNFSe Id="NFS53001082266818218000166000000000000126110123456789"><nNFSe>${recebidos.length}</nNFSe><ambGer>2</ambGer><DPS><infDPS><tpAmb>2</tpAmb></infDPS></DPS><emit><CNPJ>66818218000166</CNPJ><xNome>SOFT &lt;LASER&gt;</xNome></emit><valores><vLiq>350.00</vLiq></valores></infNFSe></NFSe>`;
         return ok({ chaveAcesso: '53001082266818218000166000000000000126110123456789'.slice(0, 50), idDps: 'x', nfseXmlGZipB64: zlib.gzipSync(nota).toString('base64') }, 201);
       }
       if (rq.method === 'POST' && u.pathname.endsWith('/eventos')) {
@@ -147,7 +147,9 @@ test('emite nota de teste, baixa o PDF e cancela', async () => {
   assert.equal(pdf.statusCode, 200);
   assert.match(pdf.headers['content-type'], /text\/html/);
   assert.match(pdf.body, /DANFSe/);
-  assert.match(pdf.body, /SEM VALOR FISCAL/);
+  assert.match(pdf.body, /DANFSe v2.0/);
+  assert.match(pdf.body, /<svg/, 'tem QR Code');
+  assert.match(pdf.body, /NFS-e SEM VALIDADE JURÍDICA/);
   assert.match(pdf.body, /SOFT &lt;LASER&gt;/, 'dados da nota escapados');
   assert.match(pdf.body, /66\.818\.218\/0001-66/);
   assert.equal((await req('POST', '/api/pagamentos/r1/nfse/cancelar', vendas, { teste: true, motivo: 'curto' })).statusCode, 400);

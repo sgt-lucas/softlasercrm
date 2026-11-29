@@ -169,7 +169,7 @@ export default async function rotasNotas(app, { db, cfg, store, segredos }) {
       } catch (e) { return falha(reply, e); }
     }
     reply.header('Content-Type', 'text/html; charset=utf-8');
-    return reply.send(htmlDanfse(xml, { cancelada: nf.status === 'cancelada' }));
+    return reply.send(await htmlDanfse(xml, { cancelada: nf.status === 'cancelada' }));
   });
 
   app.post('/api/pagamentos/:id/nfse/cancelar', async (req, reply) => {

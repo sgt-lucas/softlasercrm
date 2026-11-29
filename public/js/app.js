@@ -598,6 +598,12 @@ const ACOES_EXTRAS={
       ${nfAmb()==="producao"?"":`<div class="note warn">Modo de teste: a nota não tem valor fiscal.</div>`}`,
       onSubmit:async fd=>{try{const r=await SL.api("POST",`/api/pagamentos/${encodeURIComponent(p.id)}/nfse`,{valor:+fd.get("valor"),descricao:String(fd.get("descricao")||"")});toast(`Nota ${r.nf.numero||""} emitida`);return true}
         catch(e){toast(e.userMessage||"A nota não foi emitida");return false}}})},
+  nfPortal:d=>{const p=S.pags.find(x=>x.id===d.id);if(!p)return;const x=p[nfCampo()]||{};const teste=x.ambiente!=="producao";const base=teste?"https://www.producaorestrita.nfse.gov.br":"https://www.nfse.gov.br";
+    openModal({title:"PDF pelo portal do governo",submit:"",body:`<p style="margin:0">Desde a NT 008/2026 o governo não entrega mais o PDF para sistemas. A cópia oficial sai à mão, no portal, com login gov.br.</p>
+      <ol style="margin:10px 0 0 18px;padding:0;line-height:1.6"><li>Copie a chave de acesso abaixo.</li><li>Abra o portal, entre com a conta gov.br da clínica (certificado ou login) e vá em <b>Notas emitidas</b>.</li><li>Localize a nota pela chave ou pelo número <b>${esc(x.numero||"")}</b> e clique em <b>Download DANFSe</b>.</li></ol>
+      <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><input type="text" readonly value="${esc(x.chave||"")}" id="nfChave" style="flex:1;min-width:260px;font-family:monospace"><button type="button" class="btn sm" id="nfCopiar">Copiar chave</button></div>
+      <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><a class="btn primary" href="${base}/EmissorNacional" target="_blank" rel="noopener">Abrir o portal${teste?" de teste":""}</a>${teste?"":`<a class="btn" href="https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=${encodeURIComponent(x.chave||"")}" target="_blank" rel="noopener">Consulta pública</a>`}</div>`,
+      onOpen:()=>{const b=$("#nfCopiar");if(b)b.onclick=async()=>{try{await navigator.clipboard.writeText(x.chave||"");toast("Chave copiada")}catch{$("#nfChave").select()}}}})},
   nfCancelar:d=>{const p=S.pags.find(x=>x.id===d.id);if(!p)return;const f=nfCampo();
     openModal({title:"Cancelar nota fiscal",submit:"Cancelar nota",body:`<p style="margin:0">Nota nº ${esc(p[f]?.numero||"")} de ${BRL(p[f]?.valor||p.valor)}. O cancelamento vai para a Receita e não pode ser desfeito.</p>
       ${fld("nc_c","Motivo",`<select id="nc_c" name="codigo"><option value="1">Erro na emissão</option><option value="2">Serviço não prestado</option><option value="4">Nota duplicada</option></select>`)}${fld("nc_m","Explique (mínimo 15 letras)",`<textarea id="nc_m" name="motivo" required minlength="15"></textarea>`)}`,
@@ -1721,7 +1727,7 @@ function nfCelula(p){const f=nfCampo(),x=p[f],m=p.nf&&!p.nf.automatica?p.nf:null
   if(x.status==="enviando")return`<span class="pill pendente">Envio interrompido</span>`;
   return`<span class="pill vencido" title="${esc(x.erro||"")}">Recusada</span><br><small class="neg">${esc((x.erro||"").slice(0,90))}</small>`}
 function nfAcoes(p){const f=nfCampo(),x=p[f],m=p.nf&&!p.nf.automatica&&f==="nf";const on=nfOn()&&!!(S.config.nfse&&S.config.nfse.cnpj);
-  if(x?.status==="emitida")return`<a class="btn sm" href="/api/pagamentos/${encodeURIComponent(p.id)}/nfse/pdf${f==="nfTeste"?"?teste=1":""}" target="_blank" rel="noopener">PDF</a><button class="btn sm ghost" data-act="nfCancelar" data-id="${esc(p.id)}">Cancelar nota</button>`;
+  if(x?.status==="emitida")return`<a class="btn sm" href="/api/pagamentos/${encodeURIComponent(p.id)}/nfse/pdf${f==="nfTeste"?"?teste=1":""}" target="_blank" rel="noopener" title="DANFSe no leiaute oficial (NT 008/2026)">PDF</a><button class="btn sm ghost" data-act="nfPortal" data-id="${esc(p.id)}" title="Abre o portal do governo para baixar o PDF de lá">Portal do governo</button><button class="btn sm ghost" data-act="nfCancelar" data-id="${esc(p.id)}">Cancelar nota</button>`;
   if(m)return`<button class="btn sm ghost" data-act="nfReg" data-id="${esc(p.id)}">Editar</button>`;
   return`${on?`<button class="btn sm primary" data-act="nfEmitir" data-id="${esc(p.id)}">${x?.status==="erro"||x?.status==="enviando"?"Tentar de novo":"Emitir nota"}</button>`:""}<button class="btn sm ${on?"ghost":"primary"}" data-act="nfReg" data-id="${esc(p.id)}">Registrar à mão</button>`}
 function nfModal(p){const nf=p.nf||{};const c=cli(p.clienteId);
