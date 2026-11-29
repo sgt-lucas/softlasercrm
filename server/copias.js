@@ -1,0 +1,142 @@
+// Cópias de segurança: automáticas todo dia, manuais, restauração e envio opcional para fora (S3/R2/B2).
+import zlib from 'node:zlib';
+import { promisify } from 'node:util';
+import https from 'node:https';
+import aws4 from 'aws4';
+import { colecaoValida } from './permissions.js';
+import { idValido } from './store.js';
+
+const gzip = promisify(zlib.gzip);
+const gunzip = promisify(zlib.gunzip);
+export const FUSO = 'America/Sao_Paulo';
+
+// Data e hora de Brasília, independentemente do fuso do servidor.
+export function agoraLocal(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: FUSO, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23',
+  }).formatToParts(d).map((x) => [x.type, x.value]));
+  return { dia: `${p.year}-${p.month}-${p.day}`, hora: Number(p.hour) };
+}
+
+export async function montarCopia(db) {
+  const { rows } = await db.query('select col, id, data from docs order by col, id');
+  const colecoes = {};
+  for (const r of rows) (colecoes[r.col] ||= []).push({ id: r.id, ...r.data });
+  return { sistema: 'softlasercrm', versao: 1, geradoEm: new Date().toISOString(), registros: rows.length, colecoes };
+}
+
+export function s3Ligado(cfg) {
+  const s = cfg.s3 || {};
+  return !!(s.endpoint && s.bucket && s.chave && s.segredo);
+}
+
+// Envia o arquivo para o armazenamento externo (API compatível com S3).
+export function enviarS3(cfg, nome, corpo) {
+  const s = cfg.s3;
+  const base = new URL(s.endpoint.includes('://') ? s.endpoint : `https://${s.endpoint}`);
+  const caminho = `/${encodeURIComponent(s.bucket)}/${nome.split('/').map(encodeURIComponent).join('/')}`;
+  const opts = aws4.sign({
+    host: base.host, path: caminho, method: 'PUT', service: 's3', region: s.regiao || 'auto', body: corpo,
+    headers: { 'Content-Type': 'application/gzip', 'Content-Length': corpo.length },
+  }, { accessKeyId: s.chave, secretAccessKey: s.segredo });
+  return new Promise((ok, falha) => {
+    const r = https.request({ ...opts, protocol: 'https:', timeout: 60e3 }, (res) => {
+      let txt = '';
+      res.on('data', (c) => { txt += c; });
+      res.on('end', () => (res.statusCode < 300 ? ok(nome) : falha(new Error(`armazenamento externo respondeu ${res.statusCode}: ${txt.slice(0, 200)}`))));
+    });
+    r.on('timeout', () => r.destroy(new Error('tempo esgotado')));
+    r.on('error', falha);
+    r.end(corpo);
+  });
+}
+
+// Cria uma cópia e guarda no banco; se houver armazenamento externo, envia também.
+export async function gerarCopia(db, cfg, { motivo = 'manual', usuario = null, log = console } = {}) {
+  const dados = await montarCopia(db);
+  const corpo = await gzip(Buffer.from(JSON.stringify(dados)));
+  const { rows } = await db.query(
+    'insert into copias (motivo, registros, tamanho, conteudo, criado_por) values ($1,$2,$3,$4,$5) returning id, em',
+    [motivo, dados.registros, corpo.length, corpo, usuario?.nome || null],
+  );
+  const copia = { id: Number(rows[0].id), em: rows[0].em, motivo, registros: dados.registros, tamanho: corpo.length, externa: null };
+  if (s3Ligado(cfg)) {
+    const nome = `softlaser/${agoraLocal().dia}-${motivo}-${copia.id}.json.gz`;
+    try {
+      await enviarS3(cfg, nome, corpo);
+      copia.externa = nome;
+    } catch (e) {
+      copia.externa = `ERRO: ${e.message}`.slice(0, 300);
+      log.error?.(`Cópia externa falhou: ${e.message}`);
+    }
+    await db.query('update copias set externa = $1 where id = $2', [copia.externa, copia.id]);
+  }
+  // Mantém as N automáticas mais recentes e as 20 manuais/de restauração mais recentes.
+  await db.query(
+    `delete from copias where motivo = 'automática' and id not in (select id from copias where motivo = 'automática' order by id desc limit $1)`,
+    [Math.max(3, cfg.copiaManter || 30)],
+  );
+  await db.query(`delete from copias where motivo <> 'automática' and id not in (select id from copias where motivo <> 'automática' order by id desc limit 20)`);
+  return copia;
+}
+
+export async function lerCopia(db, id) {
+  const { rows } = await db.query('select conteudo from copias where id = $1', [id]);
+  if (!rows[0]) return null;
+  return JSON.parse((await gunzip(Buffer.from(rows[0].conteudo))).toString('utf8'));
+}
+
+export async function listarCopias(db) {
+  const { rows } = await db.query('select id, em, motivo, registros, tamanho, criado_por, externa from copias order by id desc limit 100');
+  return rows.map((r) => ({ ...r, id: Number(r.id) }));
+}
+
+// Substitui TODOS os dados pelos da cópia (logins e senhas não mudam). Antes, guarda uma cópia do estado atual.
+export async function restaurar(db, cfg, colecoes, { usuario } = {}) {
+  if (!colecoes || typeof colecoes !== 'object') throw Object.assign(new Error('Arquivo inválido: falta "colecoes".'), { statusCode: 400 });
+  const linhas = [];
+  for (const [col, docs] of Object.entries(colecoes)) {
+    if (!colecaoValida(col) || !Array.isArray(docs)) continue;
+    for (const d of docs) {
+      if (!d || typeof d !== 'object' || !idValido(d.id)) continue;
+      const { id, ...data } = d;
+      if (col === 'config' && id !== 'clinica') continue;
+      linhas.push([col, id, JSON.stringify(data)]);
+    }
+  }
+  if (!linhas.length) throw Object.assign(new Error('A cópia não tem nenhum registro.'), { statusCode: 400 });
+  const antes = await gerarCopia(db, cfg, { motivo: 'antes de restaurar', usuario });
+  await db.tx(async (q) => {
+    await q.query('delete from docs');
+    for (const [col, id, data] of linhas) {
+      await q.query('insert into docs (col, id, data, atualizado_por) values ($1,$2,$3::jsonb,$4)', [col, id, data, usuario?.id || null]);
+    }
+  });
+  return { registros: linhas.length, copiaAnterior: antes.id };
+}
+
+// Confere a cada 15 minutos; depois da hora marcada, faz a cópia do dia se ainda não existir.
+export function iniciarAgendador(db, cfg, log) {
+  if (!cfg.copiaAutomatica) return () => {};
+  let rodando = false;
+  const verificar = async () => {
+    if (rodando) return;
+    rodando = true;
+    try {
+      const { dia, hora } = agoraLocal();
+      if (hora < cfg.copiaHora) return;
+      const { rows } = await db.query("select em from copias where motivo = 'automática' order by id desc limit 1");
+      if (rows[0] && agoraLocal(new Date(rows[0].em)).dia === dia) return;
+      const c = await gerarCopia(db, cfg, { motivo: 'automática', log });
+      log.info?.(`Cópia automática ${c.id} feita (${c.registros} registros).`);
+    } catch (e) {
+      log.error?.(`Cópia automática falhou: ${e.message}`);
+    } finally {
+      rodando = false;
+    }
+  };
+  const t = setInterval(verificar, 15 * 60e3);
+  t.unref?.();
+  setTimeout(verificar, 30e3).unref?.();
+  return () => clearInterval(t);
+}

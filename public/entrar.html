@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Entrar · Soft Laser CRM</title>
+<link rel="icon" href="/marca/favicon.png" type="image/png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="/css/publico.css">
+</head>
+<body>
+<main class="box">
+  <div class="brand"><img class="brand-mark" src="/marca/apple-touch-icon.png" alt="" width="36" height="36"><div><b id="clinica">Soft Laser</b><small>Sistema da clínica</small></div></div>
+  <div id="msg" class="msg" role="alert" hidden></div>
+
+  <form id="fEntrar" hidden>
+    <h1 style="font-size:1.3rem;margin-bottom:12px">Entrar</h1>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <label>Usuário<input type="text" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label>Senha<input type="password" name="senha" autocomplete="current-password" required></label>
+      <button class="btn primary" type="submit">Entrar</button>
+      <p class="muted" style="font-size:.85rem">Esqueceu a senha? Peça à administração da clínica para gerar uma nova.</p>
+    </div>
+  </form>
+
+  <form id="fConfigurar" hidden>
+    <h1 style="font-size:1.3rem;margin-bottom:6px">Primeiro acesso</h1>
+    <p class="muted" style="margin-bottom:12px">Crie o login da administração. Ele vê e configura tudo, inclusive os logins da equipe.</p>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <label id="lbCodigo" hidden>Código de instalação<input type="text" name="codigo" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="está no painel da hospedagem"></label>
+      <label>Seu nome<input type="text" name="nome" autocomplete="name" required></label>
+      <label>Usuário (sem espaço e sem acento)<input type="text" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ex.: lucas" required></label>
+      <label>Senha (mínimo 8 caracteres)<input type="password" name="senha" autocomplete="new-password" minlength="8" required></label>
+      <label>Repita a senha<input type="password" name="conf" autocomplete="new-password" required></label>
+      <button class="btn primary" type="submit">Criar e entrar</button>
+    </div>
+  </form>
+
+  <form id="fTrocar" hidden>
+    <h1 style="font-size:1.3rem;margin-bottom:6px">Crie sua senha</h1>
+    <p class="muted" style="margin-bottom:12px">Você entrou com uma senha temporária. Escolha uma senha pessoal, que só você saiba.</p>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <label>Senha temporária<input type="password" name="atual" autocomplete="current-password" required></label>
+      <label>Nova senha (mínimo 8 caracteres)<input type="password" name="nova" autocomplete="new-password" minlength="8" required></label>
+      <label>Repita a nova senha<input type="password" name="conf" autocomplete="new-password" required></label>
+      <button class="btn primary" type="submit">Salvar e continuar</button>
+    </div>
+  </form>
+</main>
+<script src="/js/entrar.js"></script>
+</body>
+</html>

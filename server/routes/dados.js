@@ -1,0 +1,107 @@
+// API dos dados da clínica: carregar tudo, acompanhar mudanças ao vivo, gravar e apagar.
+import {
+  COLECOES, colecaoValida, podeLer, podeEscrever, soCriar, mascarar, protegerEscrita, protegerConfig, papelDoUsuario,
+} from '../permissions.js';
+import { idValido, mesclar } from '../store.js';
+
+const objeto = (v) => v && typeof v === 'object' && !Array.isArray(v);
+
+export default async function rotasDados(app, { store }) {
+  const papelDe = (req) => papelDoUsuario(req.usuario, store.config());
+
+  function checar(req, reply, escrita) {
+    const { col, id } = req.params;
+    if (!colecaoValida(col)) { reply.code(404).send({ erro: 'Coleção desconhecida.' }); return null; }
+    if (id !== undefined && !idValido(id)) { reply.code(400).send({ erro: 'Identificador inválido.' }); return null; }
+    const papel = papelDe(req);
+    const ok = escrita ? podeEscrever(col, papel, store.config()) : podeLer(col, papel, store.config());
+    if (!ok) { reply.code(403).send({ erro: 'Seu perfil não tem permissão para esta ação.', codigo: 'permissao' }); return null; }
+    return papel;
+  }
+
+  // Tudo o que o perfil pode ver, numa resposta só.
+  app.get('/api/dados', async (req) => {
+    const papel = papelDe(req);
+    const config = store.config();
+    const colecoes = {};
+    for (const col of Object.keys(COLECOES)) {
+      if (col === 'config') continue;
+      if (!podeLer(col, papel, config)) { colecoes[col] = []; continue; }
+      colecoes[col] = (await store.listar(col)).map((r) => ({ id: r.id, ...mascarar(col, r.data, papel, config) }));
+    }
+    const temConfig = (await store.obter('config', 'clinica')) !== null;
+    return { config: temConfig ? config : null, colecoes };
+  });
+
+  // Mudanças ao vivo (Server-Sent Events): outras pessoas veem na hora o que foi salvo.
+  app.get('/api/ao-vivo', (req, reply) => {
+    reply.hijack();
+    const res = reply.raw;
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      Connection: 'keep-alive',
+      'X-Accel-Buffering': 'no',
+    });
+    const a = {
+      usuario: req.usuario,
+      enviar: (evento, dados) => res.write(`event: ${evento}\ndata: ${JSON.stringify(dados)}\n\n`),
+    };
+    store.assinantes.add(a);
+    res.write(': ok\n\n');
+    const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+    req.raw.on('close', () => { clearInterval(ping); store.assinantes.delete(a); });
+  });
+
+  const meta = (req) => ({ usuario: req.usuario, ip: req.ip });
+
+  // Substitui o documento inteiro (cria se não existir).
+  app.put('/api/dados/:col/:id', async (req, reply) => {
+    const papel = checar(req, reply, true);
+    if (!papel) return;
+    const { col, id } = req.params;
+    if (!objeto(req.body)) return reply.code(400).send({ erro: 'Conteúdo inválido.' });
+    if (col === 'config' && id !== 'clinica') return reply.code(400).send({ erro: 'Identificador inválido.' });
+    try {
+      const data = await store.gravar(col, id, (antigo) => {
+        if (antigo && soCriar(col, papel)) throw Object.assign(new Error('soCriar'), { status: 403 });
+        const novo = protegerEscrita(col, req.body, antigo, papel, store.config(), false);
+        return col === 'config' ? protegerConfig(novo, antigo, papel) : novo;
+      }, meta(req));
+      return { ok: true, data: mascarar(col, data, papelDe(req), store.config()) };
+    } catch (e) {
+      if (e.status === 403) return reply.code(403).send({ erro: 'Seu perfil não pode alterar este registro.', codigo: 'permissao' });
+      throw e;
+    }
+  });
+
+  // Altera só alguns campos (o documento precisa existir).
+  app.patch('/api/dados/:col/:id', async (req, reply) => {
+    const papel = checar(req, reply, true);
+    if (!papel) return;
+    const { col, id } = req.params;
+    if (!objeto(req.body)) return reply.code(400).send({ erro: 'Conteúdo inválido.' });
+    try {
+      const data = await store.gravar(col, id, (antigo) => {
+        if (!antigo) throw Object.assign(new Error('nao existe'), { status: 404 });
+        if (soCriar(col, papel)) throw Object.assign(new Error('soCriar'), { status: 403 });
+        const novo = mesclar(antigo, protegerEscrita(col, req.body, antigo, papel, store.config(), true));
+        return col === 'config' ? protegerConfig(novo, antigo, papel) : novo;
+      }, meta(req));
+      return { ok: true, data: mascarar(col, data, papelDe(req), store.config()) };
+    } catch (e) {
+      if (e.status === 404) return reply.code(404).send({ erro: 'Registro não encontrado. Ele pode ter sido apagado por outra pessoa.' });
+      if (e.status === 403) return reply.code(403).send({ erro: 'Seu perfil não pode alterar este registro.', codigo: 'permissao' });
+      throw e;
+    }
+  });
+
+  app.delete('/api/dados/:col/:id', async (req, reply) => {
+    const papel = checar(req, reply, true);
+    if (!papel) return;
+    const { col, id } = req.params;
+    if (soCriar(col, papel) || col === 'config') return reply.code(403).send({ erro: 'Seu perfil não pode apagar este registro.', codigo: 'permissao' });
+    await store.apagar(col, id, meta(req));
+    return { ok: true };
+  });
+}

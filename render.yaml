@@ -1,0 +1,35 @@
+# Configuração para hospedar no Render (https://render.com) com um clique:
+# no painel do Render, New > Blueprint > escolha este repositório. Ele cria o sistema e o banco.
+services:
+  - type: web
+    name: softlaser-crm
+    runtime: docker
+    plan: starter            # não use o plano gratuito: ele "dorme" e apaga o banco depois de 30 dias
+    region: virginia
+    branch: main
+    autoDeploy: true         # cada atualização aprovada no GitHub entra no ar sozinha
+    healthCheckPath: /api/saude
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: America/Sao_Paulo
+      - key: DATABASE_URL
+        fromDatabase:
+          name: softlaser-banco
+          property: connectionString
+      # Código pedido no primeiro acesso para criar a administração (veja em Environment no painel).
+      - key: CODIGO_INSTALACAO
+        generateValue: true
+      # Chave que cifra as credenciais (Mercado Pago, certificado da nota). Não apague.
+      - key: CHAVE_SEGREDOS
+        generateValue: true
+
+databases:
+  - name: softlaser-banco
+    plan: basic-256mb
+    region: virginia
+    databaseName: softlaser
+    user: softlaser
+    postgresMajorVersion: "16"
+    ipAllowList: []          # banco fechado para a internet: só o sistema acessa

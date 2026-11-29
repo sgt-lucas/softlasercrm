@@ -1,0 +1,134 @@
+// Quem pode ver e alterar o quê. As regras valem no servidor: esconder uma tela não basta.
+// Perfis: admin (Administração), gerente, vendas, aplicadora. O perfil de cada login vem da
+// função da pessoa em Configurações > Equipe e acesso; o dono (primeiro login) é sempre admin.
+
+export const PAPEIS = ['admin', 'gerente', 'vendas', 'aplicadora'];
+
+// Mesmo padrão do protótipo; a administração ajusta em Configurações > Equipe e acesso.
+export const PERM_PADRAO = {
+  gerente: { comercial: true, agenda: true, clientes: true, anamnese: true, pacotes: true, pagamentos: true, relacionamento: true, estoque: true, financeiro: true, relatorios: true, config: false },
+  vendas: { comercial: true, agenda: true, clientes: true, anamnese: false, pacotes: true, pagamentos: true, relacionamento: true, estoque: false, financeiro: false, relatorios: false, config: false },
+  aplicadora: { comercial: false, agenda: true, clientes: true, anamnese: true, pacotes: false, pagamentos: false, relacionamento: false, estoque: true, financeiro: false, relatorios: false, config: false },
+};
+
+const TODOS = '*';
+const SO_ADMIN = [];
+
+// Para cada coleção: módulos que liberam leitura e escrita (basta ter um deles).
+// Algumas coleções são lidas por todos porque a agenda e o painel dependem delas
+// (ex.: a aplicadora precisa do saldo de sessões do pacote).
+export const COLECOES = {
+  config:        { ler: TODOS, escrever: ['config'] },
+  clientes:      { ler: TODOS, escrever: ['clientes', 'agenda', 'comercial', 'pacotes'] },
+  agendamentos:  { ler: TODOS, escrever: ['agenda', 'comercial'] },
+  bloqueios:     { ler: TODOS, escrever: ['agenda'] },
+  pacotes:       { ler: TODOS, escrever: ['pacotes', 'agenda'] },
+  vendas:        { ler: TODOS, escrever: ['pacotes'] },
+  produtos:      { ler: TODOS, escrever: ['estoque'] },
+  movEstoque:    { ler: ['estoque', 'agenda'], escrever: ['estoque', 'agenda'] },
+  pagamentos:    { ler: ['pagamentos', 'financeiro', 'pacotes'], escrever: ['pagamentos', 'financeiro', 'pacotes'] },
+  leads:         { ler: ['comercial', 'pacotes', 'agenda'], escrever: ['comercial', 'pacotes', 'agenda'] },
+  orcamentos:    { ler: ['comercial', 'pacotes'], escrever: ['comercial', 'pacotes'] },
+  despesas:      { ler: ['financeiro'], escrever: ['financeiro'] },
+  fechamentos:   { ler: ['financeiro', 'pagamentos'], escrever: ['financeiro', 'pagamentos'] },
+  comissoes:     { ler: ['financeiro'], escrever: ['financeiro'] },
+  fornecedores:  { ler: ['financeiro', 'estoque'], escrever: ['financeiro', 'estoque'] },
+  exclusoes:     { ler: ['financeiro', 'config'], escrever: TODOS, soCriar: true },
+  nps:           { ler: ['relacionamento', 'clientes'], escrever: ['relacionamento', 'clientes'] },
+  campanhas:     { ler: ['relacionamento'], escrever: ['relacionamento'] },
+  solicitacoes:  { ler: SO_ADMIN, escrever: SO_ADMIN },
+  pedidosSite:   { ler: ['comercial', 'pacotes', 'pagamentos'], escrever: ['pacotes'] },
+};
+
+// Dados de saúde (LGPD, art. 11): só quem tem o módulo "anamnese".
+const CAMPOS_SAUDE = ['anamnese', 'medicamentos', 'obsAnamnese'];
+const CONTRA = ['gestante', 'isotretinoina', 'cancer', 'epilepsia'];
+
+export function permissoesEfetivas(config) {
+  const p = (config && config.permissoes) || {};
+  const out = {};
+  for (const r of ['gerente', 'vendas', 'aplicadora']) out[r] = { ...PERM_PADRAO[r], ...(p[r] || {}) };
+  return out;
+}
+
+export function membroDoUsuario(usuario, config) {
+  if (!usuario || !usuario.membro_id) return null;
+  return ((config && config.profissionais) || []).find((p) => p.id === usuario.membro_id) || null;
+}
+
+// Retorna o perfil efetivo ou null (sem acesso).
+export function papelDoUsuario(usuario, config) {
+  if (!usuario || usuario.ativo === false) return null;
+  if (usuario.is_owner) return 'admin';
+  const m = membroDoUsuario(usuario, config);
+  if (!m || m.ativo === false) return null;
+  const f = m.funcao || 'aplicadora';
+  return PAPEIS.includes(f) ? f : null;
+}
+
+export function pode(papel, modulo, config) {
+  if (papel === 'admin') return true;
+  if (!papel) return false;
+  return !!permissoesEfetivas(config)[papel]?.[modulo];
+}
+
+function confere(regra, papel, config) {
+  if (papel === 'admin') return true;
+  if (!papel) return false;
+  if (regra === TODOS) return true;
+  return regra.some((m) => pode(papel, m, config));
+}
+
+export const colecaoValida = (col) => Object.prototype.hasOwnProperty.call(COLECOES, col);
+export const podeLer = (col, papel, config) => colecaoValida(col) && confere(COLECOES[col].ler, papel, config);
+export const podeEscrever = (col, papel, config) => colecaoValida(col) && confere(COLECOES[col].escrever, papel, config);
+export const soCriar = (col, papel) => papel !== 'admin' && !!COLECOES[col]?.soCriar;
+
+// Ajusta o documento antes de enviar para quem está vendo.
+export function mascarar(col, doc, papel, config) {
+  if (col !== 'clientes' || !doc || pode(papel, 'anamnese', config)) return doc;
+  const out = { ...doc };
+  const a = doc.anamnese || {};
+  for (const k of CAMPOS_SAUDE) delete out[k];
+  // Sem mostrar o detalhe, avisa que existe contraindicação (a agenda e a venda alertam).
+  if (CONTRA.some((k) => a[k])) out._contra = true;
+  return out;
+}
+
+// Impede que quem não vê os dados de saúde os apague ou altere ao salvar o cadastro.
+export function protegerEscrita(col, novo, antigo, papel, config, parcial) {
+  const out = { ...novo };
+  delete out._contra;
+  if (col === 'clientes' && !pode(papel, 'anamnese', config)) {
+    for (const k of Object.keys(out)) {
+      const raiz = k.split('.')[0];
+      if (CAMPOS_SAUDE.includes(raiz)) delete out[k];
+    }
+    if (!parcial && antigo) for (const k of CAMPOS_SAUDE) if (k in antigo) out[k] = antigo[k];
+  }
+  return out;
+}
+
+// Quem não é administração pode editar as configurações (se tiver o módulo), mas não muda
+// permissões nem a função/ativação das pessoas da equipe, para não aumentar o próprio acesso.
+// Campos de config cuidados só por rotas próprias do servidor (ex.: nota fiscal): a tela de
+// Configurações nunca os apaga nem altera ao salvar.
+const CONFIG_DO_SERVIDOR = ['nfse'];
+
+export function protegerConfig(novo, antigo, papel) {
+  const velho = antigo || {};
+  const out = { ...novo };
+  for (const k of CONFIG_DO_SERVIDOR) {
+    if (velho[k] !== undefined) out[k] = velho[k]; else delete out[k];
+  }
+  if (papel === 'admin') return out;
+  out.permissoes = velho.permissoes;
+  const antes = new Map((velho.profissionais || []).map((p) => [p.id, p]));
+  out.profissionais = (novo.profissionais || []).map((p) => {
+    const a = antes.get(p.id);
+    if (a) return { ...p, funcao: a.funcao, ativo: a.ativo };
+    return { ...p, funcao: p.funcao === 'admin' ? 'aplicadora' : p.funcao };
+  });
+  for (const a of velho.profissionais || []) if (!out.profissionais.some((p) => p.id === a.id)) out.profissionais.push(a);
+  return out;
+}

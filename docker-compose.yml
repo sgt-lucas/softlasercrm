@@ -1,0 +1,35 @@
+# Sistema + PostgreSQL. Uso: docker compose up -d   (depois abra http://localhost:3000)
+services:
+  banco:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: softlaser
+      POSTGRES_USER: softlaser
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-troque-esta-senha}
+    volumes:
+      - banco:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U softlaser -d softlaser"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      banco:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgres://softlaser:${POSTGRES_PASSWORD:-troque-esta-senha}@banco:5432/softlaser
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      WEBHOOK_SECRET_PAGOLIVRE: ${WEBHOOK_SECRET_PAGOLIVRE:-}
+      WEBHOOK_SECRET_AFINZ: ${WEBHOOK_SECRET_AFINZ:-}
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      CHAVE_SEGREDOS: ${CHAVE_SEGREDOS:-}
+      TZ: America/Sao_Paulo
+
+volumes:
+  banco:

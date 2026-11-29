@@ -1,0 +1,1958 @@
+(function(){
+"use strict";
+/* ---------- utilidades ---------- */
+const $=(s,r=document)=>r.querySelector(s);
+const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const BRL=n=>(Number(n)||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const pad=n=>String(n).padStart(2,"0");
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parseYmd=s=>{const[a,b,c]=String(s).split("-").map(Number);return new Date(a,(b||1)-1,c||1)};
+const addDays=(s,n)=>{const d=parseYmd(s);d.setDate(d.getDate()+n);return ymd(d)};
+const addMonths=(s,n)=>{const d=parseYmd(s);const day=d.getDate();d.setDate(1);d.setMonth(d.getMonth()+n);const last=new Date(d.getFullYear(),d.getMonth()+1,0).getDate();d.setDate(Math.min(day,last));return ymd(d)};
+const today=()=>ymd(new Date());
+const toMin=h=>{const[a,b]=String(h||"0:0").split(":").map(Number);return a*60+(b||0)};
+const fromMin=m=>`${pad(Math.floor(m/60))}:${pad(m%60)}`;
+const fmtDate=s=>s?parseYmd(s).toLocaleDateString("pt-BR"):"—";
+const fmtDateLong=s=>{const t=parseYmd(s).toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"});return t.charAt(0).toUpperCase()+t.slice(1)};
+const fmtShort=s=>parseYmd(s).toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"});
+const monthName=s=>parseYmd(s+"-01").toLocaleDateString("pt-BR",{month:"long"});
+const age=s=>{if(!s)return null;const b=parseYmd(s),n=new Date();let a=n.getFullYear()-b.getFullYear();if(n.getMonth()<b.getMonth()||(n.getMonth()===b.getMonth()&&n.getDate()<b.getDate()))a--;return a};
+const initials=n=>String(n||"?").trim().split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join("");
+const clone=o=>JSON.parse(JSON.stringify(o??null));
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const digits=s=>String(s||"").replace(/\D/g,"");
+
+/* ---------- domínio ---------- */
+const FOTOTIPOS=[
+  {v:"I",c:"#F6E3D4",d:"Muito clara, sempre queima, nunca bronzeia"},
+  {v:"II",c:"#EFCFB4",d:"Clara, queima fácil, bronzeia pouco"},
+  {v:"III",c:"#D9AE88",d:"Morena clara, bronzeia aos poucos"},
+  {v:"IV",c:"#B98258",d:"Morena, queima pouco, bronzeia fácil"},
+  {v:"V",c:"#875636",d:"Morena escura, raramente queima"},
+  {v:"VI",c:"#4A2E1D",d:"Negra, nunca queima"}];
+const ANAMNESE=[
+  {k:"gestante",l:"Gestante ou amamentando",s:"contra"},
+  {k:"isotretinoina",l:"Isotretinoína (Roacutan) nos últimos 6 meses",s:"contra"},
+  {k:"cancer",l:"Câncer de pele ou lesão suspeita na área",s:"contra"},
+  {k:"epilepsia",l:"Epilepsia ou crise desencadeada por luz",s:"contra"},
+  {k:"fotossensibilizante",l:"Medicamento fotossensibilizante (antibiótico, ácidos, anti-inflamatório)",s:"atencao"},
+  {k:"bronzeado",l:"Sol ou bronzeamento nos últimos 15 dias",s:"atencao"},
+  {k:"queloide",l:"Queloide ou má cicatrização",s:"atencao"},
+  {k:"herpes",l:"Herpes recorrente na área",s:"atencao"},
+  {k:"diabetes",l:"Diabetes descompensada",s:"atencao"},
+  {k:"implante",l:"Marca-passo ou implante metálico na área",s:"atencao"},
+  {k:"tatuagem",l:"Tatuagem ou micropigmentação na área",s:"atencao"},
+  {k:"hormonal",l:"Alteração hormonal (SOP, hirsutismo)",s:"atencao"},
+  {k:"alergia",l:"Alergia (anestésico tópico, gel, cosméticos)",s:"atencao"}];
+const ST_AG={agendado:"Agendado",confirmado:"Confirmado",compareceu:"Compareceu",andamento:"Em andamento",realizado:"Realizado",faltou:"Faltou",cancelado:"Cancelado"};
+const ABERTO=s=>s==="agendado"||s==="confirmado"||s==="compareceu"||s==="andamento";
+const ST_PG={pendente:"Pendente",pago:"Pago, a validar",validado:"Validado",cancelado:"Cancelado"};
+const CANAIS={mercadopago:"Mercado Pago (baixa automática)",afinz:"Afinz (baixa manual)",pagolivre:"PagoLivre (baixa manual)",clinica:"Na clínica: dinheiro, maquininha ou Pix na conta (baixa manual)"};
+const CANAL_CURTO={mercadopago:"Mercado Pago",afinz:"Afinz",pagolivre:"PagoLivre",clinica:"Na clínica"};
+const canalTag=p=>p.canal&&p.canal!=="clinica"?`<br><small style="color:var(--muted)">via ${esc(CANAL_CURTO[p.canal]||p.canal)}${p.canal!=="mercadopago"&&p.status==="pendente"?" · baixa manual":""}</small>`:"";
+const cobravelMP=p=>!p.canal||p.canal==="mercadopago";
+const FORMAS={pix:"PIX",credito:"Cartão de crédito",recorrente:"Cartão recorrente",boleto:"Boleto",debito:"Cartão de débito",dinheiro:"Dinheiro"};
+const FUNCOES={admin:"Administração",gerente:"Gerência",vendas:"Vendas",aplicadora:"Aplicadora",agenda:"Agenda extra (encaixe, avaliação)"};
+const MODULOS=[["agenda","Agenda"],["clientes","Clientes"],["comercial","Leads e orçamentos"],["anamnese","Anamnese e dados de saúde"],["pacotes","Vendas e pacotes"],["pagamentos","Contas a receber e valores"],["relacionamento","Relacionamento (campanhas e NPS)"],["estoque","Estoque de insumos"],["financeiro","Financeiro (caixa, despesas, comissões, DRE)"],["relatorios","Relatórios"],["config","Configurações"]];
+const PERM_PADRAO={gerente:{comercial:true,agenda:true,clientes:true,anamnese:true,pacotes:true,pagamentos:true,relacionamento:true,estoque:true,financeiro:true,relatorios:true,config:false},vendas:{comercial:true,agenda:true,clientes:true,anamnese:false,pacotes:true,pagamentos:true,relacionamento:true,estoque:false,financeiro:false,relatorios:false,config:false},aplicadora:{comercial:false,agenda:true,clientes:true,anamnese:true,pacotes:false,pagamentos:false,relacionamento:false,estoque:true,financeiro:false,relatorios:false,config:false}};
+const TEMPS={quente:"Quente",morno:"Morno",frio:"Frio"};
+const ETAPAS=[["novo","Novo"],["andamento","Em atendimento"],["agendado","Avaliação agendada"],["confirmado","Avaliação confirmada"],["compareceu","Compareceu"],["convertido","Convertido"],["descartado","Descartado"]];
+const ETAPA_IDX=Object.fromEntries(ETAPAS.map(([k],i)=>[k,i]));
+const ORIGENS=["Instagram","WhatsApp","Indicação","Google","Facebook","Site","Passou na frente","Outro"];
+const MOTIVOS_DESCARTE=["Preço","Sem interesse","Não respondeu","Contraindicação","Fechou com outra clínica","Outro"];
+const CONTRATO_PADRAO=`CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE DEPILAÇÃO A LASER
+
+CONTRATADA: {clinica}
+CONTRATANTE: {cliente}, CPF {cpf}
+
+1. OBJETO. A CONTRATADA prestará à CONTRATANTE {sessoes} sessões de depilação a laser nas áreas: {areas} (pacote "{pacote}").
+
+2. VALOR E PAGAMENTO. Valor total de {valor}, pago da seguinte forma: {pagamento}.
+
+3. VALIDADE. As sessões devem ser realizadas até {validade}. Sessões não realizadas até essa data perdem a validade.
+
+4. AGENDAMENTO E FALTAS. Remarcações devem ser feitas com 24 horas de antecedência. Faltas sem aviso contam como sessão realizada.
+
+5. CUIDADOS. A CONTRATANTE declara ter respondido a anamnese com verdade e se compromete a seguir as orientações antes e depois de cada sessão (raspar a área, evitar sol, não usar ácidos).
+
+6. RESULTADOS. A CONTRATANTE declara ciência de que os resultados variam conforme fototipo, cor e espessura do pelo e fatores hormonais.
+
+7. CANCELAMENTO. Em caso de desistência, será devolvido o valor das sessões não realizadas, calculado pelo preço avulso, descontada multa de 10%.
+
+Brasília, {data}.`;
+const CATEGORIAS_PADRAO=["Aluguel","Condomínio e IPTU","Energia","Internet e telefone","Salários","Comissões","Impostos","Taxas de cartão e boleto","Insumos (gel, descartáveis)","Manutenção de equipamento","Marketing","Contabilidade","Sistemas","Outros"];
+const CUSTOS_DIRETOS=["Comissões","Taxas de cartão e boleto","Insumos (gel, descartáveis)","Manutenção de equipamento"];const IMPOSTOS=["Impostos"];
+const TIPOS_CONTA={caixa:"Caixa (dinheiro)",banco:"Conta bancária",gateway:"Maquininha / gateway"};
+const DIAS=["Domingo","Segunda","Terça","Quarta","Quinta","Sexta","Sábado"];
+const SITE_PADRAO={ativo:true,agendamentoClientes:true,frase:"Depilação a laser com tecnologia de ponta, conforto e resultado de verdade.",sobre:"",whatsapp:"",telefone:"",email:"",instagram:"",endereco:"",mapa:"",razaoSocial:"",cnpj:"",areasOcultas:[],pacotesOcultos:[],antecedenciaHoras:12,diasAgenda:30,reservaMinutos:30,intervaloMinDias:25,passoMinutos:30};
+const HORARIO_VAZIO={pausaIni:"",pausaFim:""};
+const HORARIO_PADRAO={0:{aberto:false,ini:"08:00",fim:"12:00"},1:{aberto:true,ini:"08:00",fim:"20:00"},2:{aberto:true,ini:"08:00",fim:"20:00"},3:{aberto:true,ini:"08:00",fim:"20:00"},4:{aberto:true,ini:"08:00",fim:"20:00"},5:{aberto:true,ini:"08:00",fim:"20:00"},6:{aberto:true,ini:"08:00",fim:"14:00"}};
+const REACOES=["Nenhuma","Eritema leve","Edema perifolicular (esperado)","Eritema intenso","Ardor/desconforto","Bolha ou crosta","Hipo/hiperpigmentação"];
+const DAY_START=7*60,DAY_END=21*60,PX=1.15;
+
+/* ---------- estado ---------- */
+const S={db:null,dbState:"loading",readOnly:false,
+  config:{nome:"Soft Laser",profissionais:[],salas:[],areas:[],pacotesModelo:[]},configLoaded:false,
+  clientes:[],ags:[],pacotes:[],pags:[],bloqueios:[],solicitacoes:[],leads:[],orcs:[],despesas:[],fechamentos:[],comissoes:[],fornecedores:[],exclusoes:[],produtos:[],movs:[],nps:[],campanhas:[],vendas:[],loaded:{vendas:false,produtos:false,movs:false,nps:false,campanhas:false,comissoes:false,fornecedores:false,exclusoes:false,despesas:false,fechamentos:false,clientes:false,ags:false,pacotes:false,pags:false,bloqueios:false,solicitacoes:false,leads:false,orcs:false},
+  comTab:"funil",finTab:"resumo",finDate:today(),finDesp:"abertas",finConta:"",finMes:today().slice(0,7),comResp:"",comQ:"",comPer:"mes",relTab:"faturamento",rcTab:"campanhas",campSel:"",npsPer:90,estQ:"",relDe:today().slice(0,8)+"01",relAte:today(),dl:null,
+  me:null,userNs:null,verComo:"",cfgTab:"clinica",
+  view:"painel",agDate:today(),agMode:"dia",agGroup:"prof",agProf:"",
+  cliSearch:"",cliFil:"",cliOri:"",selCli:null,cliTab:"resumo",
+  pagStatus:"abertos",pagForma:"",pagQ:"",pkgFilter:"ativos",vdTab:"vendas",cxTroco:null,pagDt:"venc",pagDe:"",pagAte:"",pagSel:[],ldEt:"",ldTemp:"",ldOri:"",ldPer:"",vdMes:today().slice(0,7),vdSt:"",vdVend:"",vdQ:"",cfgDraft:null,slow:false};
+
+const cli=id=>S.clientes.find(c=>c.id===id);
+const prof=id=>S.config.profissionais.find(p=>p.id===id);
+const sala=id=>S.config.salas.find(p=>p.id===id);
+const area=id=>S.config.areas.find(p=>p.id===id);
+const areasTxt=ids=>(ids||[]).map(i=>area(i)?.nome||"Área removida").join(", ")||"—";
+const byHora=(a,b)=>(a.data+a.hora).localeCompare(b.data+b.hora);
+const realizadas=p=>S.ags.filter(a=>a.pacoteId===p.id&&a.status==="realizado").length+(+p.jaRealizadas||0);
+const totalSes=p=>(Number(p.sessoes)||0)+(+p.extras||0);
+const reservadas=p=>S.ags.filter(a=>a.pacoteId===p.id&&(ABERTO(a.status))).length;
+const saldo=p=>totalSes(p)-realizadas(p);
+const pacoteAtivo=p=>p.status!=="cancelado"&&saldo(p)>0;
+const pagStatus=p=>p.status==="pendente"&&p.vencimento&&p.vencimento<today()?"vencido":p.status;
+const funcaoOf=p=>p?.funcao||"aplicadora";
+const profsAgenda=()=>S.config.profissionais.filter(p=>(funcaoOf(p)==="aplicadora"||funcaoOf(p)==="agenda")&&p.ativo!==false);
+const horarios=()=>{const h=S.config.horarios||{};const o={};for(let i=0;i<7;i++)o[i]={...HORARIO_PADRAO[i],...(h[i]||{})};return o};
+const permissoes=()=>{const p=S.config.permissoes||{};return{gerente:{...PERM_PADRAO.gerente,...(p.gerente||{})},vendas:{...PERM_PADRAO.vendas,...(p.vendas||{})},aplicadora:{...PERM_PADRAO.aplicadora,...(p.aplicadora||{})}}};
+const membroDe=uid=>uid?S.config.profissionais.find(p=>(p.id===S.me?.membroId&&uid===S.me?.id||p.userId===uid)&&p.ativo!==false):null;
+/* função efetiva de quem está vendo: dono = administração; demais pelo vínculo na Equipe */
+function papelReal(){if(!S.me)return"sem";if(S.me.isOwner)return"admin";const m=membroDe(S.me.id);const f=m?funcaoOf(m):"";return["admin","gerente","vendas","aplicadora"].includes(f)?f:"sem"}
+function papel(){const r=papelReal();return r==="admin"&&S.verComo?S.verComo:r}
+function pode(mod){if(mod==="painel")return true;const r=papel();if(r==="admin")return true;if(r==="sem")return false;return!!permissoes()[r]?.[mod]}
+const lead=id=>S.leads.find(l=>l.id===id);
+const TAGS_CLI=[["intercorrencia","Intercorrência","tec"],["faltaResultado","Falta de resultado","tec"],["retida","Cliente retida","tec"],["transferencia","Transferência","tec"],["bloqueada","Bloqueada","fin"],["migradaRecorrente","Migrada do recorrente","fin"]];
+const origens=()=>S.config.origens&&S.config.origens.length?S.config.origens:ORIGENS;
+const campanhasMkt=()=>S.config.campanhasMkt||[];
+const safeImg=v=>/^data:image\/(png|jpeg|webp);base64,/.test(String(v||""))?String(v):"";
+const nomeExib=c=>c?(c.nomeSocial?`${c.nomeSocial} (${c.nome})`:c.nome):"";
+const menor=c=>{const a=age(c?.nasc);return a!=null&&a<18};
+const endTxt=e=>e?[e.logradouro&&`${e.logradouro}${e.numero?", "+e.numero:""}${e.complemento?" "+e.complemento:""}`,e.bairro,e.cidade&&`${e.cidade}${e.uf?"/"+e.uf:""}`,e.cep&&"CEP "+e.cep].filter(Boolean).join(" · "):"";
+function lerFoto(file,max=320){return new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>{const im=new Image();im.onload=()=>{const k=Math.min(1,max/Math.max(im.width,im.height));const cv=document.createElement("canvas");cv.width=Math.round(im.width*k);cv.height=Math.round(im.height*k);cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);res(cv.toDataURL("image/jpeg",.82))};im.onerror=rej;im.src=fr.result};fr.onerror=rej;fr.readAsDataURL(file)})}
+const equipeVendas=()=>{const v=S.config.profissionais.filter(p=>p.ativo!==false&&!["aplicadora","agenda"].includes(funcaoOf(p)));return v.length?v:S.config.profissionais.filter(p=>p.ativo!==false)};
+const euMembro=()=>membroDe(S.me?.id);
+const agDesc=a=>a.tipo==="avaliacao"?"Avaliação":areasTxt(a.areas);
+const waTo=(tel,msg)=>{let d=digits(tel);if(!d)return null;if(d.length<=11)d="55"+d;return`https://wa.me/${d}?text=${encodeURIComponent(msg)}`};
+const mesAtual=()=>today().slice(0,7);
+const vendasDe=per=>S.pacotes.filter(p=>p.status!=="cancelado"&&(per==="tudo"||(p.criadoEm||"").startsWith(per==="mes"?mesAtual():per)));
+const semContrato=()=>[...S.vendas.filter(v=>v.status!=="cancelada"&&v.contrato&&v.contrato.status!=="assinado").map(v=>({act:"assinarVenda",id:v.id,clienteId:v.clienteId,nome:vendaDesc(v),criadoEm:v.data||v.criadoEm})),
+  ...S.pacotes.filter(p=>!p.vendaId&&p.status!=="cancelado"&&p.contrato&&p.contrato.status!=="assinado").map(p=>({act:"assinar",id:p.id,clienteId:p.clienteId,nome:p.nome,criadoEm:p.criadoEm}))];
+const TIPO_VENDA={nova:"Nova",renovacao:"Renovação",migracao:"Migração"};
+const VST={pendente:"Pendente de pagamento",faturada:"Em pagamento",quitada:"Quitada",cancelada:"Cancelada"};
+const VST_PILL={pendente:"pendente",faturada:"confirmado",quitada:"realizado",cancelada:"cancelado"};
+const venda=id=>S.vendas.find(v=>v.id===id);
+const pacsVenda=v=>S.pacotes.filter(p=>p.vendaId===v.id);
+const pagsVenda=v=>S.pags.filter(p=>p.vendaId===v.id&&p.status!=="cancelado");
+const vendaDesc=v=>(v.itens&&v.itens.length?v.itens.map(i=>i.nome):pacsVenda(v).map(p=>p.nome)).join(" + ")||"Venda";
+function vendaStatus(v){if(v.status==="cancelada")return"cancelada";const ps=pagsVenda(v);const r=ps.filter(recebido).length;return!ps.length||r===ps.length?"quitada":r?"faturada":"pendente"}
+function pagoPacote(p){let v=S.pags.filter(x=>x.pacoteId===p.id&&recebido(x)).reduce((s,x)=>s+(+x.valor||0),0);if(p.vendaId){const vd=venda(p.vendaId);if(vd&&+vd.total)v+=pagsVenda(vd).filter(recebido).reduce((s,x)=>s+(+x.valor||0),0)*(+p.valor||0)/(+vd.total)}return Math.round(v*100)/100}
+const qtdVendas=l=>new Set(l.map(p=>p.vendaId||p.id)).size;
+function vendasLista(){const out=S.vendas.map(v=>({k:"v",id:v.id,data:v.data||v.criadoEm||"",clienteId:v.clienteId,desc:vendaDesc(v),vends:[...new Set(((v.itens&&v.itens.length)?v.itens:pacsVenda(v)).map(i=>i.vendedorId).filter(Boolean))],total:+v.total||0,st:vendaStatus(v),tipo:v.tipoVenda||"nova",contrato:v.contrato}));
+  S.pacotes.filter(p=>!p.vendaId).forEach(p=>{const pg=S.pags.filter(x=>x.pacoteId===p.id&&x.status!=="cancelado");const r=pg.filter(recebido).length;out.push({k:"p",id:p.id,data:p.criadoEm||"",clienteId:p.clienteId,desc:p.nome,vends:p.vendedorId?[p.vendedorId]:[],total:+p.valor||0,st:p.status==="cancelado"?"cancelada":!pg.length||r===pg.length?"quitada":r?"faturada":"pendente",tipo:"nova",contrato:p.contrato})});
+  return out.sort((a,b)=>b.data.localeCompare(a.data))}
+function contratoTextoVenda(v){const ps=pacsVenda(v).filter(p=>p.status!=="cancelado");const pgs=pagsVenda(v).sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||""));const forma=pgs[0]?.forma;
+  const pag=pgs.length>1?`${pgs.length} parcelas (${FORMAS[forma]||"a definir"}), a primeira de ${BRL(pgs[0].valor)} em ${fmtDate(pgs[0].vencimento)}`:pgs.length?`à vista via ${FORMAS[forma]||"a definir"} em ${fmtDate(pgs[0].vencimento)}`:"conforme combinado";
+  const fake={clienteId:v.clienteId,sessoes:ps.reduce((s,p)=>s+(+p.sessoes||0),0),areas:[...new Set(ps.flatMap(p=>p.areas||[]))],nome:ps.map(p=>`${p.nome}`).join("; "),valor:+v.total||0,validade:v.validade,id:"_v"};
+  return contratoTexto(fake).replace("__PAG__",pag)}
+const semAgendamento=()=>{const t=today();return S.clientes.filter(c=>S.pacotes.some(p=>p.clienteId===c.id&&pacoteAtivo(p)&&(!p.validade||p.validade>=t))&&!S.ags.some(a=>a.clienteId===c.id&&a.data>=t&&(ABERTO(a.status))))};
+/* avança a etapa do lead ligado à cliente; nunca volta etapa, exceto quando forçado */
+async function syncLead(clienteId,etapa,nota){const l=S.leads.find(x=>x.clienteId===clienteId&&x.etapa!=="descartado"&&x.etapa!=="convertido")||(etapa==="convertido"?S.leads.find(x=>x.clienteId===clienteId&&x.etapa!=="convertido"):null);if(!l)return;
+  if(ETAPA_IDX[etapa]<=ETAPA_IDX[l.etapa||"novo"]&&l.etapa!=="descartado")return;
+  const hist=[...(l.historico||[]),{em:new Date().toISOString(),texto:nota||`Etapa: ${ETAPAS[ETAPA_IDX[etapa]][1]}`}];
+  await patch("leads",l.id,{etapa,historico:hist,...(etapa==="convertido"?{convertidoEm:today()}:{})})}
+/* garante um cadastro de cliente para o lead (usado ao agendar avaliação, orçar ou vender) */
+async function clienteDoLead(l){if(l.clienteId&&cli(l.clienteId))return l.clienteId;
+  const id=await save("clientes",null,{nome:l.nome,tel:l.tel||"",email:l.email||"",origem:l.origem||"",criadoEm:today(),prospect:true,leadId:l.id,obs:l.obs||""});
+  if(id)await patch("leads",l.id,{clienteId:id});return id}
+function contratoTexto(p){const c=cli(p.clienteId)||{};const pgs=p.id==="_v"?[]:S.pags.filter(x=>x.pacoteId===p.id).sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||""));
+  const forma=pgs[0]?.forma;const pag=pgs.length>1?`${pgs.length} parcelas de ${BRL(pgs[pgs.length-1].valor)} (${FORMAS[forma]||"a definir"}), a primeira em ${fmtDate(pgs[0].vencimento)}`:pgs.length?`à vista via ${FORMAS[forma]||"a definir"} em ${fmtDate(pgs[0].vencimento)}`:(p.id==="_v"?"__PAG__":"conforme combinado");
+  const rp=menor(c)&&c.resp?.nome?c.resp:null;const map={clinica:S.config.nome||"Soft Laser",cliente:rp?`${c.nome||""}, menor de idade, neste ato representada por ${rp.nome}${rp.parentesco?" ("+rp.parentesco+")":""}`:(c.nome||""),cpf:rp?(rp.cpf||"não informado"):(c.cpf||"não informado"),responsavel:rp?rp.nome:"",sessoes:p.sessoes,areas:areasTxt(p.areas),pacote:p.nome,valor:BRL(p.valor),pagamento:pag,validade:fmtDate(p.validade),data:parseYmd(today()).toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"})};
+  return String(S.config.contratoTexto||CONTRATO_PADRAO).replace(/\{(\w+)\}/g,(m,k)=>k in map?String(map[k]):m)}
+const contas=()=>S.config.contas||[];
+const conta=id=>contas().find(c=>c.id===id);
+const contaPadrao=forma=>{const cs=contas();return(forma==="dinheiro"?cs.find(c=>c.tipo==="caixa"):(forma==="credito"||forma==="debito"||forma==="recorrente")?cs.find(c=>c.tipo==="gateway")||cs.find(c=>c.tipo==="banco"):cs.find(c=>c.tipo==="banco"))?.id||cs[0]?.id||""};
+const categorias=()=>(S.config.categoriasDespesa&&S.config.categoriasDespesa.length?S.config.categoriasDespesa:CATEGORIAS_PADRAO);
+const recebido=p=>p.status==="pago"||p.status==="validado";
+const despStatus=d=>d.status==="pendente"&&d.vencimento&&d.vencimento<today()?"vencido":d.status;
+const sumV=a=>a.reduce((s,x)=>s+(+x.valor||0),0);
+const dezena=ds=>{const d=+ds.slice(8,10);return d<=10?1:d<=20?2:3};
+const mesmaDezena=(a,b)=>a&&b&&a.slice(0,7)===b.slice(0,7)&&dezena(a)===dezena(b);
+const diasAtraso=v=>Math.max(0,Math.round((parseYmd(today())-parseYmd(v))/864e5));
+function movimentos(contaId){const ent=S.pags.filter(p=>recebido(p)&&p.pagoEm&&(p.contaId||"")===contaId).map(p=>({data:p.pagoEm,desc:`${cli(p.clienteId)?.nome||"Cliente"} · ${p.descricao||""}${p.parcela?" ("+p.parcela+")":""}`,valor:+p.valor||0,forma:p.forma}));
+  const sai=S.despesas.filter(d=>d.status==="pago"&&d.pagoEm&&(d.contaId||"")===contaId).map(d=>({data:d.pagoEm,desc:`${d.descricao}${d.fornecedor?" · "+d.fornecedor:""}`,valor:-(+d.valor||0),forma:d.forma}));
+  return[...ent,...sai].sort((a,b)=>a.data.localeCompare(b.data))}
+const saldoConta=c=>(+c.saldoInicial||0)+movimentos(c.id).reduce((s,m)=>s+m.valor,0);
+/* ---------- fase 4: comissões, DRE, aniversários, exclusões ---------- */
+const CUSTOS=()=>S.config.custosDiretos&&S.config.custosDiretos.length?S.config.custosDiretos:CUSTOS_DIRETOS;
+const fimMes=m=>`${m}-${pad(new Date(+m.slice(0,4),+m.slice(5,7),0).getDate())}`;
+const noPer=(d,de,ate)=>!!d&&d.slice(0,10)>=de&&d.slice(0,10)<=ate;
+const pacote=id=>S.pacotes.find(p=>p.id===id);
+const valorSessao=a=>{if(a.pacoteId){const p=pacote(a.pacoteId);return p?Math.round((+p.valor||0)/(+p.sessoes||1)*100)/100:0}return +(a.valor??priceOf(a.areas||[]))||0};
+const baseComissao=()=>S.config.comissaoBase==="recebido"?"recebido":"venda";
+function comissaoCalc(m,de,ate){let itens;const tipo=funcaoOf(m)==="aplicadora"?"sessoes":baseComissao();
+  if(tipo==="sessoes")itens=S.ags.filter(a=>a.profissionalId===m.id&&a.status==="realizado"&&a.tipo!=="avaliacao"&&noPer(a.data,de,ate)).sort(byHora).map(a=>({data:a.data,desc:`Sessão · ${cli(a.clienteId)?.nome||"Cliente"} · ${areasTxt(a.areas)}${a.pacoteId?"":" (avulsa)"}`,valor:valorSessao(a)}));
+  else if(tipo==="recebido"){itens=[];S.pags.filter(p=>recebido(p)&&noPer(p.pagoEm,de,ate)).sort((a,b)=>a.pagoEm.localeCompare(b.pagoEm)).forEach(p=>{const d=`Recebido · ${cli(p.clienteId)?.nome||"Cliente"} · ${p.descricao||""}${p.parcela?" ("+p.parcela+")":""}`;
+    if(p.pacoteId){if(pacote(p.pacoteId)?.vendedorId===m.id)itens.push({data:p.pagoEm,desc:d,valor:+p.valor||0})}
+    else if(p.vendaId){const v=venda(p.vendaId);if(!v||!(+v.total))return;const mine=pacsVenda(v).filter(k=>k.vendedorId===m.id).reduce((s,k)=>s+(+k.valor||0),0);if(mine>0)itens.push({data:p.pagoEm,desc:d+(mine<+v.total?` · sua parte ${Math.round(mine/v.total*100)}%`:""),valor:Math.round((+p.valor||0)*mine/v.total*100)/100})}})}
+  else itens=S.pacotes.filter(p=>p.vendedorId===m.id&&p.status!=="cancelado"&&noPer(p.criadoEm,de,ate)).sort((a,b)=>(a.criadoEm||"").localeCompare(b.criadoEm||"")).map(p=>({data:p.criadoEm,desc:`Venda · ${cli(p.clienteId)?.nome||"Cliente"} · ${p.nome}`,valor:+p.valor||0}));
+  const base=Math.round(sumV(itens)*100)/100;const perfil=(S.config.perfisComissao||[]).find(x=>x.id===m.perfilComissaoId);const pct=perfil?pctFaixa(perfil.faixasTxt,base):(+m.comissao||0);return{itens,base,pct,valor:Math.round(base*pct)/100,tipo,perfil:perfil?.nome||""}}
+function pctFaixa(txt,base){const fx=String(txt||"").split("\n").map(l=>{const ns=(l.match(/\d[\d.]*(,\d+)?/g)||[]).map(x=>+x.replace(/\./g,"").replace(",","."));if(!ns.length)return null;return/acima|mais/i.test(l)||ns.length<2?{ate:null,pct:ns[ns.length-1]}:{ate:ns[0],pct:ns[ns.length-1]}}).filter(Boolean).sort((a,b)=>(a.ate??1e15)-(b.ate??1e15));for(const f of fx)if(f.ate==null||base<=f.ate)return f.pct;return fx.length?fx[fx.length-1].pct:0}
+const tipoBaseTxt=(t,n)=>t==="sessoes"?`${n} sess${n===1?"ão realizada":"ões realizadas"}`:t==="recebido"?`${n} recebimento${n===1?"":"s"} de vendas`:`${n} venda${n===1?"":"s"}`;
+const comissionados=()=>S.config.profissionais.filter(p=>+p.comissao>0||p.perfilComissaoId||S.comissoes.some(c=>c.membroId===p.id));
+function anivEntre(de,ate){const out=[];for(let y=+de.slice(0,4);y<=+ate.slice(0,4);y++)S.clientes.forEach(c=>{if(!c.nasc||c.nasc.length<10)return;const d=`${y}-${c.nasc.slice(5,10)}`;if(d>=de&&d<=ate)out.push({c,d,idade:y-+c.nasc.slice(0,4)})});return out.sort((a,b)=>a.d.localeCompare(b.d))}
+const msgAniv=c=>`Feliz aniversário, ${(c.nome||"").split(" ")[0]}! Toda a equipe da ${S.config.nome||"clínica"} deseja um dia lindo e um novo ano cheio de alegrias. Um abraço!`;
+async function logExclusao(tipo,resumo,extra={}){await save("exclusoes",null,{tipo,resumo,...extra,excluidoEm:new Date().toISOString(),excluidoPor:euMembro()?.nome||(papelReal()==="admin"?"Administração":"")})}
+function dreDados(mes){const meses=[2,1,0].map(i=>addMonths(mes+"-01",-i).slice(0,7));
+  const rec=m=>S.pags.filter(p=>recebido(p)&&(p.pagoEm||"").startsWith(m));const dsp=m=>S.despesas.filter(x=>x.status==="pago"&&(x.pagoEm||"").startsWith(m));
+  const cats=[...new Set(S.despesas.filter(x=>x.status==="pago"&&meses.some(m=>(x.pagoEm||"").startsWith(m))).map(x=>x.categoria||"Outros"))];
+  const imp=cats.filter(c=>IMPOSTOS.includes(c)),cus=cats.filter(c=>!imp.includes(c)&&CUSTOS().includes(c)),ope=cats.filter(c=>!imp.includes(c)&&!cus.includes(c)).sort();
+  const formas=Object.keys(FORMAS).filter(k=>meses.some(m=>rec(m).some(p=>p.forma===k)));const semForma=meses.some(m=>rec(m).some(p=>!FORMAS[p.forma]));
+  const L=[];const row=(nome,f,cls)=>{const v=meses.map(f);v.push(v.reduce((s,x)=>s+x,0));L.push({nome,v,cls});return v};
+  const catV=(c,m)=>sumV(dsp(m).filter(x=>(x.categoria||"Outros")===c));
+  const rb=row("Receita bruta (recebido)",m=>sumV(rec(m)),"tot");
+  formas.forEach(k=>row(FORMAS[k],m=>sumV(rec(m).filter(p=>p.forma===k)),"sub"));if(semForma)row("Sem forma informada",m=>sumV(rec(m).filter(p=>!FORMAS[p.forma])),"sub");
+  const ti=row("(−) Impostos",m=>imp.reduce((s,c)=>s+catV(c,m),0));
+  const rl=row("Receita líquida",(m,i)=>rb[i]-ti[i],"tot");
+  const tc=row("(−) Custos diretos",m=>cus.reduce((s,c)=>s+catV(c,m),0));cus.forEach(c=>row(c,m=>catV(c,m),"sub"));
+  const mc=row("Margem de contribuição",(m,i)=>rl[i]-tc[i],"tot");
+  const to=row("(−) Despesas operacionais",m=>ope.reduce((s,c)=>s+catV(c,m),0));ope.forEach(c=>row(c,m=>catV(c,m),"sub"));
+  const rs=row("Resultado do período",(m,i)=>mc[i]-to[i],"tot big");
+  L.push({nome:"Margem líquida",v:rs.map((x,i)=>rl[i]?x/rl[i]*100:null),pct:true});
+  row("Faturamento por competência (vendas + avulsas)",m=>sumV(vendasDe(m))+sumV(S.pags.filter(p=>p.agendamentoId&&(p.criadoEm||"").startsWith(m))),"info");
+  return{meses,linhas:L}}
+/* ---------- fase 5: estoque, NPS, campanhas, notas fiscais ---------- */
+const UNIDADES=["un","frasco","caixa","pacote","litro","rolo","kit"];
+const CAT_PROD=["Gel e cosméticos","Descartáveis","Pós-sessão (venda ou uso)","Limpeza","Peça de equipamento","Outros"];
+const prodById=id=>S.produtos.find(p=>p.id===id);
+const saldoProd=id=>Math.round(S.movs.filter(m=>m.produtoId===id).reduce((s,m)=>s+(+m.qtd||0),0)*100)/100;
+const prodBaixo=()=>S.produtos.filter(p=>p.ativo!==false&&p.minimo!==""&&p.minimo!=null&&saldoProd(p.id)<=+p.minimo);
+const consumo30=id=>-S.movs.filter(m=>m.produtoId===id&&m.tipo==="saida"&&m.data>=addDays(today(),-30)).reduce((s,m)=>s+(+m.qtd||0),0);
+const fmtQ=v=>(Math.round(v*100)/100).toLocaleString("pt-BR");
+const npsClasse=n=>n>=9?"promotor":n>=7?"neutro":"detrator";
+function npsCalc(list){const t=list.length;const pr=list.filter(x=>x.nota>=9).length,de=list.filter(x=>x.nota<=6).length;return{t,pr,ne:t-pr-de,de,score:t?Math.round((pr-de)/t*100):null}}
+const msgNps=c=>`Olá, ${(c?.nome||"").split(" ")[0]}! Obrigada pela visita na ${S.config.nome||"clínica"}. De 0 a 10, quanto você recomendaria a nossa clínica para uma amiga? Se quiser, conte o motivo da nota. Sua opinião nos ajuda muito!`;
+const SEGMENTOS=[["inativas","Inativas: sem sessão há mais de 60 dias e sem horário marcado"],["aniversario","Aniversariantes do mês"],["acabando","Pacote acabando ou concluído, sem pacote novo"],["semagenda","Com pacote ativo e sem agendamento"],["prospects","Fizeram avaliação e não compraram"],["promotoras","Promotoras no NPS (nota 9 ou 10): pedir indicação"],["todas","Todas as clientes com telefone"]];
+const MSG_SEG={inativas:"Olá, {nome}! Sentimos sua falta aqui na {clinica}. Que tal agendar sua próxima sessão de depilação a laser? Temos horários esta semana.",
+  aniversario:"Olá, {nome}! Neste mês de aniversário a {clinica} quer te mimar. Fale com a gente para conhecer a condição especial que preparamos para você.",
+  acabando:"Olá, {nome}! Seu pacote na {clinica} está terminando. Para manter os resultados, temos condições especiais de renovação. Posso te mandar os valores?",
+  semagenda:"Olá, {nome}! Você ainda tem sessões no seu pacote da {clinica}. Vamos agendar a próxima? Me diga o melhor dia e horário.",
+  prospects:"Olá, {nome}! Foi um prazer receber você para a avaliação na {clinica}. Ficou alguma dúvida sobre o tratamento? Posso te enviar uma proposta?",
+  promotoras:"Olá, {nome}! Ficamos muito felizes com a sua avaliação. Se tiver uma amiga que também queira se livrar da lâmina, indique a {clinica}: vamos cuidar dela com o mesmo carinho.",
+  todas:"Olá, {nome}! Aqui é da {clinica}. "};
+function segClientes(k){const t=today();const comTel=S.clientes.filter(c=>digits(c.tel).length>=10);let ids;
+  if(k==="inativas")ids=comTel.filter(c=>{const l=S.ags.filter(a=>a.clienteId===c.id&&a.status==="realizado"&&a.tipo!=="avaliacao").sort(byHora).pop();return l&&l.data<addDays(t,-60)&&!proxSessao(c.id)});
+  else if(k==="aniversario"){const m=t.slice(5,7);ids=comTel.filter(c=>(c.nasc||"").slice(5,7)===m)}
+  else if(k==="acabando")ids=comTel.filter(c=>{const ps=S.pacotes.filter(p=>p.clienteId===c.id&&p.status!=="cancelado");return ps.length&&!ps.some(p=>saldo(p)>1)&&ps.some(p=>saldo(p)<=1)});
+  else if(k==="semagenda"){const sa=new Set(semAgendamento().map(c=>c.id));ids=comTel.filter(c=>sa.has(c.id))}
+  else if(k==="prospects")ids=comTel.filter(c=>!S.pacotes.some(p=>p.clienteId===c.id)&&S.ags.some(a=>a.clienteId===c.id&&a.tipo==="avaliacao"&&a.status==="realizado"));
+  else if(k==="promotoras"){const lim=addDays(t,-365);ids=comTel.filter(c=>{const l=S.nps.filter(n=>n.clienteId===c.id&&n.data>=lim).sort((a,b)=>a.data.localeCompare(b.data)).pop();return l&&l.nota>=9})}
+  else ids=comTel;
+  return ids.sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"))}
+const msgCamp=(tpl,c)=>String(tpl||"").replace(/\{nome\}/g,(c?.nome||"").split(" ")[0]).replace(/\{clinica\}/g,S.config.nome||"clínica");
+const REL=[["faturamento","Faturamento mês a mês"],["vendas","Vendas por vendedora e origem"],["comissoes","Comissões"],["agendamentos","Agendamentos"],["ocupacao","Ocupação da agenda"],["sessoes","Clientes e sessões"],["itens","Itens vendidos"],["formas","Formas de pagamento"],["aniversariantes","Aniversariantes"],["inativos","Clientes inativos"],["estoque","Estoque: entradas e saídas"],["nps","NPS: respostas"],["notas","Notas fiscais"],["vendaslista","Vendas: lista detalhada"],["tipovenda","Vendas por tipo (nova, renovação, migração)"],["canceladas","Vendas canceladas"],["pendentes","Vendas pendentes de pagamento"],["semcontrato","Vendas sem contrato assinado"],["sesvendidas","Sessões vendidas por área"],["itenscli","Itens por cliente (saldo)"],["previsao","Previsão de agendamento"],["leads","Leads e conversão por mídia"],["receber","Contas a receber"],["equipamento","Uso do equipamento (sessões por sala)"],["exclusoes","Histórico de exclusões"]];
+function relDados(k,de,ate){let cols=[],rows=[],tot=null,nota="";const tel=c=>c?.tel||"";
+  if(k==="faturamento"){const ms=[];for(let m=de.slice(0,7);m<=ate.slice(0,7)&&ms.length<60;m=addMonths(m+"-01",1).slice(0,7))ms.push(m);
+    cols=[["Mês","t"],["Vendas","n"],["Valor vendido","$"],["Sessões avulsas","$"],["Faturamento","$"],["Recebido","$"],["Despesas pagas","$"],["Resultado de caixa","$"]];
+    rows=ms.map(m=>{const v=vendasDe(m);v.n=qtdVendas(v);const av=sumV(S.pags.filter(p=>p.agendamentoId&&(p.criadoEm||"").startsWith(m)));const rc=sumV(S.pags.filter(p=>recebido(p)&&(p.pagoEm||"").startsWith(m)));const dp=sumV(S.despesas.filter(x=>x.status==="pago"&&(x.pagoEm||"").startsWith(m)));return[`${monthName(m)}/${m.slice(0,4)}`,v.n,sumV(v),av,sumV(v)+av,rc,dp,rc-dp]});
+    nota="Considera os meses inteiros entre as datas escolhidas.";}
+  else if(k==="vendas"){const vs=S.pacotes.filter(p=>p.status!=="cancelado"&&noPer(p.criadoEm,de,ate));const T=sumV(vs);
+    const grp=(lab,kf)=>{const g={};vs.forEach(p=>{const x=kf(p);(g[x]=g[x]||[]).push(p)});return Object.entries(g).sort((a,b)=>sumV(b[1])-sumV(a[1])).map(([x,ps])=>[lab,x,ps.length,sumV(ps),sumV(ps)/ps.length,T?sumV(ps)/T*100:0])};
+    cols=[["Agrupado por","t"],["Nome","t"],["Vendas","n"],["Valor","$"],["Ticket médio","$"],["% do valor","%"]];
+    rows=[...grp("Vendedora",p=>prof(p.vendedorId)?.nome||"Sem vendedora"),...grp("Origem",p=>cli(p.clienteId)?.origem||"Sem origem")];
+    nota=`${vs.length} venda${vs.length===1?"":"s"} no período, total de ${BRL(T)}. Origem é o “como conheceu” do cadastro da cliente.`;}
+  else if(k==="comissoes"){cols=[["Pessoa","t"],["Função","t"],["Base","t"],["Valor base","$"],["%","n"],["Comissão","$"]];
+    rows=comissionados().map(m=>{const r=comissaoCalc(m,de,ate);return[m.nome,FUNCOES[funcaoOf(m)],tipoBaseTxt(r.tipo,r.itens.length),r.base,r.pct,r.valor]});
+    tot=[null,null,null,rows.reduce((s,r)=>s+r[3],0),null,rows.reduce((s,r)=>s+r[5],0)];
+    nota=`Cálculo pelo período escolhido. Vendas: sobre o ${baseComissao()==="recebido"?"valor recebido":"valor vendido"}. Aplicadoras: sobre as sessões realizadas.`;}
+  else if(k==="agendamentos"){const as=S.ags.filter(a=>noPer(a.data,de,ate)).sort(byHora);
+    cols=[["Data","d"],["Hora","t"],["Cliente","t"],["Tipo","t"],["Áreas","t"],["Profissional","t"],["Status","t"]];
+    rows=as.map(a=>[a.data,a.hora,cli(a.clienteId)?.nome||"Cliente removida",a.tipo==="avaliacao"?"Avaliação":a.pacoteId?"Sessão de pacote":"Sessão avulsa",areasTxt(a.areas),prof(a.profissionalId)?.nome||"—",ST_AG[a.status]||a.status]);
+    const ct=s=>as.filter(a=>a.status===s).length;nota=`${ct("realizado")} realizados, ${ct("faltou")} faltas, ${ct("cancelado")} cancelados, ${ct("agendado")+ct("confirmado")+ct("compareceu")+ct("andamento")} em aberto.`;}
+  else if(k==="ocupacao"){const ps=S.config.profissionais.filter(p=>funcaoOf(p)==="aplicadora"&&(p.ativo!==false||S.ags.some(a=>a.profissionalId===p.id&&noPer(a.data,de,ate))));const H=horarios();const dias=[];for(let d=de;d<=ate&&dias.length<400;d=addDays(d,1))dias.push(d);
+    cols=[["Aplicadora","t"],["Horas disponíveis","1"],["Horas agendadas","1"],["Ocupação","%"],["Realizadas","n"],["Faltas","n"],["Cancelados","n"]];
+    rows=ps.map(p=>{let disp=0;dias.forEach(d=>{intervalos(d,p.id).forEach(([a0,z0])=>{let m=z0-a0;blqDoDia(d,p.id).forEach(b=>{const[a,z]=blqFaixa(b);m-=Math.max(0,Math.min(z,z0)-Math.max(a,a0))});disp+=Math.max(0,m)})});
+      const ag=S.ags.filter(a=>a.profissionalId===p.id&&noPer(a.data,de,ate));const min=ag.filter(a=>a.status!=="cancelado").reduce((s,a)=>s+(+a.duracao||30),0);
+      return[p.nome,disp/60,min/60,disp?min/disp*100:0,ag.filter(a=>a.status==="realizado").length,ag.filter(a=>a.status==="faltou").length,ag.filter(a=>a.status==="cancelado").length]});
+    nota="Horas disponíveis: horário de atendimento menos bloqueios e folgas. Agendadas: tudo que não foi cancelado, inclusive faltas.";}
+  else if(k==="sessoes"){const t=today();cols=[["Cliente","t"],["Sessões no período","n"],["Realizadas no total","n"],["Sessões restantes","n"],["Última sessão","d"],["Próxima","d"]];
+    rows=S.clientes.map(c=>{const re=S.ags.filter(a=>a.clienteId===c.id&&a.status==="realizado"&&a.tipo!=="avaliacao").sort(byHora);const sal=S.pacotes.filter(p=>p.clienteId===c.id&&pacoteAtivo(p)).reduce((s,p)=>s+saldo(p),0);const nx=proxSessao(c.id);
+      return{c,r:[c.nome,re.filter(a=>noPer(a.data,de,ate)).length,re.length,sal,re.length?re[re.length-1].data:"",nx?nx.data:""]}}).filter(x=>x.r[1]||x.r[3]).sort((a,b)=>(a.c.nome||"").localeCompare(b.c.nome||"","pt-BR")).map(x=>x.r);
+    nota="Clientes com sessão no período ou com sessões restantes em pacote ativo.";}
+  else if(k==="itens"){const vs=S.pacotes.filter(p=>p.status!=="cancelado"&&noPer(p.criadoEm,de,ate));const pk={},ar={};
+    vs.forEach(p=>{const nm=(S.config.pacotesModelo||[]).find(m=>m.id===p.modeloId)?.nome||p.nome||"Pacote";const x=pk[nm]=pk[nm]||[0,0,0];x[0]++;x[1]+=+p.sessoes||0;x[2]+=+p.valor||0;
+      const as=p.areas||[];as.forEach(id=>{const n=area(id)?.nome||"Área removida";const y=ar[n]=ar[n]||[0,0,0];y[0]++;y[1]+=+p.sessoes||0;y[2]+=(+p.valor||0)/as.length})});
+    S.ags.filter(a=>a.status==="realizado"&&!a.pacoteId&&a.tipo!=="avaliacao"&&noPer(a.data,de,ate)).forEach(a=>{const as=a.areas||[];as.forEach(id=>{const n=area(id)?.nome||"Área removida";const y=ar[n]=ar[n]||[0,0,0];y[0]++;y[1]++;y[2]+=valorSessao(a)/as.length})});
+    cols=[["Tipo","t"],["Item","t"],["Quantidade","n"],["Sessões","n"],["Valor","$"]];
+    rows=[...Object.entries(pk).sort((a,b)=>b[1][2]-a[1][2]).map(([n,v])=>["Pacote",n,...v]),...Object.entries(ar).sort((a,b)=>b[1][2]-a[1][2]).map(([n,v])=>["Área",n,...v])];
+    nota="Áreas somam pacotes vendidos e sessões avulsas realizadas. O valor do pacote é dividido igualmente entre as áreas.";}
+  else if(k==="formas"){const t=today();cols=[["Forma","t"],["Recebimentos","n"],["Recebido","$"],["A vencer no período","$"],["Vencido no período","$"]];
+    const all=[...Object.keys(FORMAS),""];rows=all.map(f=>{const ok=p=>(p.forma||"")===f;const rc=S.pags.filter(p=>ok(p)&&recebido(p)&&noPer(p.pagoEm,de,ate));const pe=S.pags.filter(p=>ok(p)&&p.status==="pendente"&&noPer(p.vencimento,de,ate));
+      return[FORMAS[f]||"A definir",rc.length,sumV(rc),sumV(pe.filter(p=>p.vencimento>=t)),sumV(pe.filter(p=>p.vencimento<t))]}).filter(r=>r[1]||r[3]||r[4]);
+    tot=[null,rows.reduce((s,r)=>s+r[1],0),rows.reduce((s,r)=>s+r[2],0),rows.reduce((s,r)=>s+r[3],0),rows.reduce((s,r)=>s+r[4],0)];}
+  else if(k==="aniversariantes"){cols=[["Aniversário","d"],["Cliente","t"],["Idade","n"],["Telefone","t"]];
+    rows=anivEntre(de,ate).map(({c,d,idade})=>{const r=[d,c.nome,idade,tel(c)];r.wa=waTo(c.tel,msgAniv(c));return r});nota="Pela data de nascimento do cadastro.";}
+  else if(k==="inativos"){const t=today();const lim=addDays(ate,-60);cols=[["Cliente","t"],["Última sessão","d"],["Dias sem vir","n"],["Sessões restantes","n"],["Telefone","t"]];
+    rows=S.clientes.map(c=>{const last=S.ags.filter(a=>a.clienteId===c.id&&a.status==="realizado"&&a.tipo!=="avaliacao").sort(byHora).pop();return{c,last}}).filter(({c,last})=>last&&last.data<lim&&!proxSessao(c.id)).sort((a,b)=>a.last.data.localeCompare(b.last.data))
+      .map(({c,last})=>{const sal=S.pacotes.filter(p=>p.clienteId===c.id&&pacoteAtivo(p)).reduce((s,p)=>s+saldo(p),0);const r=[c.nome,last.data,Math.round((parseYmd(t)-parseYmd(last.data))/864e5),sal,tel(c)];r.wa=waTo(c.tel,`Olá, ${(c.nome||"").split(" ")[0]}! Sentimos sua falta aqui na ${S.config.nome||"clínica"}. ${sal?`Você ainda tem ${sal} sess${sal===1?"ão":"ões"} no seu pacote. `:""}Vamos agendar a próxima?`);return r});
+    nota="Sem sessão realizada há mais de 60 dias (contando até a data final) e sem horário marcado. O período inicial não se aplica.";}
+  else if(k==="vendaslista"||k==="canceladas"||k==="pendentes"||k==="semcontrato"){let l=vendasLista().filter(r=>noPer(r.data,de,ate));if(k==="canceladas")l=l.filter(r=>r.st==="cancelada");else if(k==="pendentes")l=l.filter(r=>r.st==="pendente"||r.st==="faturada");else if(k==="semcontrato")l=l.filter(r=>r.st!=="cancelada"&&r.contrato&&r.contrato.status!=="assinado");else l=l.filter(r=>r.st!=="cancelada");
+    const ab=r=>r.k==="v"?sumV(pagsVenda(venda(r.id)).filter(p=>p.status==="pendente")):sumV(S.pags.filter(p=>p.pacoteId===r.id&&p.status==="pendente"));
+    cols=[["Data","d"],["Cliente","t"],["Itens","t"],["Tipo","t"],["Vendedora","t"],["Total","$"],["Em aberto","$"],["Status","t"],...(k==="canceladas"?[["Motivo","t"]]:[]),["Telefone","t"]];
+    rows=l.map(r=>[r.data,cli(r.clienteId)?.nome||"",r.desc,TIPO_VENDA[r.tipo]||"",r.vends.map(i=>prof(i)?.nome).filter(Boolean).join(", "),r.total,ab(r),VST[r.st],...(k==="canceladas"?[venda(r.id)?.motivoCancel||""]:[]),tel(cli(r.clienteId))]);
+    tot=[null,null,null,null,null,rows.reduce((s,x)=>s+x[5],0),rows.reduce((s,x)=>s+x[6],0),null,...(k==="canceladas"?[null]:[]),null];nota=`${rows.length} venda${rows.length===1?"":"s"} pela data da venda.`}
+  else if(k==="tipovenda"){const l=vendasLista().filter(r=>r.st!=="cancelada"&&noPer(r.data,de,ate));const T=l.reduce((s,r)=>s+r.total,0);cols=[["Tipo","t"],["Vendas","n"],["Valor","$"],["Ticket médio","$"],["% do valor","%"]];
+    rows=Object.entries(TIPO_VENDA).map(([k2,lab])=>{const x=l.filter(r=>r.tipo===k2);const v=x.reduce((s,r)=>s+r.total,0);return[lab,x.length,v,x.length?v/x.length:0,T?v/T*100:0]});tot=[null,l.length,T,l.length?T/l.length:0,100];nota="Vendas antigas, lançadas antes do campo tipo, contam como Nova."}
+  else if(k==="sesvendidas"){const ps=S.pacotes.filter(p=>p.status!=="cancelado"&&noPer(p.criadoEm,de,ate));const g={};ps.forEach(p=>{const ar=p.areas||[];const share=(+p.valor||0)/(ar.length||1);ar.forEach(a=>{const n=area(a)?.nome||"Área removida";g[n]=g[n]||[0,0,0];g[n][0]+=+p.sessoes||0;g[n][1]+=share;g[n][2]++})});
+    cols=[["Área","t"],["Pacotes","n"],["Sessões vendidas","n"],["Valor (rateado)","$"]];rows=Object.entries(g).sort((a,b)=>b[1][0]-a[1][0]).map(([n,v])=>[n,v[2],v[0],v[1]]);tot=[null,rows.reduce((s,x)=>s+x[1],0),rows.reduce((s,x)=>s+x[2],0),rows.reduce((s,x)=>s+x[3],0)];nota="Pacote com várias áreas tem o valor dividido igualmente entre elas."}
+  else if(k==="itenscli"){const ps=S.pacotes.filter(p=>p.status!=="cancelado"&&noPer(p.criadoEm,de,ate)).sort((a,b)=>(cli(a.clienteId)?.nome||"").localeCompare(cli(b.clienteId)?.nome||"","pt-BR"));
+    cols=[["Cliente","t"],["Item","t"],["Compra","d"],["Sessões","n"],["Feitas","n"],["Saldo","n"],["Agendadas","n"],["Validade","d"],["Valor","$"]];rows=ps.map(p=>[cli(p.clienteId)?.nome||"",p.nome,p.criadoEm,totalSes(p),realizadas(p),saldo(p),reservadas(p),p.validade||"",+p.valor||0]);tot=[null,null,null,rows.reduce((s,x)=>s+x[3],0),rows.reduce((s,x)=>s+x[4],0),rows.reduce((s,x)=>s+x[5],0),rows.reduce((s,x)=>s+x[6],0),null,rows.reduce((s,x)=>s+x[8],0)]}
+  else if(k==="previsao"){const iv=+S.config.intervaloSessoes||30;const ps=S.pacotes.filter(pacoteAtivo);rows=[];ps.forEach(p=>{const fut=S.ags.filter(a=>a.pacoteId===p.id&&a.data>=today()&&ABERTO(a.status)).sort(byHora)[0];const ult=S.ags.filter(a=>a.pacoteId===p.id&&a.status==="realizado").sort(byHora).pop();const prev=ult?addDays(ult.data,iv):(p.criadoEm||today());if(!fut&&!noPer(prev<today()?today():prev,de,ate)&&!(prev<de))return;if(fut)return;const c=cli(p.clienteId);rows.push([c?.nome||"",p.nome,ult?.data||"",prev,saldo(p),prev<today()?"Atrasada":"No prazo",tel(c)])});
+    rows.sort((a,b)=>String(a[3]).localeCompare(String(b[3])));cols=[["Cliente","t"],["Pacote","t"],["Última sessão","d"],["Próxima prevista","d"],["Saldo","n"],["Situação","t"],["Telefone","t"]];nota=`Pacotes ativos sem sessão marcada. Próxima prevista = última sessão + ${iv} dias (ajuste em Configurações, Financeiro). Atrasadas aparecem sempre.`}
+  else if(k==="leads"){const ls=S.leads.filter(l=>noPer(l.criadoEm,de,ate));const g={};ls.forEach(l=>{const o=l.origem||"Sem mídia";g[o]=g[o]||[0,0,0,0];g[o][0]++;if(["agendado","confirmado","compareceu","convertido"].includes(l.etapa))g[o][1]++;if(l.etapa==="convertido")g[o][2]++;if(l.etapa==="descartado")g[o][3]++});
+    cols=[["Mídia","t"],["Leads","n"],["Chegaram à avaliação","n"],["Convertidos","n"],["Descartados","n"],["Conversão","%"]];rows=Object.entries(g).sort((a,b)=>b[1][0]-a[1][0]).map(([o,v])=>[o,v[0],v[1],v[2],v[3],v[0]?v[2]/v[0]*100:0]);const T=rows.reduce((a,x)=>a.map((y,i)=>i&&i<5?y+x[i]:y),[null,0,0,0,0]);tot=[...T,T[1]?T[3]/T[1]*100:0];nota="Leads cadastrados no período, pela etapa em que estão hoje."}
+  else if(k==="equipamento"){const ag=S.ags.filter(a=>a.status==="realizado"&&a.tipo!=="avaliacao"&&noPer(a.data,de,ate));const g={};ag.forEach(a=>{const sl=S.config.salas.find(x=>x.id===a.salaId);const kk=sl?`${sl.nome}${sl.equipamento?" · "+sl.equipamento:""}`:"Sem sala";g[kk]=g[kk]||[0,0,0];g[kk][0]++;g[kk][1]+=+a.duracao||0;g[kk][2]+=(a.areas||[]).length});
+    cols=[["Sala / equipamento","t"],["Sessões","n"],["Áreas tratadas","n"],["Horas de uso","n"]];rows=Object.entries(g).sort((a,b)=>b[1][0]-a[1][0]).map(([n,v])=>[n,v[0],v[2],Math.round(v[1]/6)/10]);tot=[null,rows.reduce((a,x)=>a+x[1],0),rows.reduce((a,x)=>a+x[2],0),Math.round(rows.reduce((a,x)=>a+x[3],0)*10)/10];nota="Sessões realizadas no período, pela sala do agendamento. O equipamento é o cadastrado em cada sala (Configurações, Clínica e salas)."}
+  else if(k==="receber"){const l=S.pags.filter(p=>p.status!=="cancelado"&&noPer(p.vencimento,de,ate)).sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||""));cols=[["Vencimento","d"],["Cliente","t"],["Descrição","t"],["Forma","t"],["Valor","$"],["Status","t"],["Pago em","d"]];
+    rows=l.map(p=>[p.vencimento,cli(p.clienteId)?.nome||"",`${p.descricao||""}${p.parcela?" ("+p.parcela+")":""}`,FORMAS[p.forma]||"",+p.valor||0,pagStatus(p)==="vencido"?"Vencido":ST_PG[p.status]||"",p.pagoEm||""]);tot=[null,null,null,null,rows.reduce((s,x)=>s+x[4],0),null,null];nota="Pela data de vencimento."}
+  else if(k==="exclusoes"){cols=[["Excluído em","t"],["Por","t"],["O que","t"],["Registro","t"]];
+    rows=S.exclusoes.filter(x=>noPer(x.excluidoEm?.slice(0,10)&&ymd(new Date(x.excluidoEm)),de,ate)).sort((a,b)=>(b.excluidoEm||"").localeCompare(a.excluidoEm||"")).map(x=>[new Date(x.excluidoEm).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}),x.excluidoPor||"—",{agendamento:"Agendamento",despesa:"Despesa",pagamento:"Cobrança"}[x.tipo]||x.tipo,x.resumo||""]);
+    nota="Registra agendamentos, cobranças e despesas excluídos a partir desta versão.";}
+  else if(k==="estoque"){cols=[["Produto","t"],["Unidade","t"],["Entradas","1"],["Saídas","1"],["Ajustes","1"],["Saldo atual","1"],["Custo das entradas","$"]];
+    rows=[...S.produtos].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR")).map(p=>{const ms=S.movs.filter(m=>m.produtoId===p.id&&noPer(m.data,de,ate));const sq=t=>ms.filter(m=>m.tipo===t).reduce((s,m)=>s+(+m.qtd||0),0);
+      return[p.nome,p.unidade||"un",sq("entrada"),-sq("saida"),sq("ajuste"),saldoProd(p.id),ms.filter(m=>m.tipo==="entrada").reduce((s,m)=>s+(+m.qtd||0)*(+m.custo||0),0)]}).filter(r=>r[2]||r[3]||r[4]||r[5]);
+    tot=[null,null,null,null,null,null,rows.reduce((s,r)=>s+r[6],0)];}
+  else if(k==="nps"){const ns=S.nps.filter(n=>noPer(n.data,de,ate)).sort((a,b)=>b.data.localeCompare(a.data));const r=npsCalc(ns);
+    cols=[["Data","d"],["Cliente","t"],["Nota","n"],["Classificação","t"],["Aplicadora","t"],["Comentário","t"]];
+    rows=ns.map(n=>[n.data,cli(n.clienteId)?.nome||"Cliente removida",n.nota,{promotor:"Promotora",neutro:"Neutra",detrator:"Detratora"}[npsClasse(n.nota)],prof(n.profissionalId)?.nome||"—",n.comentario||""]);
+    nota=r.t?`NPS ${r.score} com ${r.t} respostas: ${r.pr} promotoras, ${r.ne} neutras, ${r.de} detratoras.`:"";}
+  else if(k==="notas"){const ps=S.pags.filter(p=>recebido(p)&&noPer(p.pagoEm,de,ate)).sort((a,b)=>a.pagoEm.localeCompare(b.pagoEm));
+    cols=[["Recebido em","d"],["Cliente","t"],["CPF","t"],["E-mail","t"],["Descrição","t"],["Forma","t"],["Valor","$"],["NF número","t"],["NF data","d"]];
+    rows=ps.map(p=>{const c=cli(p.clienteId);return[p.pagoEm,c?.nome||"Cliente removida",c?.cpf||"",c?.email||"",`${p.descricao||""}${p.parcela?" ("+p.parcela+")":""}`,FORMAS[p.forma]||"—",+p.valor||0,p.nf?.numero||"",p.nf?.data||""]});
+    tot=[null,null,null,null,null,null,rows.reduce((s,r)=>s+r[6],0),null,null];nota=`${ps.filter(p=>!p.nf).length} recebimento(s) sem nota registrada no período.`;}
+  return{cols,rows,tot,nota}}
+function csvCell(v,t){if(v==null)return"";if(t==="$"||t==="1"||t==="%")v=(Math.round(+v*100)/100).toFixed(2).replace(".",",");else if(t==="d")v=v?fmtDate(v):"";v=String(v);return/[;"\n\r]/.test(v)?`"${v.replace(/"/g,'""')}"`:v}
+async function baixarCSV(nome,cols,rows,tot){if(!S.dl)return;
+  const lines=[cols.map(c=>csvCell(c[0],"t")),...rows.map(r=>r.map((v,i)=>csvCell(v,cols[i][1]))),...(tot?[tot.map((v,i)=>i===0?"Total":csvCell(v,cols[i][1]))]:[])].map(l=>l.join(";"));
+  const filename=nome.normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^\w.-]+/g,"-").replace(/-+/g,"-")+".csv";
+  try{await S.dl.save({filename,data:"﻿"+lines.join("\r\n")});toast("Planilha pronta")}
+  catch(e){const c=e?.code;if(c==="declined")return;if(c==="rate_limited"){toast("Aguarde um instante e tente de novo");return}
+    if(c==="host_unavailable"){toast("Abra o app no navegador do computador para baixar arquivos");return}
+    if(["bad_request","transform_error","too_large","rejected_extension","extension_not_enabled"].includes(c)){toast("Não foi possível gerar o arquivo");return}
+    S.dl=null;render();toast("Download indisponível nesta visualização")}}
+const VIEW_MOD={painel:"painel",comercial:"comercial",financeiro:"financeiro",agenda:"agenda",clientes:"clientes",pacotes:"pacotes",pagamentos:"pagamentos",relacionamento:"relacionamento",estoque:"estoque",relatorios:"relatorios",config:"config"};
+function blqDoDia(date,profId){return S.bloqueios.filter(b=>(b.semanal?(b.data<=date&&(!b.dataFim||b.dataFim>=date)&&parseYmd(b.data).getDay()===parseYmd(date).getDay()):(b.data<=date&&(b.dataFim||b.data)>=date))&&(!b.profissionalId||(profId!==undefined&&b.profissionalId===profId)))}
+function blqFaixa(b){return b.diaInteiro?[0,24*60]:[toMin(b.horaIni),toMin(b.horaFim)]}
+function intervalos(date,profId){const dw=parseYmd(date).getDay();const m=profId?prof(profId):null;const src=m?.horarioProprio&&m.horarios?m.horarios:horarios();const h={...HORARIO_PADRAO[dw],...HORARIO_VAZIO,...(src[dw]||{})};if(!h.aberto)return[];
+  const a=toMin(h.ini),z=toMin(h.fim);if(z<=a)return[];const pa=h.pausaIni?toMin(h.pausaIni):0,pz=h.pausaFim?toMin(h.pausaFim):0;return pa>a&&pz<z&&pz>pa?[[a,pa],[pz,z]]:[[a,z]]}
+function avisosHorario(date,hora,dur,profId){const out=[];if(!date||!hora)return out;const s=toMin(hora),e=s+(Number(dur)||30);const iv=intervalos(date,profId);const pm=profId&&prof(profId)?.horarioProprio?prof(profId):null;
+  if(!iv.length)out.push(`${pm?esc(pm.nome)+" não atende":"A clínica não atende"} ${DIAS[parseYmd(date).getDay()].toLowerCase()}.`);
+  else if(!iv.some(([a,z])=>s>=a&&e<=z))out.push(`Fora do horário de atendimento${pm?" de "+pm.nome:""} (${iv.map(([a,z])=>fromMin(a)+" às "+fromMin(z)).join(" e ")}).`);
+  blqDoDia(date,profId||"").forEach(b=>{const[a,z]=blqFaixa(b);if(a<e&&z>s)out.push(`Horário bloqueado: ${b.motivo||"bloqueio"}${b.profissionalId?` (${prof(b.profissionalId)?.nome||"profissional"})`:" (clínica toda)"}.`)});return out}
+function alertas(c){if(!c)return[];const a=c.anamnese||{};const out=ANAMNESE.filter(x=>a[x.k]).map(x=>({s:x.s,l:x.l}));if(c._contra&&!c.anamnese)out.push({s:"contra",l:"Contraindicação registrada na anamnese"});
+  if(!c.termoData)out.push({s:"atencao",l:"Termo de consentimento não assinado"});
+  if(!c.anamneseData)out.push({s:"atencao",l:"Anamnese não preenchida"});return out}
+function proxSessao(cid){const t=today();return S.ags.filter(a=>a.clienteId===cid&&a.data>=t&&(ABERTO(a.status))).sort(byHora)[0]}
+function conflitos(ag){const s=toMin(ag.hora),e=s+(Number(ag.duracao)||30);
+  return S.ags.filter(o=>o.id!==ag.id&&o.data===ag.data&&o.status!=="cancelado"&&o.status!=="faltou"&&
+    ((ag.profissionalId&&o.profissionalId===ag.profissionalId)||(ag.salaId&&o.salaId===ag.salaId))&&
+    toMin(o.hora)<e&&toMin(o.hora)+(Number(o.duracao)||30)>s)}
+function livres(date,profId,dur){const out=[];const st=15;const busy=S.ags.filter(o=>o.data===date&&o.profissionalId===profId&&o.status!=="cancelado"&&o.status!=="faltou").map(o=>[toMin(o.hora),toMin(o.hora)+(Number(o.duracao)||30)]);
+  blqDoDia(date,profId).forEach(b=>busy.push(blqFaixa(b)));const agora=date===today()?new Date().getHours()*60+new Date().getMinutes():-1;
+  intervalos(date,profId).forEach(([a,z])=>{for(let m=Math.ceil(a/st)*st;m+dur<=z;m+=st){if(m<agora)continue;if(!busy.some(([x,y])=>x<m+dur&&y>m))out.push(m)}});return out}
+function buscaHorModal(){const profs=profsAgenda();const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));
+  openModal({title:"Buscar horário livre",wide:true,submit:"Buscar",
+    body:`<div class="fgrid">${fld("bh_c","Cliente (opcional)",`<select id="bh_c" name="cli"><option value="">—</option>${clis.map(c=>opt(c.id,c.nome,false)).join("")}</select>`)}${fld("bh_p","Agenda",`<select id="bh_p" name="prof"><option value="">Todas</option>${profs.map(p=>opt(p.id,p.nome,false)).join("")}</select>`)}</div>
+      <div class="fgrid">${fld("bh_d","A partir de",`<input type="date" id="bh_d" name="de" value="${esc(today())}">`)}${fld("bh_m","Duração (min)",`<input type="number" id="bh_m" name="dur" min="15" step="15" value="30">`)}${fld("bh_t","Período",`<select id="bh_t" name="per">${opt("","Qualquer horário",true)}${opt("m","Manhã (até 12h)",false)}${opt("t","Tarde (12h às 18h)",false)}${opt("n","Noite (após 18h)",false)}</select>`)}</div>
+      <p style="margin:0;color:var(--muted);font-size:.82rem">Escolha a cliente para usar a duração das áreas do pacote dela.</p><div id="bh_res"></div>`,
+    onOpen:form=>{form.cli.addEventListener("change",()=>{const p=S.pacotes.find(x=>x.clienteId===form.cli.value&&pacoteAtivo(x));if(p)form.dur.value=durOf(p.areas||[])})},
+    onSubmit:(fd,form)=>{const dur=Math.max(15,+fd.get("dur")||30),per=fd.get("per"),pf=fd.get("prof");const ok=m=>!per||(per==="m"&&m<720)||(per==="t"&&m>=720&&m<1080)||(per==="n"&&m>=1080);
+      let html="",d=fd.get("de")||today(),dias=0;for(let i=0;i<45&&dias<6;i++,d=addDays(d,1)){const ps=(pf?profs.filter(p=>p.id===pf):profs.filter(p=>!p.soAvaliacao));const ch=[];ps.forEach(p=>livres(d,p.id,dur).filter(ok).forEach(m=>ch.push([m,p])));if(!ch.length)continue;dias++;ch.sort((a,b)=>a[0]-b[0]);
+        html+=`<div class="slot-day"><h3>${esc(fmtDateLong(d))}</h3><div class="slots">${ch.slice(0,24).map(([m,p])=>`<button type="button" class="btn sm" data-act="pickHor" data-date="${d}" data-hora="${fromMin(m)}" data-prof="${esc(p.id)}" data-cli="${esc(fd.get("cli")||"")}">${fromMin(m)}${ps.length>1?" · "+esc(p.nome):""}</button>`).join("")}${ch.length>24?`<span style="color:var(--muted);align-self:center">+${ch.length-24}</span>`:""}</div></div>`}
+      $("#bh_res").innerHTML=html||`<div class="empty">Nenhum horário livre nas próximas semanas com esses filtros.</div>`;return false}})}
+function agCliModal(){const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));
+  openModal({title:"Agenda da cliente",wide:true,submit:"Fechar",
+    body:`${fld("ac_c","Cliente",`<select id="ac_c" name="cli"><option value="">Escolha…</option>${clis.map(c=>opt(c.id,c.nome,false)).join("")}</select>`)}<div id="ac_res"></div>`,
+    onOpen:form=>{const go=()=>{const id=form.cli.value;if(!id){$("#ac_res").innerHTML="";return}const l=S.ags.filter(a=>a.clienteId===id).sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora));const fut=l.filter(a=>a.data>=today()&&ABERTO(a.status)).reverse(),pas=l.filter(a=>!(a.data>=today()&&ABERTO(a.status)));
+      const row=a=>`<tr class="click" data-act="openAg" data-id="${esc(a.id)}"><td>${fmtDate(a.data)} ${esc(a.hora)}</td><td>${a.tipo==="avaliacao"?"Avaliação":esc((a.areas||[]).map(i=>area(i)?.nome).filter(Boolean).join(", ")||"—")}</td><td>${esc(prof(a.profissionalId)?.nome||"—")}</td><td><span class="pill ${esc(a.status)}">${esc(ST_AG[a.status]||a.status)}</span></td></tr>`;
+      $("#ac_res").innerHTML=`<h3 style="margin:14px 0 6px">Próximos (${fut.length})</h3>${fut.length?`<div class="tbl-wrap"><table><tbody>${fut.map(row).join("")}</tbody></table></div>`:`<div class="empty">Nada agendado.</div>`}<h3 style="margin:14px 0 6px">Histórico (${pas.length})</h3>${pas.length?`<div class="tbl-wrap"><table><tbody>${pas.slice(0,40).map(row).join("")}</tbody></table></div>`:`<div class="empty">Sem histórico.</div>`}<div class="row" style="margin-top:12px"><button type="button" class="btn" data-act="openCli" data-id="${esc(id)}">Abrir ficha</button><button type="button" class="btn primary" data-act="multiAg" data-cli="${esc(id)}">Agendar</button></div>`};form.cli.addEventListener("change",go)},
+    onSubmit:()=>{}})}
+function multiAgModal(pre={}){if(needSetup())return;const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));const profs=profsAgenda();
+  openModal({title:"Agendar vários pacotes",wide:true,submit:"Agendar",
+    body:`<div class="fgrid">${fld("ma_c","Cliente *",`<select id="ma_c" name="cli" required><option value="">Escolha…</option>${clis.map(c=>opt(c.id,c.nome,c.id===pre.cli)).join("")}</select>`)}${fld("ma_d","Data",`<input type="date" id="ma_d" name="data" required value="${esc(pre.date||S.agDate||today())}">`)}${fld("ma_h","Início",`<input type="time" id="ma_h" name="hora" required step="900" value="${esc(pre.hora||"09:00")}">`)}</div>
+      <div class="fgrid">${fld("ma_p","Agenda",`<select id="ma_p" name="prof">${profs.map(p=>opt(p.id,p.nome,p.id===(pre.prof||S.agProf))).join("")}</select>`)}${fld("ma_s","Sala",`<select id="ma_s" name="sala">${S.config.salas.map(x=>opt(x.id,x.nome,x.id===pre.sala)).join("")}</select>`)}</div>
+      <div class="fsec"><h3>Pacotes com saldo</h3><div id="ma_l"></div></div><div id="ma_w"></div>`,
+    onOpen:form=>{const go=()=>{const id=form.cli.value;const ps=S.pacotes.filter(p=>p.clienteId===id&&pacoteAtivo(p));
+      $("#ma_l").innerHTML=!id?`<div class="empty">Escolha a cliente.</div>`:ps.length?ps.map(p=>{const fut=S.ags.some(a=>a.pacoteId===p.id&&a.data>=today()&&ABERTO(a.status));const sem=saldo(p)-reservadas(p)<=0;return `<label class="chk-row"><input type="checkbox" name="pk" value="${esc(p.id)}" ${!fut&&!sem?"checked":""}><span><b>${esc(p.nome||(p.areas||[]).map(i=>area(i)?.nome).join(", "))}</b> · ${saldo(p)} restante${saldo(p)===1?"":"s"} · ${durOf(p.areas||[])} min${fut?` <span class="pill atencao">já agendado</span>`:""}${sem?` <span class="pill vencido">sem saldo livre</span>`:""}</span></label>`}).join(""):`<div class="empty">Esta cliente não tem pacote com saldo.</div>`};form.cli.addEventListener("change",go);go()},
+    onSubmit:async fd=>{const ids=fd.getAll("pk");if(!ids.length){toast("Marque pelo menos um pacote");return false}let cur=toMin(fd.get("hora"));const list=[];
+      for(const id of ids){const p=S.pacotes.find(x=>x.id===id);const dur=durOf(p.areas||[]);list.push({tipo:"sessao",clienteId:fd.get("cli"),pacoteId:id,data:fd.get("data"),hora:fromMin(cur),duracao:dur,status:"agendado",profissionalId:fd.get("prof")||"",salaId:fd.get("sala")||"",areas:[...(p.areas||[])],obs:"",valor:null,criadoEm:new Date().toISOString()});cur+=dur}
+      const cf=list.flatMap(a=>conflitos(a));if(cf.length){$("#ma_w").innerHTML=`<div class="note bad">Conflito com ${cf.length} agendamento${cf.length>1?"s":""} nesse horário. Escolha outro início ou outra agenda.</div>`;return false}
+      const av=list.flatMap(a=>avisosHorario(a.data,a.hora,a.duracao,a.profissionalId));if(av.length&&!$("#ma_w").dataset.ok){$("#ma_w").dataset.ok="1";$("#ma_w").innerHTML=`<div class="note warn">${esc(av[0])} Clique em Agendar de novo para confirmar.</div>`;return false}
+      for(const a of list)await save("agendamentos",null,a);toast(`${list.length} sessõe${list.length>1?"s":""} agendada${list.length>1?"s":""}`.replace("sessõe agendada","sessão agendada"))}})}
+function horProfModal(i){const d=S.cfgDraft;const p=d.profissionais[i];const H=p.horarios||clone(horarios());
+  openModal({title:`Horário de ${p.nome||"agenda"}`,wide:true,submit:"Aplicar",
+    body:`<label style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" name="proprio" ${p.horarioProprio?"checked":""}> Usar horário próprio (senão segue o horário da clínica)</label>
+      ${DIAS.map((dn,k)=>`<div class="hr-row"><b>${dn}</b><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" name="ab_${k}" ${H[k]?.aberto?"checked":""}> Atende</label><input type="time" name="ini_${k}" value="${esc(H[k]?.ini||"09:00")}" step="900" aria-label="Início"><input type="time" name="fim_${k}" value="${esc(H[k]?.fim||"18:00")}" step="900" aria-label="Fim"><input type="time" name="pi_${k}" value="${esc(H[k]?.pausaIni||"")}" step="900" aria-label="Pausa de"><input type="time" name="pf_${k}" value="${esc(H[k]?.pausaFim||"")}" step="900" aria-label="Pausa até"></div>`).join("")}
+      <p style="margin:6px 0 0;color:var(--muted);font-size:.82rem">Depois de aplicar, clique em Salvar alterações nas configurações.</p>`,
+    onSubmit:fd=>{p.horarioProprio=fd.get("proprio")==="on";p.horarios=DIAS.map((_,k)=>({aberto:fd.get("ab_"+k)==="on",ini:fd.get("ini_"+k)||"09:00",fim:fd.get("fim_"+k)||"18:00",pausaIni:fd.get("pi_"+k)||"",pausaFim:fd.get("pf_"+k)||""}));render()}})}
+function dadosProfModal(i){const p=S.cfgDraft.profissionais[i];const x=p.dados||{};
+  openModal({title:`Dados de ${p.nome||"colaborador"}`,wide:true,submit:"Aplicar",
+    body:`<div class="fgrid">${fld("dp_cpf","CPF",`<input type="text" id="dp_cpf" name="cpf" value="${esc(x.cpf||"")}">`)}${fld("dp_rg","RG",`<input type="text" id="dp_rg" name="rg" value="${esc(x.rg||"")}">`)}${fld("dp_n","Nascimento",`<input type="date" id="dp_n" name="nasc" value="${esc(x.nasc||"")}">`)}</div>
+      <div class="fgrid">${fld("dp_t","Telefone",`<input type="tel" id="dp_t" name="tel" value="${esc(x.tel||"")}">`)}${fld("dp_e","E-mail pessoal",`<input type="email" id="dp_e" name="email" value="${esc(x.email||"")}">`)}${fld("dp_a","Admissão",`<input type="date" id="dp_a" name="admissao" value="${esc(x.admissao||"")}">`)}</div>
+      <div class="fgrid">${fld("dp_end","Endereço",`<input type="text" id="dp_end" name="endereco" value="${esc(x.endereco||"")}">`)}${fld("dp_px","Chave Pix (comissão)",`<input type="text" id="dp_px" name="pix" value="${esc(x.pix||"")}">`)}</div>
+      <p style="margin:0;color:var(--muted);font-size:.82rem">Depois de aplicar, clique em Salvar alterações nas configurações.</p>`,
+    onSubmit:fd=>{p.dados={};["cpf","rg","nasc","tel","email","admissao","endereco","pix"].forEach(k=>p.dados[k]=String(fd.get(k)||"").trim());render()}})}
+/* ---------- clientes: CSV ---------- */
+function cliCsvRows(list){return list.map(c=>[c.nome,c.nomeSocial||"",c.tel||"",c.telFixo||"",c.email||"",c.cpf||"",c.rg||"",c.nasc?fmtDate(c.nasc):"",c.genero||"",c.fototipo||"",c.origem||"",c.campanha||"",c.end?.cep||"",c.end?.logradouro||"",c.end?.numero||"",c.end?.bairro||"",c.end?.cidade||"",c.end?.uf||"",TAGS_CLI.filter(([k])=>c.tags?.[k]).map(t=>t[1]).join(", "),c.criadoEm?fmtDate(c.criadoEm):"",ultVenda(c.id)?fmtDate(ultVenda(c.id)):""])}
+const CLI_CSV_COLS=[["Nome","t"],["Nome social","t"],["Celular","t"],["Telefone fixo","t"],["E-mail","t"],["CPF","t"],["RG","t"],["Nascimento","t"],["Gênero","t"],["Fototipo","t"],["Mídia","t"],["Campanha","t"],["CEP","t"],["Logradouro","t"],["Número","t"],["Bairro","t"],["Cidade","t"],["UF","t"],["Tags","t"],["Cliente desde","t"],["Última venda","t"]];
+const ultVenda=id=>S.pacotes.filter(p=>p.clienteId===id&&p.status!=="cancelado").map(p=>p.data||String(p.criadoEm||"").slice(0,10)).filter(Boolean).sort().pop()||"";
+function parseCSV(txt){txt=txt.replace(/^﻿/,"");const first=txt.split(/\r?\n/)[0]||"";const sep=(first.match(/;/g)||[]).length>=(first.match(/,/g)||[]).length?";":",";const rows=[];let row=[],cell="",q=false;
+  for(let i=0;i<txt.length;i++){const ch=txt[i];if(q){if(ch==='"'){if(txt[i+1]==='"'){cell+='"';i++}else q=false}else cell+=ch}else if(ch==='"')q=true;else if(ch===sep){row.push(cell);cell=""}else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&txt[i+1]==="\n")i++;row.push(cell);rows.push(row);row=[];cell=""}else cell+=ch}
+  if(cell||row.length){row.push(cell);rows.push(row)}return rows.filter(r=>r.some(x=>String(x).trim()))}
+const normH=h=>String(h||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z]/g,"");
+const IMP_MAP={nome:["nome","nomecompleto","cliente"],nomeSocial:["nomesocial"],tel:["celular","telefone","whatsapp","fone","telefonecelular"],telFixo:["telefonefixo","fixo"],email:["email"],cpf:["cpf","documento"],rg:["rg"],nasc:["nascimento","datanascimento","datadenascimento","aniversario"],genero:["genero","sexo"],origem:["midia","origem","comoconheceu"],cep:["cep"],logradouro:["logradouro","endereco","rua"],numero:["numero"],bairro:["bairro"],cidade:["cidade"],uf:["uf","estado"]};
+const dataBR=v=>{v=String(v||"").trim();let m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);if(m)return`${m[3]}-${pad(+m[2])}-${pad(+m[1])}`;m=v.match(/^(\d{4})-(\d{2})-(\d{2})/);return m?m[0]:""};
+function importCliModal(){let rows=null;
+  openModal({title:"Importar clientes (CSV)",wide:true,submit:"Importar",
+    body:`<p style="margin:0 0 10px;color:var(--muted)">Use uma planilha salva como CSV, com uma linha de cabeçalho. Colunas reconhecidas: Nome, Celular, E-mail, CPF, Nascimento, Mídia, CEP, Endereço, Bairro, Cidade, UF, RG, Gênero. Clientes com o mesmo CPF ou celular já cadastrados são ignorados.</p>
+      <input type="file" id="imp_f" accept=".csv,text/csv"><div id="imp_r" style="margin-top:12px"></div>`,
+    onOpen:()=>{$("#imp_f").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;const txt=await f.text();const all=parseCSV(txt);if(all.length<2){$("#imp_r").innerHTML=`<div class="note bad">Arquivo vazio ou sem linhas de dados.</div>`;rows=null;return}
+      const hd=all[0].map(normH);const idx={};Object.entries(IMP_MAP).forEach(([k,al])=>{const i=hd.findIndex(h=>al.includes(h));if(i>=0)idx[k]=i});
+      if(idx.nome==null){$("#imp_r").innerHTML=`<div class="note bad">Não achei a coluna Nome no cabeçalho.</div>`;rows=null;return}
+      rows=all.slice(1).map(r=>{const g=k=>idx[k]!=null?String(r[idx[k]]||"").trim():"";return{nome:g("nome"),nomeSocial:g("nomeSocial"),tel:g("tel"),telFixo:g("telFixo"),email:g("email"),cpf:g("cpf"),rg:g("rg"),nasc:dataBR(g("nasc")),genero:g("genero"),origem:g("origem"),end:{cep:g("cep"),logradouro:g("logradouro"),numero:g("numero"),bairro:g("bairro"),cidade:g("cidade"),uf:g("uf").toUpperCase().slice(0,2)}}}).filter(r=>r.nome);
+      const dup=r=>S.clientes.some(c=>(digits(r.cpf).length===11&&digits(c.cpf)===digits(r.cpf))||(digits(r.tel).length>=10&&digits(c.tel)===digits(r.tel)));rows.forEach(r=>r._dup=dup(r));
+      $("#imp_r").innerHTML=`<div class="note info">${rows.length} linha${rows.length===1?"":"s"} com nome · <b>${rows.filter(r=>!r._dup).length}</b> nova${rows.filter(r=>!r._dup).length===1?"":"s"} · ${rows.filter(r=>r._dup).length} já cadastrada${rows.filter(r=>r._dup).length===1?"":"s"}. Colunas usadas: ${Object.keys(idx).join(", ")}.</div>
+        <div class="tbl-wrap" style="margin-top:8px;max-height:240px;overflow:auto"><table><thead><tr><th>Nome</th><th>Celular</th><th>CPF</th><th>Nascimento</th><th></th></tr></thead><tbody>${rows.slice(0,50).map(r=>`<tr><td>${esc(r.nome)}</td><td>${esc(r.tel)}</td><td>${esc(r.cpf)}</td><td>${fmtDate(r.nasc)}</td><td>${r._dup?`<span class="pill">já existe</span>`:""}</td></tr>`).join("")}</tbody></table></div>`})},
+    onSubmit:async()=>{if(!rows){toast("Escolha o arquivo CSV");return false}const nv=rows.filter(r=>!r._dup);let k=0;for(const r of nv){const d={...r};delete d._dup;d.criadoEm=today();d.importado=true;if(await save("clientes",null,d))k++}toast(`${k} cliente${k===1?"":"s"} importada${k===1?"":"s"}`)}})}
+function waLink(c,ag){let d=digits(c?.tel);if(!d)return null;if(d.length<=11)d="55"+d;
+  const nome=(c.nome||"").split(" ")[0];let msg=`Olá, ${nome}!`;
+  if(ag)msg+=` Passando para lembrar da sua sessão de depilação a laser na ${S.config.nome||"clínica"} em ${fmtDate(ag.data)} às ${ag.hora}. Lembre de raspar a área 24h antes, evitar sol e não usar cremes no dia. Pode confirmar?`;
+  return`https://wa.me/${d}?text=${encodeURIComponent(msg)}`}
+
+/* ---------- banco ---------- */
+async function save(col,id,data){if(S.readOnly){toast("Você só tem acesso de leitura");return false}
+  try{const ref=id?S.db.collection(col).doc(id):S.db.collection(col).doc();await ref.set(data);return ref.id}
+  catch(e){toast(e?.userMessage||"Não foi possível salvar. Tente de novo.");return false}}
+async function patch(col,id,data){if(S.readOnly){toast("Você só tem acesso de leitura");return false}
+  try{await S.db.collection(col).doc(id).update(data);return true}catch(e){toast(e?.userMessage||"Não foi possível salvar. Tente de novo.");return false}}
+async function del(col,id){try{await S.db.collection(col).doc(id).delete();return true}catch(e){toast(e?.userMessage||"Não foi possível apagar.");return false}}
+
+function subscribe(){
+  const timer=setTimeout(()=>{S.slow=true;render()},10000);
+  const done=()=>{if(S.configLoaded&&Object.values(S.loaded).every(Boolean)){clearTimeout(timer);S.slow=false}};
+  S.db.doc("config/clinica").onSnapshot(s=>{if(s.exists){const d=clone(s.data());S.config={nome:"Soft Laser",profissionais:[],salas:[],areas:[],pacotesModelo:[],...d}}
+    if(!s.metadata.fromCache)S.configLoaded=true;done();render()},err);
+  [["clientes","clientes"],["agendamentos","ags"],["pacotes","pacotes"],["pagamentos","pags"],["bloqueios","bloqueios"],["solicitacoes","solicitacoes"],["leads","leads"],["orcamentos","orcs"],["despesas","despesas"],["fechamentos","fechamentos"],["comissoes","comissoes"],["fornecedores","fornecedores"],["exclusoes","exclusoes"],["produtos","produtos"],["movEstoque","movs"],["nps","nps"],["campanhas","campanhas"],["vendas","vendas"]].forEach(([col,key])=>{
+    S.db.collection(col).onSnapshot(s=>{S[key]=s.docs.map(d=>({id:d.id,...clone(d.data())}));if(!s.metadata.fromCache)S.loaded[key]=true;done();render()},err)});
+  function err(e){clearTimeout(timer);S.dbState=e?.code==="revoked"?"revoked":"error";render()}
+}
+
+/* ---------- logins, segurança e integrações (versão em código próprio) ---------- */
+const semAcento=t=>String(t||"").normalize("NFD").replace(/[̀-ͯ]/g,"");
+function carregarUsuarios(forcar){if(S._carregUs&&!forcar)return;S._carregUs=true;
+  SL.api("GET","/api/admin/usuarios").then(l=>{S.usuarios=l;render()}).catch(e=>{S.usuarios=[];toast(e.userMessage||"Não foi possível carregar os logins")})}
+function loginCelula(p){if(papelReal()!=="admin"||funcaoOf(p)==="agenda")return"";
+  if(!S.usuarios){carregarUsuarios();return`<span class="pill">Carregando login…</span>`}
+  const u=S.usuarios.find(x=>x.membroId===p.id);const salvo=(S.config.profissionais||[]).some(x=>x.id===p.id&&String(x.nome||"").trim());
+  if(!u)return salvo?`<button class="btn sm" data-act="loginNovo" data-id="${esc(p.id)}">Criar login</button>`:`<span class="pill">Salve as configurações para criar o login</span>`;
+  return`<span class="pill ${u.ativo?"realizado":"cancelado"}">Login: ${esc(u.login)}</span>${u.bloqueado?`<span class="pill pendente">bloqueado por tentativas</span>`:""}${u.trocarSenha?`<span class="pill">ainda não entrou</span>`:""}
+    <button class="btn sm ghost" data-act="loginReset" data-id="${esc(u.id)}">Nova senha</button><button class="btn sm ghost" data-act="loginAtivo" data-id="${esc(u.id)}" data-v="${u.ativo?"0":"1"}">${u.ativo?"Desativar login":"Reativar login"}</button>`}
+function loginsCard(){if(papelReal()!=="admin")return"";const dono=(S.usuarios||[]).find(u=>u.isOwner);
+  return`<div class="card"><div class="card-head"><h2>Logins e senhas</h2><span>${(S.usuarios||[]).filter(u=>u.ativo).length} ativo(s)</span></div>
+    <p style="margin:0;color:var(--muted);max-width:75ch">Cada pessoa entra com usuário e senha próprios. Use <b>Criar login</b> na linha da pessoa: o sistema mostra uma senha temporária para você passar a ela, e no primeiro acesso ela escolhe a senha dela. O que cada login vê segue a função da pessoa e a tabela de permissões abaixo. Ao desativar a pessoa ou o login, o acesso é cortado na hora.</p>
+    ${dono?`<p style="margin:10px 0 0">Administração principal: <b>${esc(dono.nome)}</b> (usuário <b>${esc(dono.login)}</b>).</p>`:""}</div>`}
+function mostrarSenhaModal(nome,login,senha){
+  openModal({title:"Login pronto",submit:"",body:`<p style="margin:0">Passe estes dados para <b>${esc(nome)}</b>. A senha aparece só agora; no primeiro acesso ela troca por uma senha pessoal.</p>
+    <dl class="dl"><div><dt>Endereço</dt><dd>${esc(location.origin)}/sistema</dd></div><div><dt>Usuário</dt><dd><b>${esc(login)}</b></dd></div><div><dt>Senha temporária</dt><dd><b style="font-size:1.15rem;letter-spacing:.04em">${esc(senha)}</b></dd></div></dl>
+    <div class="row"><button type="button" class="btn" id="cpSenha">Copiar dados</button></div>`,
+    onOpen:()=>{$("#cpSenha").onclick=()=>{navigator.clipboard?.writeText(`Soft Laser CRM\nEndereço: ${location.origin}/sistema\nUsuário: ${login}\nSenha temporária: ${senha}`).then(()=>toast("Copiado"),()=>toast("Copie manualmente"))}}})}
+function segurancaTab(){if(!S.hist&&!S._carregHist){S._carregHist=true;SL.api("GET","/api/admin/historico?limite=200").then(h=>{S.hist=h;render()}).catch(()=>{S.hist=[]})}
+  const COL={clientes:"Cliente",agendamentos:"Agendamento",vendas:"Venda",pacotes:"Pacote",pagamentos:"Conta a receber",despesas:"Despesa",config:"Configurações",leads:"Lead",orcamentos:"Orçamento",bloqueios:"Bloqueio",comissoes:"Comissão",fechamentos:"Caixa",produtos:"Produto",movEstoque:"Estoque",nps:"NPS",campanhas:"Campanha",fornecedores:"Fornecedor",exclusoes:"Exclusão"};
+  const nomeDoc=h=>{if(h.col==="clientes")return cli(h.doc_id)?.nome||"";if(h.col==="agendamentos"){const a=S.ags.find(x=>x.id===h.doc_id);return a?`${cli(a.clienteId)?.nome||""} ${fmtDate(a.data)} ${a.hora||""}`:""}if(h.col==="vendas"){const v=venda(h.doc_id);return v?cli(v.clienteId)?.nome||"":""}if(h.col==="pagamentos"){const p=S.pags.find(x=>x.id===h.doc_id);return p?`${cli(p.clienteId)?.nome||""} ${BRL(p.valor)}`:""}return""};
+  if(!S.cop&&!S._carregCop){S._carregCop=true;Promise.all([SL.api("GET","/api/admin/copias"),SL.api("GET","/api/admin/status")]).then(([c,st])=>{S.cop=c;S.sist=st;render()}).catch(()=>{S.cop={copias:[]};S.sist={}})}
+  const st=S.sist||{},cp=S.cop||{copias:[]};const quando=d=>new Date(d).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});
+  const kb=n=>n>1048576?`${(n/1048576).toFixed(1)} MB`:`${Math.max(1,Math.round(n/1024))} KB`;
+  const idadeH=st.ultimaCopia?(Date.now()-new Date(st.ultimaCopia.em))/36e5:null;
+  const okCopia=idadeH!=null&&idadeH<30;
+  return`<div class="card"><div class="card-head"><h2>Situação do sistema</h2><button class="btn sm ghost" data-act="copRecarregar">Atualizar</button></div>
+    ${!S.sist?`<div class="empty">Carregando…</div>`:`<div class="list">
+      <div class="li"><div class="who"><b>Endereço</b><small>${esc(st.endereco||location.origin)}</small></div>${st.https?`<span class="pill realizado">Conexão segura (HTTPS)</span>`:`<span class="pill pendente">Sem HTTPS: use só na rede da clínica</span>`}</div>
+      <div class="li"><div class="who"><b>Banco de dados</b><small>${st.banco==="postgres"?"PostgreSQL no servidor":"Banco embutido neste computador (pasta dados)"} · ${esc(String(st.registros||0))} registros · ${esc(String(st.loginsAtivos||0))} login(s) ativo(s)</small></div><span class="pill realizado">Funcionando</span></div>
+      <div class="li"><div class="who"><b>Última cópia de segurança</b><small>${st.ultimaCopia?`${quando(st.ultimaCopia.em)} (${esc(st.ultimaCopia.motivo)})`:"Nenhuma ainda"}</small></div>${okCopia?`<span class="pill realizado">Em dia</span>`:`<span class="pill vencido">Atrasada</span>`}</div>
+      <div class="li"><div class="who"><b>Cópia fora do servidor</b><small>${st.copiaExterna?"Cada cópia também vai para o armazenamento externo configurado.":"Não configurada. As cópias ficam só no banco do servidor; baixe uma de vez em quando e guarde no Google Drive."}</small></div>${st.copiaExterna?`<span class="pill realizado">Ligada</span>`:`<span class="pill pendente">Desligada</span>`}</div>
+      <div class="li"><div class="who"><b>Versão</b><small>${esc(st.versao||"")}</small></div></div></div>`}</div>
+  <div class="card"><div class="card-head"><h2>Cópias de segurança</h2><span>${cp.automatica?`automática todo dia às ${esc(String(cp.hora))}h · guarda ${esc(String(cp.manter))}`:"automática desligada"}</span></div>
+    <p style="margin:0 0 10px;color:var(--muted);max-width:75ch">O sistema faz uma cópia de todos os dados (clientes, agenda, vendas, financeiro e configurações) uma vez por dia. Você pode fazer uma agora, baixar qualquer cópia ou voltar o sistema para ela. As senhas não vão na cópia.</p>
+    <div class="row"><button class="btn primary" data-act="copiaAgora">Fazer cópia agora</button><a class="btn" href="/api/admin/backup" download>Baixar os dados de agora</a><label class="btn">Importar arquivo…<input type="file" id="impBackup" accept=".json,application/json" hidden></label></div>
+    ${!S.cop?"":cp.copias.length?`<div class="tbl-wrap" style="margin-top:12px;max-height:340px;overflow:auto"><table><thead><tr><th>Quando</th><th>Tipo</th><th class="num">Registros</th><th class="num">Tamanho</th><th>Fora do servidor</th><th></th></tr></thead><tbody>${cp.copias.map(c=>`<tr><td class="num" style="white-space:nowrap">${quando(c.em)}</td><td>${esc(c.motivo)}${c.criado_por?` · ${esc(c.criado_por)}`:""}</td><td class="num">${c.registros}</td><td class="num">${kb(c.tamanho)}</td><td>${!c.externa?"—":String(c.externa).startsWith("ERRO")?`<span class="pill vencido" title="${esc(c.externa)}">falhou</span>`:`<span class="pill realizado">enviada</span>`}</td><td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end"><a class="btn sm ghost" href="/api/admin/copias/${c.id}" download>Baixar</a><button class="btn sm ghost" data-act="copiaRestaurar" data-id="${c.id}">Voltar para esta</button></div></td></tr>`).join("")}</tbody></table></div>`:`<div class="empty" style="margin-top:12px">Nenhuma cópia guardada ainda.</div>`}</div>
+  <div class="card"><div class="card-head"><h2>Histórico de alterações</h2><button class="btn sm ghost" data-act="histRecarregar">Atualizar</button></div>
+    <p style="margin:0 0 10px;color:var(--muted)">Quem fez o quê e quando: entradas no sistema, cadastros, alterações e exclusões. Últimos 200 registros.</p>
+    ${!S.hist?`<div class="empty">Carregando…</div>`:S.hist.length?`<div class="tbl-wrap" style="max-height:480px;overflow:auto"><table><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Registro</th><th>Campos</th></tr></thead><tbody>${S.hist.map(h=>`<tr><td class="num" style="white-space:nowrap">${esc(new Date(h.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}))}</td><td>${esc(h.usuario_nome||"—")}</td><td>${esc(h.acao)}</td><td>${h.col?`${esc(COL[h.col]||h.col)} <small style="color:var(--muted)">${esc(nomeDoc(h))}</small>`:""}</td><td style="font-size:.8rem;color:var(--muted)">${esc((h.campos||[]).slice(0,6).join(", "))}${(h.campos||[]).length>6?"…":""}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Nada registrado ainda.</div>`}</div>`}
+function integracoesTab(){if(!S.integ&&!S._carregInteg){S._carregInteg=true;SL.api("GET","/api/admin/integracoes").then(r=>{S.integ=r;render()}).catch(()=>{S.integ={}})}
+  const g=S.integ;if(!g)return`<div class="empty">Carregando…</div>`;
+  const prov=(k,nome)=>{const x=g[k]||{};return`<div class="li"><div class="who"><b>${nome}</b><small>Endereço para cadastrar no painel deles: <code>${esc(x.url||"")}</code></small></div>${x.configurado?`<span class="pill realizado">Ligado</span>`:`<span class="pill pendente">Aguardando credenciais</span>`}</div>`};
+  return`${mercadoPagoCard()}
+  ${(g.eventos||[]).length?`<div class="card"><div class="card-head"><h2>Avisos de pagamento recebidos</h2></div><div class="tbl-wrap"><table><thead><tr><th>Quando</th><th>De</th><th>Válido</th><th>Resultado</th></tr></thead><tbody>${g.eventos.map(e=>`<tr><td>${esc(new Date(e.recebido_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}))}</td><td>${esc(e.provedor)}</td><td>${e.valido?"Sim":"Não"}</td><td>${esc(e.resultado||"")}</td></tr>`).join("")}</tbody></table></div></div>`:""}
+  ${nfseCard()}
+  <div class="card"><div class="card-head"><h2>Endereço pelo CEP</h2><span class="pill realizado">Ligado</span></div>
+    <p style="margin:0;color:var(--muted)">No cadastro da cliente, ao digitar o CEP o endereço é preenchido sozinho (ViaCEP).</p></div>
+  <div class="card"><div class="card-head"><h2>Assinatura de contrato pelo celular</h2><span class="pill realizado">Ligado</span></div>
+    <p style="margin:0;color:var(--muted);max-width:75ch">Na assinatura do contrato, use <b>Enviar link para o celular</b>. A cliente abre o link, lê e assina com o dedo. Ficam registrados data, hora, IP, aparelho e um código do texto assinado. No computador da clínica, o link funciona para celulares conectados no mesmo Wi-Fi; com o sistema hospedado na internet, funciona de qualquer lugar.</p></div>`}
+
+/* ---------- Mercado Pago: cobrar online, recorrente e credenciais ---------- */
+function mpOn(){if(!S._ativas){S._ativas={};SL.api("GET","/api/integracoes/ativas").then(r=>{S._ativas=r;render()}).catch(()=>{})}return !!S._ativas.mercadopago}
+const MP_REC={pending:["pendente","Aguardando a cliente cadastrar o cartão"],authorized:["realizado","Ativa: cobra todo mês sozinha"],paused:["pendente","Pausada"],cancelled:["cancelado","Cancelada"]};
+function recorrenteBloco(v,pg){const r=v.recorrente;const n=pg.filter(p=>p.status==="pendente").length;
+  if(!r||r.status==="cancelled")return`<h3 class="det-h">Cobrança recorrente no cartão</h3><div class="row"><span style="color:var(--muted);font-size:.88rem">O Mercado Pago cobra ${n} parcela(s) de ${BRL(pg.find(p=>p.status==="pendente")?.valor||0)} todo mês no cartão da cliente, sem ocupar o limite total.</span><button type="button" class="btn sm" data-act="recNovo" data-id="${esc(v.id)}">Gerar cobrança recorrente</button></div>`;
+  const [pill,txt]=MP_REC[r.status]||["pendente",r.status];
+  return`<h3 class="det-h">Cobrança recorrente no cartão</h3><div class="row"><span class="pill ${pill}">${esc(txt)}</span><span style="color:var(--muted);font-size:.86rem">${r.parcelas}x de ${BRL(r.valor)}</span>${r.status==="pending"?`<button type="button" class="btn sm" data-act="recLink" data-id="${esc(v.id)}">Enviar link de novo</button>`:""}<button type="button" class="btn sm ghost" data-act="recCancelar" data-id="${esc(v.id)}">Cancelar recorrência</button></div>`}
+function linkCobrancaModal(titulo,url,tel,msg,extra=""){const wa=waTo(tel,msg);
+  openModal({title:titulo,submit:"",body:`${extra}<input type="text" readonly value="${esc(url)}" id="mpUrl"><div class="row">${wa?`<a class="btn primary" href="${esc(wa)}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>`:""}<button type="button" class="btn" id="mpCopy">Copiar</button></div>`,
+    onOpen:()=>{$("#mpUrl").onfocus=e=>e.target.select();$("#mpCopy").onclick=()=>navigator.clipboard?.writeText(url).then(()=>toast("Copiado"),()=>toast("Copie manualmente"))}})}
+function mostrarCobranca(p){const c=cli(p.clienteId)||{};const tel=menor(c)&&c.resp?.tel?c.resp.tel:c.tel;const k=p.cobranca;const nome=(c.nome||"").split(" ")[0];
+  const desc=`${p.parcela||p.descricao||"pagamento"} de ${BRL(p.valor)}`;
+  if(k.tipo==="pix"){const msg=`Olá, ${nome}! Segue o Pix da ${S.config.nome||"clínica"} (${desc}). Copie o código abaixo e cole no app do seu banco, em Pix > Copia e cola:\n\n${k.pixCopiaCola}`;
+    linkCobrancaModal("Pix copia e cola",k.pixCopiaCola,tel,msg,`<p style="margin:0">${esc(desc)} · vale até ${esc(new Date(k.expiraEm).toLocaleDateString("pt-BR"))}. Quando a cliente pagar, a parcela baixa sozinha.</p>${/^[A-Za-z0-9+/=]+$/.test(k.qr||"")?`<img src="data:image/png;base64,${k.qr}" alt="QR Code do Pix" style="width:200px;height:200px;align-self:center">`:""}`)}
+  else{const msg=`Olá, ${nome}! Segue o link para pagar ${desc} na ${S.config.nome||"clínica"}. Você pode pagar com Pix, boleto ou cartão: ${k.url}`;
+    linkCobrancaModal("Link de pagamento",k.url,tel,msg,`<p style="margin:0">${esc(desc)}. A cliente escolhe Pix, boleto ou cartão. Quando ela pagar, a parcela baixa sozinha.</p>`)}}
+function cobrarOnlineModal(p){const c=cli(p.clienteId)||{};const k=p.cobranca;
+  openModal({title:"Cobrar online (Mercado Pago)",submit:"Gerar cobrança",
+    left:k?`<button type="button" class="btn" data-act="cobConferir" data-id="${esc(p.id)}">Conferir pagamento</button>`:"",
+    body:`<p style="margin:0">${esc(c.nome||"")} · ${esc(p.parcela||p.descricao||"")} · <b>${BRL(p.valor)}</b> · vence ${fmtDate(p.vencimento)}</p>
+      ${k?`<div class="note info">Já existe ${k.tipo==="pix"?"um Pix":"um link"} gerado em ${esc(new Date(k.criadaEm).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}))}. <a href="#" data-act="cobVer" data-id="${esc(p.id)}">Ver e reenviar</a>, ou gere outro abaixo.</div>`:""}
+      <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="tipo" value="link" checked> <span><b>Link de pagamento</b>: a cliente escolhe Pix, boleto ou cartão (pode parcelar).</span></label>
+      <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="tipo" value="pix" ${c.email?"":"disabled"}> <span><b>Pix copia e cola</b>: código para colar no app do banco${c.email?"":" (precisa do e-mail da cliente na ficha)"}.</span></label>`,
+    onSubmit:async fd=>{try{const r=await SL.api("POST",`/api/pagamentos/${encodeURIComponent(p.id)}/cobrar`,{tipo:fd.get("tipo")});setTimeout(()=>mostrarCobranca({...p,cobranca:r.cobranca}),0);
+        if(!r.avisoAutomatico)toast("Sistema fora da internet: a baixa é conferida a cada 10 minutos");return true}catch(e){toast(e.userMessage||"Não foi possível gerar a cobrança");return false}}})}
+function mercadoPagoCard(){if(!S.mp&&!S._carregMp){S._carregMp=true;SL.api("GET","/api/admin/mercadopago").then(r=>{S.mp=r;render()}).catch(()=>{S.mp={}})}
+  const m=S.mp;if(!m)return`<div class="card"><div class="empty">Carregando…</div></div>`;const on=m.token?.configurado;
+  return`<div class="card"><div class="card-head"><h2>Mercado Pago</h2>${on?`<span class="pill realizado">Ligado · token ••••${esc(m.token.final)}</span>`:`<span class="pill pendente">Desligado</span>`}</div>
+    <p style="margin:0 0 10px;color:var(--muted);max-width:75ch">Com o Mercado Pago ligado, cada parcela em Contas a receber ganha o botão <b>Cobrar online</b> (link com Pix, boleto ou cartão, ou Pix copia e cola), a venda pode ter <b>cobrança recorrente no cartão</b>, e quando a cliente paga a parcela muda sozinha para <b>Pago, a validar</b>, já com a taxa descontada anotada.</p>
+    <div class="fgrid">${fld("mp_tok","Access Token (Mercado Pago > Suas integrações > Credenciais)",`<input type="password" id="mp_tok" autocomplete="off" placeholder="${on?"deixe vazio para manter o atual":"APP_USR-... ou TEST-..."}">`)}${fld("mp_seg","Assinatura secreta dos avisos (Webhooks) — opcional",`<input type="password" id="mp_seg" autocomplete="off" placeholder="${m.webhookSegredo?.configurado?"configurada (vazio = manter)":"cole aqui"}">`)}</div>
+    <div class="row"><button class="btn primary" data-act="mpSalvar">Salvar credenciais</button>${on?`<button class="btn" data-act="mpTestar">Testar conexão</button><button class="btn ghost" data-act="mpDesligar">Desligar</button>`:""}</div>
+    <div class="note ${m.avisoAceito?"info":"warn"}" style="margin-top:10px">${m.avisoAceito?`Endereço dos avisos para cadastrar em Mercado Pago > Suas integrações > Webhooks (evento <b>Pagamentos</b> e <b>Planos e assinaturas</b>): <code>${esc(m.avisoUrl)}</code>`:`O sistema está rodando neste computador, então o Mercado Pago não consegue avisar na hora. Sem problema: ele confere as cobranças a cada 10 minutos e dá a baixa sozinho. Com o sistema hospedado, o aviso passa a ser imediato.`}</div></div>`}
+async function linkContrato(col,p,texto){
+  try{const r=await SL.api("POST","/api/contratos/link",{col,id:p.id,texto});const c=cli(p.clienteId)||{};const tel=menor(c)&&c.resp?.tel?c.resp.tel:c.tel;
+    const msg=`Olá! Segue o link para ler e assinar seu contrato da ${S.config.nome||"clínica"}: ${r.url}`;const wa=waTo(tel,msg);
+    closeModal();openModal({title:"Link de assinatura",submit:"",body:`<p style="margin:0">Envie este link para a cliente. Ele vale por 7 dias e só pode ser usado uma vez. Quando ela assinar, o contrato aparece como assinado aqui.</p>
+      <input type="text" readonly value="${esc(r.url)}" id="lkUrl">
+      <div class="row">${wa?`<a class="btn primary" href="${esc(wa)}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>`:""}<button type="button" class="btn" id="lkCopy">Copiar link</button></div>
+      ${/\/\/(10\.|192\.168\.|172\.)/.test(r.url)?`<div class="note warn">O sistema está rodando neste computador: o link só abre em celulares conectados no mesmo Wi-Fi da clínica.</div>`:""}`,
+      onOpen:()=>{$("#lkUrl").onfocus=e=>e.target.select();$("#lkCopy").onclick=()=>navigator.clipboard?.writeText(r.url).then(()=>toast("Link copiado"),()=>toast("Copie manualmente"))}})}
+  catch(e){toast(e.userMessage||"Não foi possível gerar o link")}}
+async function buscarCep(v){const d=digits(v);if(d.length!==8)return;
+  try{const r=await SL.api("GET","/api/cep/"+d);const set=(id,val)=>{const el=document.getElementById(id);if(el&&!el.value.trim()&&val)el.value=val};
+    set("c_log",r.logradouro);set("c_bai",r.bairro);set("c_cid",r.cidade);set("c_uf",r.uf);const n=document.getElementById("c_num");if(n&&!n.value)n.focus()}
+  catch(e){toast(e.userMessage||"CEP não encontrado")}}
+document.addEventListener("change",e=>{if(e.target.id==="c_cep")buscarCep(e.target.value)});
+document.addEventListener("change",async e=>{if(e.target.id!=="impBackup")return;const f=e.target.files[0];e.target.value="";if(!f)return;
+  let j;try{j=JSON.parse(await f.text())}catch(err){toast("Arquivo inválido");return}
+  if(!j||!j.colecoes){toast("Arquivo sem dados reconhecidos");return}
+  const tot=Object.values(j.colecoes).reduce((s,l)=>s+(Array.isArray(l)?l.length:0),0);
+  openModal({title:"Importar arquivo",submit:"Importar",body:`<p style="margin:0">O arquivo <b>${esc(f.name)}</b> tem ${tot} registro(s) em ${Object.keys(j.colecoes).length} grupo(s). Antes de qualquer mudança o sistema guarda uma cópia do estado atual.</p>
+    <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="modo" value="mesclar" checked> <span><b>Juntar</b> com os dados atuais (registros com o mesmo identificador são substituídos, os outros ficam). Use para trazer os dados do protótipo.</span></label>
+    <label style="display:flex;gap:8px;align-items:flex-start"><input type="radio" name="modo" value="substituir"> <span><b>Substituir tudo</b> pelos dados do arquivo (restaurar uma cópia). O que não estiver no arquivo some.</span></label>
+    ${fld("imp_conf","Para substituir tudo, digite RESTAURAR",`<input type="text" id="imp_conf" name="conf" autocomplete="off">`)}`,
+    onSubmit:async fd=>{const subst=fd.get("modo")==="substituir";
+      if(subst&&String(fd.get("conf")||"").trim().toUpperCase()!=="RESTAURAR"){toast("Digite RESTAURAR para confirmar");return false}
+      try{if(subst)await SL.api("POST","/api/admin/restaurar-arquivo",{...j,confirmar:"RESTAURAR"});else{await SL.api("POST","/api/admin/copias",{});await SL.api("POST","/api/admin/importar",j)}
+        toast(subst?"Dados restaurados":"Importação concluída");S.hist=null;S._carregHist=false;S.cop=null;S._carregCop=false;S.cfgDraft=null;return true}catch(err){toast(err.userMessage||"Falha ao importar");return false}}})});
+function trocarSenhaModal(){openModal({title:"Trocar minha senha",submit:"Trocar senha",
+  body:`${fld("ts_a","Senha atual",`<input type="password" id="ts_a" name="atual" required autocomplete="current-password">`)}${fld("ts_n","Nova senha (mínimo 8 caracteres)",`<input type="password" id="ts_n" name="nova" required minlength="8" autocomplete="new-password">`)}${fld("ts_c","Repita a nova senha",`<input type="password" id="ts_c" name="conf" required autocomplete="new-password">`)}`,
+  onSubmit:async fd=>{if(fd.get("nova")!==fd.get("conf")){toast("As senhas novas não são iguais");return false}
+    try{await SL.api("POST","/api/eu/senha",{atual:fd.get("atual"),nova:fd.get("nova")});toast("Senha trocada");return true}catch(e){toast(e.userMessage||"Não foi possível trocar");return false}}})}
+function contaModal(){openModal({title:"Minha conta",submit:"",body:`<p style="margin:0"><b>${esc(S.me?.nome||"")}</b><br><span style="color:var(--muted)">${esc(FUNCOES[papelReal()]||"")} · usuário ${esc(S.me?.login||"")}</span></p>
+  <div class="row"><button type="button" class="btn" data-act="trocarSenha">Trocar senha</button><button type="button" class="btn" data-act="sair">Sair</button></div>`})}
+const ACOES_EXTRAS={
+  sair:async()=>{await SL.sair()},
+  orcCli:(d,e)=>{closeModal();A.openCli(d,e)},
+  trocarSenha:()=>{closeModal();trocarSenhaModal()},
+  conta:()=>contaModal(),
+  histRecarregar:()=>{S.hist=null;S._carregHist=false;render()},
+  cobrarOnline:d=>{const p=S.pags.find(x=>x.id===d.id);if(p)cobrarOnlineModal(p)},
+  cobVer:(d,e)=>{e?.preventDefault?.();const p=S.pags.find(x=>x.id===d.id);if(p?.cobranca){closeModal();mostrarCobranca(p)}},
+  cobConferir:async d=>{try{const r=await SL.api("POST",`/api/pagamentos/${encodeURIComponent(d.id)}/conferir`,{});toast(r.pago?"Pagamento confirmado: parcela baixada":`Ainda não pago (${r.situacao==="pending"?"aguardando":r.situacao})`);if(r.pago)closeModal()}catch(e){toast(e.userMessage||"Não foi possível conferir")}},
+  recNovo:d=>{const v=venda(d.id);if(!v)return;const c=cli(v.clienteId)||{};
+    openModal({title:"Cobrança recorrente no cartão",submit:"Gerar link",body:`<p style="margin:0">A cliente recebe um link do Mercado Pago, cadastra o cartão uma vez e as parcelas em aberto desta venda são cobradas todo mês, na data do vencimento. Cada cobrança aprovada baixa a parcela mais antiga em aberto.</p>${fld("rc_em","E-mail da cliente",`<input type="email" id="rc_em" name="email" value="${esc(c.email||"")}" required>`)}`,
+      onSubmit:async fd=>{try{const r=await SL.api("POST",`/api/vendas/${encodeURIComponent(v.id)}/recorrente`,{email:String(fd.get("email")||"").trim()});
+        setTimeout(()=>linkCobrancaModal("Link da cobrança recorrente",r.recorrente.url,c.tel,`Olá, ${(c.nome||"").split(" ")[0]}! Para ativar o pagamento mensal do seu pacote na ${S.config.nome||"clínica"} (${r.recorrente.parcelas}x de ${BRL(r.recorrente.valor)}), cadastre seu cartão neste link: ${r.recorrente.url}`),0);return true}
+        catch(e){toast(e.userMessage||"Não foi possível gerar");return false}}})},
+  recLink:d=>{const v=venda(d.id);const c=cli(v?.clienteId)||{};if(v?.recorrente?.url){closeModal();linkCobrancaModal("Link da cobrança recorrente",v.recorrente.url,c.tel,`Olá, ${(c.nome||"").split(" ")[0]}! Segue o link para ativar o pagamento mensal do seu pacote na ${S.config.nome||"clínica"}: ${v.recorrente.url}`)}},
+  recCancelar:d=>{openModal({title:"Cancelar cobrança recorrente",submit:"Cancelar recorrência",body:`<p style="margin:0">O Mercado Pago para de cobrar o cartão da cliente. As parcelas em aberto continuam em Contas a receber para cobrar de outro jeito.</p>`,
+    onSubmit:async()=>{try{await SL.api("POST",`/api/vendas/${encodeURIComponent(d.id)}/recorrente/cancelar`,{});toast("Recorrência cancelada");return true}catch(e){toast(e.userMessage||"Não foi possível cancelar");return false}}})},
+  mpSalvar:async()=>{const t=$("#mp_tok")?.value.trim(),w=$("#mp_seg")?.value.trim();const corpo={};if(t)corpo.token=t;if(w)corpo.webhookSegredo=w;if(!t&&!w){toast("Cole o Access Token");return}
+    try{await SL.api("PUT","/api/admin/mercadopago",corpo);toast("Mercado Pago ligado");S._ativas=null;S.mp=null;S._carregMp=false;render()}catch(e){toast(e.userMessage||"Não foi possível salvar")}},
+  mpTestar:async()=>{try{const r=await SL.api("POST","/api/admin/mercadopago/testar",{});toast(`Conectado à conta ${r.conta}${r.teste?" (conta de teste)":""}`)}catch(e){toast(e.userMessage||"Falhou")}},
+  mpDesligar:async()=>{try{await SL.api("PUT","/api/admin/mercadopago",{token:"",webhookSegredo:""});toast("Mercado Pago desligado");S._ativas=null;S.mp=null;S._carregMp=false;render()}catch(e){toast(e.userMessage||"Falhou")}},
+  nfCert:async()=>{const f=$("#nf_pfx")?.files?.[0];const senha=$("#nf_sen")?.value||"";if(!f){toast("Escolha o arquivo do certificado");return}
+    const b64=await new Promise((ok,er)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(",")[1]||"");r.onerror=er;r.readAsDataURL(f)});
+    try{const r=await SL.api("POST","/api/admin/nfse/certificado",{pfx:b64,senha});toast(`Certificado de ${r.titular} salvo`);S._ativas=null;S.nfse=null;S._carregNfse=false;render()}catch(e){toast(e.userMessage||"Não foi possível ler o certificado")}},
+  nfCertDel:async()=>{try{await SL.api("DELETE","/api/admin/nfse/certificado");toast("Certificado removido");S._ativas=null;S.nfse=null;S._carregNfse=false;render()}catch(e){toast(e.userMessage||"Falhou")}},
+  nfCfgSalvar:async()=>{const d={};document.querySelectorAll("#nfCfgForm [name]").forEach(el=>{d[el.name]=el.value});
+    if(d.ambiente==="producao"&&nfAmb()!=="producao"&&!confirm("Mudar para Produção? A partir daqui as notas emitidas valem de verdade."))return;
+    try{await SL.api("PUT","/api/admin/nfse",d);toast("Dados da nota salvos");S.nfse=null;S._carregNfse=false}catch(e){toast(e.userMessage||"Não foi possível salvar")}},
+  nfEmitir:d=>{const p=S.pags.find(x=>x.id===d.id);if(!p)return;const c=cli(p.clienteId)||{};const cf=S.config.nfse||{};
+    openModal({title:nfAmb()==="producao"?"Emitir nota fiscal":"Emitir nota de TESTE",submit:"Emitir",body:`<p style="margin:0"><b>${esc(c.nome||"")}</b>${c.cpf?` · CPF ${esc(c.cpf)}`:""}</p>
+      ${fld("ne_v","Valor da nota",`<input type="number" step="0.01" min="0.01" id="ne_v" name="valor" value="${esc(p.valorRecebidoGateway||p.valor)}">`)}
+      ${fld("ne_d","Descrição",`<input type="text" id="ne_d" name="descricao" value="${esc(`${cf.descricao||"Serviço de depilação a laser"}${p.descricao?` - ${p.descricao}`:""}${p.parcela?` (parcela ${p.parcela})`:""}`)}">`)}
+      ${nfAmb()==="producao"?"":`<div class="note warn">Modo de teste: a nota não tem valor fiscal.</div>`}`,
+      onSubmit:async fd=>{try{const r=await SL.api("POST",`/api/pagamentos/${encodeURIComponent(p.id)}/nfse`,{valor:+fd.get("valor"),descricao:String(fd.get("descricao")||"")});toast(`Nota ${r.nf.numero||""} emitida`);return true}
+        catch(e){toast(e.userMessage||"A nota não foi emitida");return false}}})},
+  nfPortal:d=>{const p=S.pags.find(x=>x.id===d.id);if(!p)return;const x=p[nfCampo()]||{};const teste=x.ambiente!=="producao";const base=teste?"https://www.producaorestrita.nfse.gov.br":"https://www.nfse.gov.br";
+    openModal({title:"PDF pelo portal do governo",submit:"",body:`<p style="margin:0">Desde a NT 008/2026 o governo não entrega mais o PDF para sistemas. A cópia oficial sai à mão, no portal, com login gov.br.</p>
+      <ol style="margin:10px 0 0 18px;padding:0;line-height:1.6"><li>Copie a chave de acesso abaixo.</li><li>Abra o portal, entre com a conta gov.br da clínica (certificado ou login) e vá em <b>Notas emitidas</b>.</li><li>Localize a nota pela chave ou pelo número <b>${esc(x.numero||"")}</b> e clique em <b>Download DANFSe</b>.</li></ol>
+      <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><input type="text" readonly value="${esc(x.chave||"")}" id="nfChave" style="flex:1;min-width:260px;font-family:monospace"><button type="button" class="btn sm" id="nfCopiar">Copiar chave</button></div>
+      <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><a class="btn primary" href="${base}/EmissorNacional" target="_blank" rel="noopener">Abrir o portal${teste?" de teste":""}</a>${teste?"":`<a class="btn" href="https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=${encodeURIComponent(x.chave||"")}" target="_blank" rel="noopener">Consulta pública</a>`}</div>`,
+      onOpen:()=>{const b=$("#nfCopiar");if(b)b.onclick=async()=>{try{await navigator.clipboard.writeText(x.chave||"");toast("Chave copiada")}catch{$("#nfChave").select()}}}})},
+  nfCancelar:d=>{const p=S.pags.find(x=>x.id===d.id);if(!p)return;const f=nfCampo();
+    openModal({title:"Cancelar nota fiscal",submit:"Cancelar nota",body:`<p style="margin:0">Nota nº ${esc(p[f]?.numero||"")} de ${BRL(p[f]?.valor||p.valor)}. O cancelamento vai para a Receita e não pode ser desfeito.</p>
+      ${fld("nc_c","Motivo",`<select id="nc_c" name="codigo"><option value="1">Erro na emissão</option><option value="2">Serviço não prestado</option><option value="4">Nota duplicada</option></select>`)}${fld("nc_m","Explique (mínimo 15 letras)",`<textarea id="nc_m" name="motivo" required minlength="15"></textarea>`)}`,
+      onSubmit:async fd=>{try{await SL.api("POST",`/api/pagamentos/${encodeURIComponent(p.id)}/nfse/cancelar`,{teste:f==="nfTeste",codigo:+fd.get("codigo"),motivo:String(fd.get("motivo")||"")});toast("Nota cancelada");return true}catch(e){toast(e.userMessage||"Não foi possível cancelar");return false}}})},
+  copRecarregar:()=>{S.cop=null;S._carregCop=false;S.sist=null;render()},
+  copiaAgora:async()=>{try{const c=await SL.api("POST","/api/admin/copias",{});toast(`Cópia nº ${c.id} feita`+(c.externa&&String(c.externa).startsWith("ERRO")?" (o envio para fora falhou)":""));S.cop=null;S._carregCop=false;S.sist=null;render()}catch(e){toast(e.userMessage||"Não foi possível fazer a cópia")}},
+  copiaRestaurar:d=>{const c=(S.cop?.copias||[]).find(x=>String(x.id)===String(d.id));if(!c)return;
+    openModal({title:"Voltar o sistema para esta cópia",submit:"Restaurar",body:`<p style="margin:0">Todos os dados voltam a ser como estavam em <b>${esc(new Date(c.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}))}</b> (${c.registros} registros). O que foi feito depois disso some. Os logins e senhas não mudam.</p><div class="note info">Antes de restaurar, o sistema guarda uma cópia do estado atual, então dá para desfazer.</div>${fld("rc_conf","Digite RESTAURAR para confirmar",`<input type="text" id="rc_conf" name="conf" autocomplete="off" required>`)}`,
+      onSubmit:async fd=>{if(String(fd.get("conf")||"").trim().toUpperCase()!=="RESTAURAR"){toast("Digite RESTAURAR para confirmar");return false}
+        try{await SL.api("POST",`/api/admin/copias/${c.id}/restaurar`,{confirmar:"RESTAURAR"});toast("Dados restaurados");S.cop=null;S._carregCop=false;S.sist=null;S.hist=null;S._carregHist=false;return true}catch(e){toast(e.userMessage||"Não foi possível restaurar");return false}}})},
+  lgpdExportar:d=>{location.href=`/api/admin/lgpd/clientes/${encodeURIComponent(d.id)}`},
+  lgpdAnonimizar:d=>{const c=cli(d.id);if(!c)return;const pend=S.pags.filter(p=>p.clienteId===c.id&&p.status==="pendente").length;
+    openModal({title:"Anonimizar cliente (LGPD)",submit:"Anonimizar",body:`<p style="margin:0">Use quando <b>${esc(c.nome)}</b> pedir a exclusão dos dados dela. O nome, contatos, documentos, endereço, foto, anamnese, assinaturas e observações são apagados de vez. Ficam só valores, datas e sessões, sem identificar a pessoa, para a contabilidade e os relatórios.</p>
+      <div class="note warn">Não dá para desfazer. Baixe antes os dados dela em "Exportar dados (LGPD)" se precisar entregar uma cópia.</div>
+      ${pend?`<label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="forcar"> <span>Ela tem ${pend} parcela(s) em aberto. Entendo que, depois de anonimizar, não será possível identificar a cliente para cobrar.</span></label>`:""}
+      ${fld("an_conf","Digite ANONIMIZAR para confirmar",`<input type="text" id="an_conf" name="conf" autocomplete="off" required>`)}`,
+      onSubmit:async fd=>{if(String(fd.get("conf")||"").trim().toUpperCase()!=="ANONIMIZAR"){toast("Digite ANONIMIZAR para confirmar");return false}
+        try{await SL.api("POST",`/api/admin/lgpd/clientes/${encodeURIComponent(c.id)}/anonimizar`,{confirmar:"ANONIMIZAR",forcar:fd.get("forcar")==="on"});toast("Cliente anonimizada");return true}catch(e){toast(e.userMessage||"Não foi possível anonimizar");return false}}})},
+  loginNovo:d=>{const p=S.config.profissionais.find(x=>x.id===d.id);if(!p)return;const sug=semAcento(p.nome).toLowerCase().trim().split(/\s+/).filter(Boolean);const base=sug.length>1?`${sug[0]}.${sug[sug.length-1]}`:(sug[0]||"");
+    openModal({title:`Criar login para ${p.nome}`,submit:"Criar login",body:`${fld("lg_u","Usuário (sem espaço e sem acento)",`<input type="text" id="lg_u" name="login" required value="${esc(base.replace(/[^a-z0-9._-]/g,""))}" autocapitalize="none" spellcheck="false">`)}<p style="margin:0;color:var(--muted)">Função: <b>${esc(FUNCOES[funcaoOf(p)])}</b>. Ela verá as telas liberadas para essa função.</p>`,
+      onSubmit:async fd=>{try{const r=await SL.api("POST","/api/admin/usuarios",{membroId:p.id,login:fd.get("login")});carregarUsuarios(true);setTimeout(()=>mostrarSenhaModal(p.nome,r.login,r.senhaTemporaria),0);return true}catch(e){toast(e.userMessage||"Não foi possível criar");return false}}})},
+  loginReset:async d=>{const u=(S.usuarios||[]).find(x=>x.id===d.id);if(!u)return;
+    openModal({title:"Gerar nova senha",submit:"Gerar senha temporária",body:`<p style="margin:0">A senha atual de <b>${esc(u.nome)}</b> deixa de funcionar e as sessões abertas dela são encerradas.</p>`,
+      onSubmit:async()=>{try{const r=await SL.api("POST",`/api/admin/usuarios/${u.id}/redefinir`);carregarUsuarios(true);setTimeout(()=>mostrarSenhaModal(u.nome,r.login,r.senhaTemporaria),0);return true}catch(e){toast(e.userMessage||"Falhou");return false}}})},
+  loginAtivo:async d=>{try{await SL.api("PATCH",`/api/admin/usuarios/${d.id}`,{ativo:d.v==="1"});toast(d.v==="1"?"Login reativado":"Login desativado");carregarUsuarios(true)}catch(e){toast(e.userMessage||"Falhou")}}};
+
+/* ---------- ícones ---------- */
+const I={
+  painel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
+  agenda:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  clientes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14.5c2.3 0 4 1.4 4.6 4"/></svg>',
+  pacotes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>',
+  comercial:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h18l-7 8.5V19l-4 2v-8.5z"/></svg>',
+  financeiro:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>',
+  pagamentos:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="5.5" width="19" height="13" rx="2"/><path d="M2.5 10h19M6.5 15h4"/></svg>',
+  estoque:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="5" rx="1.2"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg>',
+  relacionamento:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 13.2s-3-1.8-3-3.7a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 1.9-3 3.7-3 3.7z"/></svg>',
+  relatorios:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7M9 8h2"/></svg>',
+  config:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'};
+const VIEWS=[["painel","Painel","Dia a dia"],["agenda","Agenda","Dia a dia"],["clientes","Clientes","Dia a dia"],["comercial","Leads e orçamentos","Comercial"],["pacotes","Vendas","Comercial"],["pagamentos","Contas a receber","Comercial"],["financeiro","Financeiro","Gestão"],["estoque","Estoque","Gestão"],["relacionamento","Relacionamento","Gestão"],["relatorios","Relatórios","Gestão"],["config","Configurações",""]];
+
+/* ---------- render ---------- */
+function renderNav(){const aval=S.pags.filter(p=>p.status==="pago").length;
+  let gAnt=null;$("#nav").innerHTML=VIEWS.filter(([k])=>papel()!=="sem"&&pode(VIEW_MOD[k])).map(([k,l,g])=>{const h=g!==gAnt?(gAnt=g,g?`<div class="nav-g">${g}</div>`:`<div class="nav-g"></div>`):"";return h+`<a href="#${k}" class="${S.view===k?"on":""}">${I[k]}<span class="lbl">${l}</span>${k==="pagamentos"&&aval&&pode("pagamentos")?`<span class="badge" title="Pagamentos aguardando validação">${aval}</span>`:""}</a>`}).join("");
+  $("#brandName").textContent=S.config.nome||"Soft Laser";
+  const real=papelReal();const foot=$("#sideFoot");
+  const conta=`<div class="row acct-row"><button class="btn sm ghost" data-act="trocarSenha">Trocar senha</button><button class="btn sm ghost" data-act="sair">Sair</button></div>`;
+  const mini=$("#acctMini");if(mini&&S.me){mini.hidden=false;mini.textContent=initials(S.me.nome)}
+  if(real==="admin"&&S.userNs){foot.innerHTML=`<div class="role-chip"><span><b>${esc(S.me?.nome||"")}</b> · Administração</span><label for="verComoSel" style="font-size:.75rem">Ver o sistema como</label><select id="verComoSel" aria-label="Ver o sistema como"><option value="">Administração</option><option value="gerente" ${S.verComo==="gerente"?"selected":""}>Gerência</option><option value="vendas" ${S.verComo==="vendas"?"selected":""}>Vendas</option><option value="aplicadora" ${S.verComo==="aplicadora"?"selected":""}>Aplicadora</option></select>${conta}</div>`}
+  else if(real!=="sem"&&S.userNs){const m=membroDe(S.me?.id);foot.innerHTML=`<div class="role-chip"><span><b>${esc(m?.nome||S.me?.nome||"")}</b></span><span>${esc(FUNCOES[real]||"")}</span>${conta}</div>`}
+  else foot.innerHTML=S.me?`<div class="role-chip">${conta}</div>`:""}
+
+function render(){
+  renderNav();
+  const main=$("#main");const ae=document.activeElement;const fid=ae&&main.contains(ae)?ae.id:null;const sel=fid&&ae.selectionStart!=null?[ae.selectionStart,ae.selectionEnd]:null;
+  let html="";
+  if(S.dbState==="error"||S.dbState==="revoked")html=`<div class="banner note bad">Não foi possível falar com o servidor. Confira se o sistema está aberto no computador e recarregue a página.</div>`;
+  else if(S.offline)html=`<div class="banner note warn">Sem conexão com o servidor. Tentando reconectar… O que você salvar agora pode não ser gravado.</div>`;
+  else if(S.slow)html=`<div class="banner note warn">O servidor ainda não respondeu. Os dados podem estar desatualizados.</div>`;
+  if(S.readOnly)html+=`<div class="banner note info">Você está com acesso somente de leitura.</div>`;
+  if(S.verComo)html+=`<div class="banner note info view-banner"><span>Pré-visualização: você está vendo o sistema como <b>${esc(FUNCOES[S.verComo])}</b>.</span><button class="btn sm" data-act="verComo" data-r="">Voltar para administração</button></div>`;
+  if(papel()==="sem")html+=V.acesso();
+  else{if(!pode(VIEW_MOD[S.view]))S.view="painel";html+=(V[S.view]||V.painel)()}
+  main.innerHTML=html;
+  if(fid){const el=document.getElementById(fid);if(el){el.focus();if(sel)try{el.setSelectionRange(sel[0],sel[1])}catch(e){}}}
+  if(S.view==="agenda"){const w=$(".ag-wrap");if(w&&!S._scrolled){S._scrolled=true;const n=new Date();const first=S.ags.filter(a=>a.data===S.agDate&&a.status!=="cancelado").map(a=>toMin(a.hora)).sort((a,b)=>a-b)[0];let m=S.agDate===today()?n.getHours()*60+n.getMinutes()-60:8*60;if(first!=null&&S.agMode==="dia")m=Math.min(m,first-30);m=Math.max(DAY_START,Math.min(DAY_END,m));w.scrollTop=(m-DAY_START)*PX}}
+}
+const loading=k=>S.dbState==="loading"&&!S.loaded[k];
+
+const V={};
+/* ----- Painel ----- */
+V.painel=function(){
+  const t=today(),mes=t.slice(0,7);
+  const hoje=S.ags.filter(a=>a.data===t&&a.status!=="cancelado").sort(byHora);
+  const feitas=hoje.filter(a=>a.status==="realizado").length;
+  const pend=S.pags.filter(p=>p.status==="pendente");const venc=pend.filter(p=>p.vencimento&&p.vencimento<t);
+  const hojeVenc=pend.filter(p=>p.vencimento&&p.vencimento<=t);
+  const aval=S.pags.filter(p=>p.status==="pago");
+  const receb=S.pags.filter(p=>(p.status==="pago"||p.status==="validado")&&(p.pagoEm||"").startsWith(mes));
+  const sum=a=>a.reduce((s,p)=>s+(Number(p.valor)||0),0);
+  const acabando=S.pacotes.filter(p=>p.status!=="cancelado"&&saldo(p)<=1&&saldo(p)>=0).filter(p=>saldo(p)===1||(saldo(p)===0&&!S.pacotes.some(o=>o.clienteId===p.clienteId&&o.id!==p.id&&pacoteAtivo(o))));
+  const amanha=addDays(t,1);const amanhaN=S.ags.filter(a=>a.data===amanha&&a.status==="agendado");
+  return `<div class="page-head"><div><h1>Bom trabalho hoje</h1><p>${esc(fmtDateLong(t))}</p></div>
+    <div class="row"><button class="btn" data-act="newCli">Nova cliente</button><button class="btn primary" data-act="newAg">Novo agendamento</button></div></div>
+  ${pode("pagamentos")?"":`<div class="kpis"><div class="kpi"><label>Sessões hoje</label><b>${hoje.length}</b><small>${feitas} realizada${feitas===1?"":"s"}</small></div><div class="kpi"><label>Amanhã</label><b>${S.ags.filter(a=>a.data===amanha&&a.status!=="cancelado").length}</b><small>${amanhaN.length} a confirmar</small></div></div>`}
+  <div class="kpis" ${pode("pagamentos")?"":"hidden"}>
+    <div class="kpi"><label>Sessões hoje</label><b>${hoje.length}</b><small>${feitas} realizada${feitas===1?"":"s"}</small></div>
+    <div class="kpi ${venc.length?"alert":""}"><label>A receber</label><b>${BRL(sum(pend))}</b><small>${hojeVenc.length} vencendo ou vencida${hojeVenc.length===1?"":"s"}</small></div>
+    <div class="kpi"><label>Aguardando validação</label><b>${BRL(sum(aval))}</b><small>${aval.length} pagamento${aval.length===1?"":"s"} para conferir</small></div>
+    <div class="kpi"><label>Recebido em ${esc(monthName(mes))}</label><b>${BRL(sum(receb))}</b><small>${(n=>`${n} de ${receb.length} validado${n===1?"":"s"}`)(receb.filter(p=>p.status==="validado").length)}</small></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><div class="card-head"><h2>Sessões de hoje</h2><a href="#agenda" class="btn sm ghost">Abrir agenda</a></div>
+      ${loading("ags")?`<div class="empty">Carregando…</div>`:hoje.length?`<div class="list">${hoje.map(liSessao).join("")}</div>`:`<div class="empty"><b>Nenhuma sessão hoje</b>Use “Novo agendamento” para marcar a primeira.</div>`}
+    </div>
+    <div class="stack">
+      <div class="card" ${pode("pagamentos")?"":"hidden"}><div class="card-head"><h2>Pagamentos para conferir</h2><span>PIX e cartão marcados como pagos</span></div>
+        ${aval.length?`<div class="list">${aval.slice(0,6).map(p=>`<div class="li"><div class="who"><b>${esc(cli(p.clienteId)?.nome||"Cliente removida")}</b><small>${esc(FORMAS[p.forma]||"—")} · ${esc(p.descricao||"")}</small></div><span class="num">${BRL(p.valor)}</span><button class="btn sm primary" data-act="validar" data-id="${esc(p.id)}">Validar</button></div>`).join("")}</div>`:`<div class="empty">Tudo conferido.</div>`}
+      </div>
+      <div class="card" ${pode("pagamentos")?"":"hidden"}><div class="card-head"><h2>Cobranças vencidas</h2><span>${venc.length}</span></div>
+        ${venc.length?`<div class="list">${venc.sort((a,b)=>a.vencimento.localeCompare(b.vencimento)).slice(0,6).map(p=>`<div class="li"><div class="who"><b>${esc(cli(p.clienteId)?.nome||"Cliente removida")}</b><small>Venceu em ${fmtDate(p.vencimento)} · ${esc(p.parcela||p.descricao||"")}</small></div><span class="num">${BRL(p.valor)}</span><button class="btn sm" data-act="pagar" data-id="${esc(p.id)}">Receber</button></div>`).join("")}</div>`:`<div class="empty">Nenhuma cobrança vencida.</div>`}
+      </div>
+      ${pode("financeiro")?(()=>{const meta=+S.config.metaMensal||0;const fat=sumV(vendasDe("mes"));const pct=meta?Math.min(100,fat/meta*100):0;
+        return meta?`<div class="card"><div class="card-head"><h2>Meta de ${esc(monthName(mesAtual()))}</h2><a href="#financeiro" class="btn sm ghost">Financeiro</a></div><p style="margin:0 0 8px"><b class="num">${BRL(fat)}</b> de ${BRL(meta)} vendidos</p><div class="meta-bar ${fat>=meta?"ok":""}"><i style="width:${pct}%"></i></div><small style="color:var(--muted)">${Math.round(fat/meta*100)}% da meta${fat<meta?` · faltam ${BRL(meta-fat)}`:""}</small></div>`:""})():""}
+      ${pode("comercial")?(()=>{const t=today();const cont=S.leads.filter(l=>l.proximoContato&&l.proximoContato<=t&&!["convertido","descartado"].includes(l.etapa));const sc=semContrato().length,sa=semAgendamento().length;
+        return `<div class="card"><div class="card-head"><h2>Comercial</h2><a href="#comercial" class="btn sm ghost">Abrir</a></div><div class="list">
+        <div class="li"><div class="who"><b>${cont.length} contato${cont.length===1?"":"s"} para hoje ou atrasado${cont.length===1?"":"s"}</b><small>${cont.slice(0,4).map(l=>esc((l.nome||"").split(" ")[0])).join(", ")||"Nenhum"}</small></div></div>
+        <div class="li"><div class="who"><b>${sc} venda${sc===1?"":"s"} sem contrato assinado</b></div>${sc?`<button class="btn sm" data-act="vdTab" data-t="pendencias" data-go="1">Ver</button>`:""}</div>
+        <div class="li"><div class="who"><b>${sa} cliente${sa===1?"":"s"} com pacote e sem agendamento</b></div>${sa?`<button class="btn sm" data-act="vdTab" data-t="pendencias" data-go="1">Ver</button>`:""}</div></div></div>`})():""}
+      ${pode("clientes")?(()=>{const an=anivEntre(t,addDays(t,6));if(!an.length)return"";return `<div class="card"><div class="card-head"><h2>Aniversariantes</h2><span>próximos 7 dias</span></div><div class="list">${an.slice(0,6).map(({c,d,idade})=>{const wa=waTo(c.tel,msgAniv(c));return `<div class="li"><div class="who"><b>${esc(c.nome)}${d===t?` <span class="pill realizado">Hoje</span>`:""}</b><small>${esc(fmtShort(d))} · ${idade} anos</small></div>${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">Parabéns</a>`:""}</div>`}).join("")}</div></div>`})():""}
+      ${(()=>{const m=euMembro();if(!m||!(+m.comissao>0||m.perfilComissaoId)||papelReal()==="admin")return"";const r=comissaoCalc(m,mesAtual()+"-01",t);return `<div class="card"><div class="card-head"><h2>Minha comissão em ${esc(monthName(mesAtual()))}</h2><span>parcial</span></div><p style="margin:0 0 4px"><b class="num">${BRL(r.valor)}</b> · ${esc(r.pct)}% sobre ${BRL(r.base)}</p><small style="color:var(--muted)">${esc(tipoBaseTxt(r.tipo,r.itens.length))} até hoje</small></div>`})()}
+      ${pode("estoque")?(()=>{const b=prodBaixo();if(!b.length)return"";return `<div class="card"><div class="card-head"><h2>Estoque baixo</h2><a href="#estoque" class="btn sm ghost">Estoque</a></div><div class="list">${b.slice(0,6).map(p=>`<div class="li"><div class="who"><b>${esc(p.nome)}</b><small>Restam ${fmtQ(saldoProd(p.id))} ${esc(p.unidade||"un")} · mínimo ${fmtQ(+p.minimo)}</small></div></div>`).join("")}</div></div>`})():""}
+      <div class="card"><div class="card-head"><h2>Para fazer</h2></div>
+        <div class="list">
+          ${amanhaN.length?`<div class="li"><div class="who"><b>Confirmar ${amanhaN.length} sessão${amanhaN.length===1?"":"ões"} de amanhã</b><small>${amanhaN.map(a=>esc((cli(a.clienteId)?.nome||"").split(" ")[0])).join(", ")}</small></div><button class="btn sm" data-act="goDay" data-date="${amanha}">Ver</button></div>`:""}
+          ${acabando.map(p=>`<div class="li"><div class="who"><b>${esc(cli(p.clienteId)?.nome||"Cliente")}: ${saldo(p)===0?"pacote concluído":"última sessão do pacote"}</b><small>${esc(p.nome)}. Ofereça a renovação.</small></div><button class="btn sm" data-act="openCli" data-id="${esc(p.clienteId)}">Ficha</button></div>`).join("")}
+          ${!amanhaN.length&&!acabando.length?`<div class="empty">Nada pendente.</div>`:""}
+        </div>
+      </div>
+    </div>
+  </div>`};
+function liSessao(a){const c=cli(a.clienteId);const al=alertas(c).filter(x=>x.s==="contra");const wa=waLink(c,a);
+  return `<div class="li"><span class="t">${esc(a.hora)}</span><div class="who"><b>${esc(c?.nome||"Cliente removida")} ${c?.fototipo?`<span class="pill foto">Fototipo ${esc(c.fototipo)}</span>`:""} ${al.length?`<span class="pill contra" title="${esc(al.map(x=>x.l).join("; "))}">Contraindicação</span>`:""}</b>
+    <small>${esc(agDesc(a))} · ${esc(prof(a.profissionalId)?.nome||"Sem profissional")}${sala(a.salaId)?" · "+esc(sala(a.salaId).nome):""}</small></div>
+    <span class="pill ${esc(a.status)}">${esc(ST_AG[a.status]||a.status)}</span>
+    <div class="row">${a.status==="agendado"?`<button class="btn sm" data-act="confirmar" data-id="${esc(a.id)}">Confirmar</button>`:""}
+    ${ABERTO(a.status)?(a.tipo==="avaliacao"?`<button class="btn sm primary" data-act="compareceu" data-id="${esc(a.id)}">Compareceu</button>`:`<button class="btn sm primary" data-act="registro" data-id="${esc(a.id)}">Registrar</button>`):""}
+    <button class="btn sm ghost" data-act="openAg" data-id="${esc(a.id)}">Abrir</button></div></div>`}
+
+/* ----- Agenda ----- */
+V.agenda=function(){
+  const d=S.agDate,mode=S.agMode;
+  const profs=profsAgenda(),salas=S.config.salas;
+  let label;let cols;
+  if(mode==="dia"){label=fmtDateLong(d);
+    if(S.agGroup==="sala")cols=(salas.length?salas:[{id:"",nome:"Agenda"}]).map(s=>({key:s.id,name:s.nome,date:d,filter:a=>s.id?a.salaId===s.id:true}));
+    else cols=(profs.length?profs.filter(p=>!S.agProf||p.id===S.agProf):[{id:"",nome:"Agenda"}]).map(p=>({key:p.id,name:p.nome,color:p.cor,date:d,filter:a=>p.id?a.profissionalId===p.id:true}));
+    if(S.agGroup!=="sala"&&profs.length&&!S.agProf){cols.push({key:"_none",name:"Sem profissional",date:d,filter:a=>!prof(a.profissionalId),hideEmpty:true})}
+  }else{const dt=parseYmd(d);const wd=(dt.getDay()+6)%7;const mon=addDays(d,-wd);
+    label=`${parseYmd(mon).toLocaleDateString("pt-BR",{day:"numeric",month:"short"})} a ${parseYmd(addDays(mon,6)).toLocaleDateString("pt-BR",{day:"numeric",month:"short",year:"numeric"})}`;
+    cols=[0,1,2,3,4,5,6].map(i=>{const dd=addDays(mon,i);return{key:dd,name:fmtShort(dd),date:dd,today:dd===today(),filter:a=>!S.agProf||a.profissionalId===S.agProf}})}
+  const dayAgs=S.ags.filter(a=>cols.some(c=>c.date===a.data));
+  cols=cols.filter(c=>!c.hideEmpty||dayAgs.some(a=>a.data===c.date&&a.status!=="cancelado"&&c.filter(a)));
+  const H=(DAY_END-DAY_START)*PX;
+  const times=[];for(let m=DAY_START;m<=DAY_END;m+=60)times.push(`<div style="top:${(m-DAY_START)*PX}px">${fromMin(m)}</div>`);
+  const nowM=new Date().getHours()*60+new Date().getMinutes();
+  const colHtml=cols.map(c=>{
+    let slots="";for(let m=DAY_START;m<DAY_END;m+=30){slots+=`<div class="ag-slot ${m%60?"half":""}" style="top:${(m-DAY_START)*PX}px;height:${30*PX}px" data-act="newAg" data-date="${c.date}" data-hora="${fromMin(m)}" ${mode==="dia"&&S.agGroup==="prof"&&c.key&&c.key!=="_none"?`data-prof="${esc(c.key)}"`:""} ${mode==="dia"&&S.agGroup==="sala"&&c.key?`data-sala="${esc(c.key)}"`:""} ${mode==="semana"&&S.agProf?`data-prof="${esc(S.agProf)}"`:""} title="Agendar às ${fromMin(m)}"></div>`}
+    const evs=dayAgs.filter(a=>a.data===c.date&&a.status!=="cancelado"&&c.filter(a)).map(a=>{const cl=cli(a.clienteId);const p=prof(a.profissionalId);
+      const top=(toMin(a.hora)-DAY_START)*PX,h=Math.max(22,(Number(a.duracao)||30)*PX-2);const conf=conflitos(a).length>0;
+      return `<div class="ev ${esc(a.status)} ${conf?"conflito":""}" style="--evc:${esc(p?.cor||"#0D7A72")};top:${top}px;height:${h}px" data-act="openAg" data-id="${esc(a.id)}" title="${esc(a.hora+" "+(cl?.nome||"")+" · "+agDesc(a))}">
+        <span class="st ${esc(a.status)}"></span><b>${esc(a.hora)} ${esc(cl?.nome||"Cliente removida")}</b>${h>34?`<small>${esc(agDesc(a))}</small>`:""}${h>50?`<small>${esc(mode==="semana"?(p?.nome||""):(S.agGroup==="sala"?(p?.nome||""):(sala(a.salaId)?.nome||"")))}</small>`:""}</div>`}).join("");
+    let off="";
+    const offBox=(a,z)=>{a=Math.max(DAY_START,a);z=Math.min(DAY_END,z);return z>a?`<div class="ag-off" style="top:${(a-DAY_START)*PX}px;height:${(z-a)*PX}px"></div>`:""};
+    {const pidH=mode==="dia"&&S.agGroup==="prof"?(c.key&&c.key!=="_none"?c.key:""):(mode==="semana"&&S.agProf?S.agProf:"");let cur=DAY_START;intervalos(c.date,pidH).forEach(([a,z])=>{off+=offBox(cur,a);cur=Math.max(cur,z)});off+=offBox(cur,DAY_END)}
+    const blqProf=mode==="dia"&&S.agGroup==="prof"?(c.key&&c.key!=="_none"?c.key:undefined):(mode==="semana"&&S.agProf?S.agProf:undefined);
+    const blks=blqDoDia(c.date,blqProf).map(b=>{const[a0,z0]=blqFaixa(b);const a=Math.max(DAY_START,a0),z=Math.min(DAY_END,z0);if(z<=a)return"";
+      return `<div class="ag-blk" style="top:${(a-DAY_START)*PX}px;height:${Math.max(22,(z-a)*PX-2)}px" data-act="openBlk" data-id="${esc(b.id)}" title="${esc(b.motivo||"Bloqueio")}"><b>${esc(b.motivo||"Bloqueado")}</b><small>${b.diaInteiro?"Dia inteiro":esc(b.horaIni+" às "+b.horaFim)}${b.profissionalId?"":" · clínica toda"}</small></div>`}).join("");
+    const now=c.date===today()&&nowM>=DAY_START&&nowM<=DAY_END?`<div class="ag-now" style="top:${(nowM-DAY_START)*PX}px"></div>`:"";
+    return `<div class="ag-col" style="height:${H}px">${off}${slots}${blks}${evs}${now}</div>`}).join("");
+  const canc=dayAgs.filter(a=>a.status==="cancelado").length;
+  const colMin=mode==="dia"?170:120;
+  return `<div class="page-head"><div><h1>Agenda</h1><p>Clique num horário livre para agendar. Áreas listradas estão fora do horário de atendimento.</p></div><div class="row"><button class="btn" data-act="buscaHor">Buscar horário livre</button><button class="btn" data-act="agCli">Agenda da cliente</button><button class="btn" data-act="newBlk" data-date="${esc(d)}">Bloquear</button><button class="btn primary" data-act="newAg">Novo agendamento</button></div></div>
+  <div class="ag-bar">
+    <div class="row"><button class="btn sm" data-act="agNav" data-d="-1" aria-label="Anterior">‹</button><button class="btn sm" data-act="agToday">Hoje</button><button class="btn sm" data-act="agNav" data-d="1" aria-label="Próximo">›</button></div>
+    <input type="date" id="agDatePick" value="${d}" style="width:auto" aria-label="Escolher data">
+    <span class="ag-date grow">${esc(label)}</span>
+    <div class="seg"><button class="${mode==="dia"?"on":""}" data-act="agMode" data-m="dia">Dia</button><button class="${mode==="semana"?"on":""}" data-act="agMode" data-m="semana">Semana</button></div>
+    ${mode==="dia"?`<div class="seg"><button class="${S.agGroup==="prof"?"on":""}" data-act="agGroup" data-g="prof">Profissionais</button><button class="${S.agGroup==="sala"?"on":""}" data-act="agGroup" data-g="sala">Salas</button></div>`:""}
+    <select id="agProfSel" style="width:auto" aria-label="Filtrar profissional"><option value="">Todas as profissionais</option>${profs.map(p=>`<option value="${esc(p.id)}" ${S.agProf===p.id?"selected":""}>${esc(p.nome)}</option>`).join("")}</select>
+  </div>
+  <div class="ag-wrap" style="max-height:72vh">
+    <div class="ag-grid" style="grid-template-columns:56px repeat(${cols.length},minmax(${colMin}px,1fr))">
+      <div class="ag-head"><div></div>${cols.map(c=>`<div class="${c.today?"today":""}">${c.color?`<span class="dot" style="background:${esc(c.color)}"></span>`:""}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:capitalize">${esc(c.name)}</span></div>`).join("")}</div>
+      <div class="ag-times" style="height:${H}px">${times.join("")}</div>${colHtml}
+    </div>
+  </div>
+  <div class="legend"><span><i class="st agendado" style="width:8px;height:8px;border-radius:50%;display:inline-block"></i>Agendado</span><span><i class="st confirmado" style="width:8px;height:8px;border-radius:50%;display:inline-block"></i>Confirmado</span><span><i class="st compareceu" style="width:8px;height:8px;border-radius:50%;display:inline-block"></i>Compareceu</span><span><i class="st andamento" style="width:8px;height:8px;border-radius:50%;display:inline-block"></i>Em andamento</span><span><i class="st realizado" style="width:8px;height:8px;border-radius:50%;display:inline-block"></i>Realizado</span><span><i class="st faltou" style="width:8px;height:8px;border-radius:50%;display:inline-block"></i>Faltou</span><span>Borda vermelha: conflito de profissional ou sala</span><span>Tracejado: horário bloqueado</span>${canc?`<span>${canc} cancelado${canc===1?"":"s"} oculto${canc===1?"":"s"}</span>`:""}</div>`};
+
+/* ----- Clientes ----- */
+function cliFiltradas(){const q=S.cliSearch.trim().toLowerCase();const qd=digits(q);const fl=S.cliFil||"";const mes=today().slice(5,7);
+  return S.clientes.filter(c=>(!q||(c.nome||"").toLowerCase().includes(q)||(c.nomeSocial||"").toLowerCase().includes(q)||(c.email||"").toLowerCase().includes(q)||(qd&&(digits(c.tel).includes(qd)||digits(c.cpf).includes(qd))))&&(!S.cliOri||c.origem===S.cliOri)&&(
+    !fl||(fl==="ativas"&&S.pacotes.some(p=>p.clienteId===c.id&&pacoteAtivo(p)))||(fl==="sempacote"&&!S.pacotes.some(p=>p.clienteId===c.id&&pacoteAtivo(p)))||(fl==="prospect"&&c.prospect)||(fl==="semanam"&&!c.anamneseData)||(fl==="aniv"&&c.nasc&&c.nasc.slice(5,7)===mes)||(fl==="menor"&&menor(c))||(fl.startsWith("tag_")&&c.tags?.[fl.slice(4)]))).sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"))}
+V.clientes=function(){
+  if(S.selCli){const c=cli(S.selCli);if(c)return ficha(c);S.selCli=null}
+  const list=cliFiltradas();const fl=S.cliFil||"";
+  return `<div class="page-head"><div><h1>Clientes</h1><p>${S.clientes.length} cadastrada${S.clientes.length===1?"":"s"}${list.length!==S.clientes.length?` · ${list.length} no filtro`:""}</p></div><div class="row">${papel()==="admin"||papel()==="gerente"?`<button class="btn" data-act="impCli">Importar</button><button class="btn" data-act="cliCsv">Exportar CSV</button>`:""}<button class="btn primary" data-act="newCli">Nova cliente</button></div></div>
+  <div class="row" style="margin-bottom:12px"><input type="search" id="cliSearch" placeholder="Buscar por nome, telefone, CPF ou e-mail" value="${esc(S.cliSearch)}" style="max-width:380px"><select id="cliFil" aria-label="Filtro" style="width:auto">${[["","Todas"],["ativas","Com pacote ativo"],["sempacote","Sem pacote ativo"],["prospect","Em avaliação"],["semanam","Sem anamnese"],["aniv","Aniversariantes do mês"],["menor","Menores de idade"],...TAGS_CLI.map(([k,l])=>["tag_"+k,"Tag: "+l])].map(([v,l])=>opt(v,l,v===fl)).join("")}</select><select id="cliOri" aria-label="Mídia" style="width:auto"><option value="">Todas as mídias</option>${[...new Set(S.clientes.map(c=>c.origem).filter(Boolean))].sort().map(o=>opt(o,o,o===S.cliOri)).join("")}</select></div>
+  ${loading("clientes")?`<div class="empty">Carregando…</div>`:!S.clientes.length?`<div class="card empty"><b>Nenhuma cliente cadastrada</b>Cadastre a primeira com fototipo e anamnese para liberar os agendamentos.</div>`:
+  `<div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Telefone</th><th>Fototipo</th><th>Mídia</th><th>Próxima sessão</th><th>Pacote</th><th>Última venda</th><th>Alertas</th></tr></thead><tbody>
+  ${list.map(c=>{const nx=proxSessao(c.id);const pk=S.pacotes.filter(p=>p.clienteId===c.id&&pacoteAtivo(p));const al=alertas(c);const contra=al.filter(x=>x.s==="contra").length;
+    return `<tr class="click" data-act="openCli" data-id="${esc(c.id)}"><td><b>${esc(nomeExib(c))}</b> ${TAGS_CLI.filter(([k,,g])=>g==="fin"&&c.tags?.[k]).map(([,l])=>`<span class="pill vencido">${esc(l)}</span>`).join("")} ${c.prospect?`<span class="pill">Em avaliação</span>`:""}</td><td class="num">${esc(c.tel||"—")}</td><td>${c.fototipo?`<span class="pill foto">${esc(c.fototipo)}</span>`:"—"}</td><td>${esc(c.origem||"—")}</td>
+    <td>${nx?`${fmtDate(nx.data)} ${esc(nx.hora)}`:"—"}</td><td>${pk.length?pk.map(p=>`${saldo(p)} de ${esc(p.sessoes)} restantes`).join("<br>"):"—"}</td><td>${fmtDate(ultVenda(c.id))}</td>
+    <td>${contra?`<span class="pill contra">${contra} contraindicação${contra>1?"ões":""}</span>`:al.length?`<span class="pill atencao">${al.length} atenção</span>`:`<span class="pill realizado">Ok</span>`}</td></tr>`}).join("")}
+  ${!list.length?`<tr><td colspan="8" class="empty">Nenhuma cliente encontrada com esses filtros.</td></tr>`:""}
+  </tbody></table></div>`}`};
+
+function ficha(c){
+  const al=alertas(c);const a=age(c.nasc);const wa=waLink(c);
+  const ags=S.ags.filter(x=>x.clienteId===c.id).sort((x,y)=>byHora(y,x));
+  const pks=S.pacotes.filter(p=>p.clienteId===c.id);const pgs=S.pags.filter(p=>p.clienteId===c.id).sort((x,y)=>(y.vencimento||"").localeCompare(x.vencimento||""));
+  const devido=pgs.filter(p=>p.status==="pendente").reduce((s,p)=>s+(+p.valor||0),0);
+  const tab=S.cliTab;
+  const tabs=[["resumo","Resumo"],["anamnese","Anamnese"],["sessoes",`Sessões (${ags.filter(x=>x.status==="realizado").length})`],["pacotes",`Pacotes (${pks.length})`],["pagamentos",`Pagamentos (${pgs.length})`]].filter(([k])=>k==="resumo"||k==="sessoes"?true:pode(k));
+  if(!tabs.some(([k])=>k===S.cliTab))S.cliTab="resumo";
+  let body="";
+  if(tab==="resumo"){const nx=proxSessao(c.id);const ft=FOTOTIPOS.find(f=>f.v===c.fototipo);
+    body=`<div class="grid2"><div class="card"><div class="card-head"><h2>Dados pessoais</h2><button class="btn sm" data-act="editCli" data-id="${esc(c.id)}">Editar</button></div>
+      <dl class="dl"><div><dt>Telefone</dt><dd>${esc(c.tel||"—")}</dd></div><div><dt>E-mail</dt><dd>${esc(c.email||"—")}</dd></div><div><dt>CPF</dt><dd>${esc(c.cpf||"—")}</dd></div>
+      <div><dt>Nascimento</dt><dd>${c.nasc?`${fmtDate(c.nasc)} (${a} anos)`:"—"}</dd></div><div><dt>Fototipo</dt><dd>${ft?`${esc(ft.v)}: ${esc(ft.d)}`:"Não avaliado"}</dd></div>
+      <div><dt>Pelo</dt><dd>${esc([c.corPelo,c.espessura].filter(Boolean).join(", ")||"—")}</dd></div><div><dt>Mídia</dt><dd>${esc(c.origem||"—")}${c.campanha?" · "+esc(c.campanha):""}</dd></div><div><dt>Cliente desde</dt><dd>${fmtDate(c.criadoEm)}</dd></div>
+      ${c.rg?`<div><dt>RG</dt><dd>${esc(c.rg)}</dd></div>`:""}${c.genero?`<div><dt>Gênero</dt><dd>${esc(c.genero)}</dd></div>`:""}${c.telFixo?`<div><dt>Telefone fixo</dt><dd>${esc(c.telFixo)}</dd></div>`:""}${c.instagram?`<div><dt>Instagram</dt><dd>${esc(c.instagram)}</dd></div>`:""}
+      ${endTxt(c.end)?`<div style="grid-column:1/-1"><dt>Endereço</dt><dd>${esc(endTxt(c.end))}</dd></div>`:""}
+      ${c.resp?.nome?`<div style="grid-column:1/-1"><dt>Representante legal</dt><dd>${esc(c.resp.nome)}${c.resp.parentesco?" ("+esc(c.resp.parentesco)+")":""}${c.resp.cpf?" · CPF "+esc(c.resp.cpf):""}${c.resp.tel?" · "+esc(c.resp.tel):""}</dd></div>`:menor(c)?`<div style="grid-column:1/-1"><dt>Representante legal</dt><dd class="neg">Falta cadastrar (cliente menor de idade)</dd></div>`:""}</dl>
+      ${c.obs?`<p style="margin:14px 0 0"><span class="flabel">Observações</span><br>${esc(c.obs)}</p>`:""}</div>
+      <div class="stack"><div class="card"><h3 style="margin-bottom:8px">Próxima sessão</h3>${nx?`<p style="margin:0"><b>${fmtDate(nx.data)} às ${esc(nx.hora)}</b><br><span style="color:var(--muted)">${esc(areasTxt(nx.areas))} · ${esc(prof(nx.profissionalId)?.nome||"")}</span></p>`:`<p style="margin:0;color:var(--muted)">Nenhuma sessão marcada.</p>`}</div>
+      <div class="card" ${pode("pagamentos")?"":"hidden"}><h3 style="margin-bottom:8px">Financeiro</h3><p style="margin:0">Em aberto: <b class="num">${BRL(devido)}</b></p></div>
+      ${papelReal()==="admin"&&!c.anonimizadaEm?`<div class="card"><h3 style="margin-bottom:8px">Privacidade (LGPD)</h3><p style="margin:0 0 10px;color:var(--muted);font-size:.88rem">Se a cliente pedir uma cópia dos dados dela ou a exclusão.</p><div class="row"><button class="btn sm" data-act="lgpdExportar" data-id="${esc(c.id)}">Exportar dados</button><button class="btn sm ghost" data-act="lgpdAnonimizar" data-id="${esc(c.id)}">Anonimizar</button></div></div>`:""}${c.anonimizadaEm?`<div class="card"><div class="note info">Cliente anonimizada em ${fmtDate(c.anonimizadaEm.slice(0,10))} a pedido da titular (LGPD).</div></div>`:""}
+      <div class="card"><h3 style="margin-bottom:8px">Alertas</h3>${!pode("anamnese")?(al.some(x=>x.s==="contra")?`<div class="note bad">Há contraindicação registrada. Consulte a aplicadora.</div>`:`<div class="note info">Detalhes da anamnese visíveis só para aplicadoras e administração.</div>`):al.length?`<div class="notes">${al.map(x=>`<div class="note ${x.s==="contra"?"bad":"warn"}">${esc(x.l)}</div>`).join("")}</div>`:`<div class="note ok">Anamnese sem restrições e termo assinado.</div>`}</div></div></div>`}
+  else if(tab==="anamnese"){const an=c.anamnese||{};
+    body=`<div class="card"><div class="card-head"><h2>Anamnese e consentimento</h2><button class="btn sm primary" data-act="editAnam" data-id="${esc(c.id)}">${c.anamneseData?"Atualizar anamnese":"Preencher anamnese"}</button></div>
+      ${c.anamneseData?`<p style="margin:0 0 12px;color:var(--muted)">Preenchida em ${fmtDate(c.anamneseData)}. Revise a cada nova série de sessões.</p>`:`<div class="note warn" style="margin-bottom:12px">A anamnese ainda não foi preenchida.</div>`}
+      <div class="checks">${ANAMNESE.map(x=>`<label style="cursor:default"><span class="pill ${an[x.k]?(x.s==="contra"?"contra":"atencao"):"realizado"}" style="min-width:42px;justify-content:center">${an[x.k]?"Sim":"Não"}</span>${esc(x.l)}</label>`).join("")}</div>
+      <div class="fsec" style="margin-top:14px"><dl class="dl"><div><dt>Medicamentos em uso</dt><dd>${esc(c.medicamentos||"—")}</dd></div><div><dt>Observações clínicas</dt><dd>${esc(c.obsAnamnese||"—")}</dd></div>
+      <div><dt>Termo de consentimento</dt><dd>${c.termoData?`<span class="pill realizado">Assinado em ${fmtDate(c.termoData)}</span>`:`<span class="pill pendente">Não assinado</span>`}</dd></div><div><dt>Uso de imagem (LGPD)</dt><dd>${c.lgpdImagem?"Autorizado":"Não autorizado"}</dd></div></dl></div></div>`}
+  else if(tab==="sessoes"){
+    body=ags.length?ags.map(x=>{const r=x.registro;return `<div class="sess"><div class="row"><b>${fmtDate(x.data)} às ${esc(x.hora)}</b><span class="pill ${esc(x.status)}">${esc(ST_AG[x.status])}</span><span class="grow" style="color:var(--muted)">${esc(areasTxt(x.areas))} · ${esc(prof(x.profissionalId)?.nome||"")}${x.pacoteId?" · pacote":""}</span><button class="btn sm ghost" data-act="openAg" data-id="${esc(x.id)}">Abrir</button></div>
+      ${r?`<div style="overflow-x:auto"><table class="params"><thead><tr><th>Área</th><th class="num">Fluência J/cm²</th><th class="num">Pulso ms</th><th class="num">Spot mm</th><th class="num">Freq. Hz</th></tr></thead><tbody>${(r.params||[]).map(p=>`<tr><td>${esc(area(p.areaId)?.nome||"Área")}</td><td class="num">${esc(p.fluencia||"—")}</td><td class="num">${esc(p.pulso||"—")}</td><td class="num">${esc(p.spot||"—")}</td><td class="num">${esc(p.freq||"—")}</td></tr>`).join("")}</tbody></table></div>
+      <p style="margin:8px 0 0;font-size:.85rem;color:var(--muted)">${esc([r.equipamento&&"Equipamento: "+r.equipamento,r.resfriamento&&"Resfriamento: "+r.resfriamento,r.reacao&&"Reação: "+r.reacao].filter(Boolean).join(" · "))}${r.obs?`<br>${esc(r.obs)}`:""}</p>`:""}</div>`}).join(""):`<div class="card empty"><b>Sem sessões</b>Agende a primeira sessão desta cliente.</div>`}
+  else if(tab==="pacotes"){body=pks.length?`<div class="pkgs">${pks.map(pkgCard).join("")}</div>`:`<div class="card empty"><b>Sem pacotes</b>Venda um pacote para controlar o saldo de sessões.</div>`}
+  else{body=pagTable(pgs,false)}
+  return `<div class="row" style="margin-bottom:14px"><button class="btn sm ghost" data-act="backCli">‹ Todas as clientes</button></div>
+  <div class="ficha-head"><div class="row" style="gap:14px;flex-wrap:nowrap;min-width:0"><span class="avatar">${safeImg(c.foto)?`<img src="${safeImg(c.foto)}" alt="">`:esc(initials(c.nome))}</span><div style="min-width:0"><h1>${esc(c.nomeSocial||c.nome)}</h1>${c.nomeSocial?`<small style="color:var(--muted)">${esc(c.nome)}</small>`:""}
+    <div class="row" style="margin-top:4px">${c.fototipo?`<span class="pill foto">Fototipo ${esc(c.fototipo)}</span>`:`<span class="pill atencao">Fototipo não avaliado</span>`}${a!=null?`<span style="color:var(--muted)">${a} anos</span>`:""}${al.some(x=>x.s==="contra")?`<span class="pill contra">Contraindicação</span>`:""}${menor(c)?`<span class="pill atencao">Menor de idade</span>`:""}${TAGS_CLI.filter(([k])=>c.tags?.[k]).map(([k,l,g])=>`<span class="pill ${g==="fin"?"vencido":"atencao"}">${esc(l)}</span>`).join("")}</div></div></div>
+    <div class="row">${wa?`<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:""}${pode("pacotes")?`<button class="btn" data-act="newPkg" data-cli="${esc(c.id)}">Nova venda</button>`:""}${pode("pagamentos")?`<button class="btn" data-act="newPag" data-cli="${esc(c.id)}">Nova cobrança</button>`:""}<button class="btn primary" data-act="newAg" data-cli="${esc(c.id)}">Agendar</button></div></div>
+  <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" class="${tab===k?"on":""}" data-act="cliTab" data-t="${k}">${esc(l)}</button>`).join("")}</div>${body}`}
+
+/* ----- Pacotes ----- */
+function pkgCard(p){const used=realizadas(p),tot=totalSes(p),res=reservadas(p);
+  const pago=pagoPacote(p);const c=cli(p.clienteId);
+  const st=p.status==="cancelado"?"cancelado":saldo(p)<=0?"realizado":"confirmado";const stl=p.status==="cancelado"?"Cancelado":saldo(p)<=0?"Concluído":"Ativo";
+  const vencido=p.validade&&p.validade<today()&&saldo(p)>0;
+  return `<div class="card pkg"><div class="row"><div class="grow" style="min-width:0"><b style="display:block">${esc(p.nome)}</b><small style="color:var(--muted)">${S.view==="pacotes"?`<a href="#clientes" data-act="openCli" data-id="${esc(p.clienteId)}">${esc(c?.nome||"Cliente removida")}</a> · `:""}${esc(areasTxt(p.areas))}</small></div><span class="pill ${st}">${stl}</span></div>
+    <div><div class="meta"><span><b style="color:var(--fg)">${used}</b> de ${tot} sessões feitas</span><span>${Math.max(0,tot-used)} restantes${res?`, ${res} agendada${res===1?"":"s"}`:""}</span></div><div class="bar" style="margin-top:6px"><i style="width:${tot?Math.min(100,used/tot*100):0}%"></i></div></div>
+    <div class="meta"><span>Pago ${BRL(pago)} de ${BRL(p.valor)}</span><span>${p.validade?`Validade ${fmtDate(p.validade)}`:""}</span></div>
+    ${vencido?`<div class="note warn">Validade expirada com sessões restantes.</div>`:""}
+    ${p.vendaId?`<div class="row"><button class="btn sm ghost" data-act="openVenda" data-id="${esc(p.vendaId)}">Ver venda${venda(p.vendaId)?.contrato?.status==="assinado"?" · contrato assinado":" · contrato pendente"}</button></div>`:p.contrato?(p.contrato.status==="assinado"?`<div class="row"><span class="pill realizado">Contrato assinado ${fmtDate((p.contrato.assinadoEm||"").slice(0,10))}</span><button class="btn sm ghost" data-act="verContrato" data-id="${esc(p.id)}">Ver contrato</button></div>`:`<div class="row"><span class="pill pendente">Contrato não assinado</span><button class="btn sm" data-act="assinar" data-id="${esc(p.id)}">Assinar</button></div>`):""}
+    ${p.vendedorId?`<small style="color:var(--muted)">Venda: ${esc(prof(p.vendedorId)?.nome||"—")}</small>`:""}
+    <div class="row"><button class="btn sm" data-act="editPkg" data-id="${esc(p.id)}">Editar</button>${saldo(p)>0&&p.status!=="cancelado"?`<button class="btn sm primary" data-act="newAg" data-cli="${esc(p.clienteId)}" data-pkg="${esc(p.id)}">Agendar sessão</button>`:""}</div></div>`}
+V.pacotes=function(){const tab=S.vdTab;const ativos=S.pacotes.filter(pacoteAtivo);const rest=ativos.reduce((s,p)=>s+saldo(p),0);let body="";
+  const tabs=[["vendas","Vendas"],["pacotes","Pacotes e saldos"],["pendencias",`Pendências (${semContrato().length+semAgendamento().length})`]];
+  if(tab==="vendas"){const q=S.vdQ.trim().toLowerCase();const all=vendasLista();const l=all.filter(r=>(!S.vdMes||r.data.startsWith(S.vdMes))&&(!S.vdSt||r.st===S.vdSt)&&(!S.vdVend||r.vends.includes(S.vdVend))&&(!q||(cli(r.clienteId)?.nome||"").toLowerCase().includes(q)||r.desc.toLowerCase().includes(q)));
+    const ok=l.filter(r=>r.st!=="cancelada");const tot=ok.reduce((s,r)=>s+r.total,0);
+    body=`<div class="kpis"><div class="kpi"><label>Vendido ${S.vdMes?"em "+esc(monthName(S.vdMes)):"(tudo)"}</label><b>${BRL(tot)}</b><small>${ok.length} venda${ok.length===1?"":"s"}</small></div><div class="kpi"><label>Ticket médio</label><b>${BRL(ok.length?tot/ok.length:0)}</b><small>por venda</small></div>
+      <div class="kpi"><label>Pendentes de pagamento</label><b>${l.filter(r=>r.st==="pendente").length}</b><small>sem nenhuma parcela recebida</small></div><div class="kpi"><label>Canceladas</label><b>${l.filter(r=>r.st==="cancelada").length}</b><small>${BRL(l.filter(r=>r.st==="cancelada").reduce((s,r)=>s+r.total,0))}</small></div></div>
+    <div class="row" style="margin-bottom:12px"><input type="month" id="vdMes" value="${esc(S.vdMes)}" aria-label="Mês" style="width:auto"><button class="btn sm ${S.vdMes?"ghost":""}" data-act="vdTodos">${S.vdMes?"Ver todos os meses":"Todos os meses"}</button>
+      <select id="vdSt" style="width:auto" aria-label="Status"><option value="">Todos os status</option>${Object.entries(VST).map(([k,v])=>opt(k,v,S.vdSt===k)).join("")}</select>
+      <select id="vdVend" style="width:auto" aria-label="Vendedora"><option value="">Todas as vendedoras</option>${S.config.profissionais.filter(p=>funcaoOf(p)!=="agenda").map(p=>opt(p.id,p.nome,S.vdVend===p.id)).join("")}</select>
+      <input type="search" id="vdQ" placeholder="Buscar cliente ou item" value="${esc(S.vdQ)}" style="max-width:220px">${S.dl?`<button class="btn sm" data-act="vdCsv">Exportar CSV</button>`:""}</div>
+    ${loading("vendas")||loading("pacotes")?`<div class="empty">Carregando…</div>`:l.length?`<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Cliente</th><th>Itens</th><th>Tipo</th><th>Vendedora</th><th class="num">Total</th><th>Status</th><th>Contrato</th></tr></thead><tbody>${l.map(r=>`<tr class="click" data-act="${r.k==="v"?"openVenda":"editPkg"}" data-id="${esc(r.id)}"><td class="num">${fmtDate(r.data)}</td><td>${esc(cli(r.clienteId)?.nome||"Cliente removida")}</td><td>${esc(r.desc)}</td><td>${esc(TIPO_VENDA[r.tipo]||"")}</td><td>${esc(r.vends.map(i=>prof(i)?.nome).filter(Boolean).join(", ")||"—")}</td><td class="num"><b>${BRL(r.total)}</b></td><td><span class="pill ${VST_PILL[r.st]}">${esc(VST[r.st])}</span></td><td>${!r.contrato?"—":r.contrato.status==="assinado"?`<span class="pill realizado">Assinado</span>`:`<span class="pill pendente">Pendente</span>`}</td></tr>`).join("")}</tbody></table></div>`:`<div class="card empty"><b>Nenhuma venda com esses filtros</b>Use Nova venda para lançar uma venda com um ou mais itens.</div>`}`}
+  else if(tab==="pacotes"){const f=S.pkgFilter;const list=S.pacotes.filter(p=>f==="todos"||(f==="ativos"?pacoteAtivo(p):!pacoteAtivo(p))).sort((a,b)=>(b.criadoEm||"").localeCompare(a.criadoEm||""));
+    body=`<div class="row" style="margin-bottom:14px"><div class="seg">${[["ativos","Ativos"],["concluidos","Concluídos e cancelados"],["todos","Todos"]].map(([k,l])=>`<button class="${f===k?"on":""}" data-act="pkgFilter" data-f="${k}">${l}</button>`).join("")}</div></div>
+    ${loading("pacotes")?`<div class="empty">Carregando…</div>`:list.length?`<div class="pkgs">${list.map(pkgCard).join("")}</div>`:`<div class="card empty"><b>Nenhum pacote aqui</b>Cada item de uma venda vira um pacote com saldo de sessões.</div>`}`}
+  else{const sc=semContrato(),sa=semAgendamento();
+    body=`<div class="grid2"><div class="card"><div class="card-head"><h2>Vendas sem contrato assinado</h2><span>${sc.length}</span></div>${sc.length?`<div class="list">${sc.map(p=>`<div class="li"><div class="who"><b>${esc(cli(p.clienteId)?.nome||"Cliente removida")}</b><small>${esc(p.nome)} · ${fmtDate(p.criadoEm)}</small></div><button class="btn sm primary" data-act="${p.act}" data-id="${esc(p.id)}">Assinar</button></div>`).join("")}</div>`:`<div class="empty">Todos os contratos assinados.</div>`}</div>
+      <div class="card"><div class="card-head"><h2>Com pacote e sem agendamento</h2><span>${sa.length}</span></div>${sa.length?`<div class="list">${sa.map(c=>{const wa=waTo(c.tel,`Olá, ${(c.nome||"").split(" ")[0]}! Vamos agendar sua próxima sessão de depilação a laser na ${S.config.nome||"clínica"}?`);return `<div class="li"><div class="who"><b>${esc(c.nome)}</b><small>${S.pacotes.filter(p=>p.clienteId===c.id&&pacoteAtivo(p)).map(p=>`${saldo(p)} sessões restantes`).join(", ")}</small></div>${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:""}<button class="btn sm primary" data-act="multiAg" data-cli="${esc(c.id)}">Agendar</button></div>`}).join("")}</div>`:`<div class="empty">Todas com sessão marcada.</div>`}</div></div>`}
+  return `<div class="page-head"><div><h1>Vendas</h1><p>${ativos.length} pacote${ativos.length===1?"":"s"} ativo${ativos.length===1?"":"s"} com ${rest} sess${rest===1?"ão":"ões"} a realizar</p></div><button class="btn primary" data-act="newVenda">Nova venda</button></div>
+  <div class="tabs" role="tablist" style="margin-top:0">${tabs.map(([k,l])=>`<button role="tab" class="${tab===k?"on":""}" data-act="vdTab" data-t="${k}">${esc(l)}</button>`).join("")}</div>${body}`};
+
+/* ----- Pagamentos ----- */
+function pagTable(list,showCli=true){
+  if(!list.length)return `<div class="card empty"><b>Nenhum pagamento</b>As parcelas de pacotes e as sessões avulsas aparecem aqui.</div>`;
+  return `<div class="tbl-wrap"><table><thead><tr><th>Vencimento</th>${showCli?"<th>Cliente</th>":""}<th>Descrição</th><th>Forma</th><th class="num">Valor</th><th>Status</th><th></th></tr></thead><tbody>
+  ${list.map(p=>{const st=pagStatus(p);return `<tr><td class="num">${fmtDate(p.vencimento)}</td>${showCli?`<td><a href="#clientes" data-act="openCli" data-id="${esc(p.clienteId)}">${esc(cli(p.clienteId)?.nome||"Cliente removida")}</a></td>`:""}
+    <td>${esc(p.descricao||"")}${p.parcela?` <span style="color:var(--muted)">(${esc(p.parcela)})</span>`:""}${p.status==="validado"&&p.comprovante?`<br><small style="color:var(--muted)">Comprovante: ${esc(p.comprovante)}</small>`:""}</td>
+    <td>${esc(FORMAS[p.forma]||"—")}${canalTag(p)}</td><td class="num"><b>${BRL(p.valor)}</b></td><td><span class="pill ${st}">${st==="vencido"?"Vencido":esc(ST_PG[p.status]||p.status)}</span>${p.pagoEm?`<br><small style="color:var(--muted)">pago ${fmtDate(p.pagoEm)}</small>`:""}</td>
+    <td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">${p.status==="pendente"?`<button class="btn sm" data-act="pagar" data-id="${esc(p.id)}">Receber</button>${pode("pagamentos")&&mpOn()&&cobravelMP(p)?`<button class="btn sm ${p.cobranca?"":"ghost"}" data-act="cobrarOnline" data-id="${esc(p.id)}" title="Mercado Pago">${p.cobranca?"Cobrança enviada":"Cobrar online"}</button>`:""}`:""}${p.baixaAutomatica?`<span class="pill realizado" title="Baixa automática">${esc(p.baixaAutomatica.provedor==="mercadopago"?"Mercado Pago":p.baixaAutomatica.provedor)}</span>`:""}${p.status==="pago"?`<button class="btn sm primary" data-act="validar" data-id="${esc(p.id)}">Validar</button>`:""}<button class="btn sm ghost" data-act="editPag" data-id="${esc(p.id)}">Editar</button></div></td></tr>`}).join("")}
+  </tbody></table></div>`}
+function pagsFiltradas(){const q=S.pagQ.trim().toLowerCase();
+  const fs={abertos:p=>p.status==="pendente",vencidos:p=>pagStatus(p)==="vencido",validar:p=>p.status==="pago",validados:p=>p.status==="validado",cancelados:p=>p.status==="cancelado",todos:()=>true};
+  const dt=p=>S.pagDt==="pago"?(p.pagoEm||""):(p.vencimento||"");
+  return S.pags.filter(fs[S.pagStatus]||fs.abertos).filter(p=>!S.pagForma||p.forma===S.pagForma).filter(p=>(!S.pagDe||dt(p)>=S.pagDe)&&(!S.pagAte||(dt(p)&&dt(p)<=S.pagAte))).filter(p=>!q||(cli(p.clienteId)?.nome||"").toLowerCase().includes(q)||(p.descricao||"").toLowerCase().includes(q))
+    .sort((a,b)=>S.pagStatus==="validados"||S.pagDt==="pago"?(b.pagoEm||"").localeCompare(a.pagoEm||""):(a.vencimento||"").localeCompare(b.vencimento||""))}
+function pagTable(list,showCli=true,sel=false){
+  if(!list.length)return `<div class="card empty"><b>Nenhuma cobrança</b>As parcelas das vendas e as sessões avulsas aparecem aqui.</div>`;
+  const ss=new Set(S.pagSel);const pend=list.filter(p=>p.status==="pendente");
+  return `<div class="tbl-wrap"><table><thead><tr>${sel?`<th style="width:28px"><input type="checkbox" id="pagSelAll" aria-label="Selecionar todas" ${pend.length&&pend.every(p=>ss.has(p.id))?"checked":""}></th>`:""}<th>Vencimento</th>${showCli?"<th>Cliente</th>":""}<th>Descrição</th><th>Forma</th><th class="num">Valor</th><th>Status</th><th></th></tr></thead><tbody>
+  ${list.map(p=>{const st=pagStatus(p);return `<tr>${sel?`<td>${p.status==="pendente"?`<input type="checkbox" class="pagSel" data-id="${esc(p.id)}" aria-label="Selecionar" ${ss.has(p.id)?"checked":""}>`:""}</td>`:""}<td class="num">${fmtDate(p.vencimento)}</td>${showCli?`<td><a href="#clientes" data-act="openCli" data-id="${esc(p.clienteId)}">${esc(cli(p.clienteId)?.nome||"Cliente removida")}</a></td>`:""}
+    <td>${p.vendaId&&venda(p.vendaId)?`<a href="#pacotes" data-act="openVenda" data-id="${esc(p.vendaId)}">${esc(p.descricao||"Venda")}</a>`:esc(p.descricao||"")}${p.parcela?` <span style="color:var(--muted)">(${esc(p.parcela)})</span>`:""}${p.status==="validado"&&p.comprovante?`<br><small style="color:var(--muted)">Comprovante: ${esc(p.comprovante)}</small>`:""}</td>
+    <td>${esc(FORMAS[p.forma]||"—")}${p.formaPrevista&&p.formaPrevista!==p.forma&&recebido(p)?`<br><small style="color:var(--muted)">previsto ${esc(FORMAS[p.formaPrevista]||"")}</small>`:""}${canalTag(p)}</td><td class="num"><b>${BRL(p.valor)}</b></td><td><span class="pill ${st}">${st==="vencido"?`Vencido · ${diasAtraso(p.vencimento)}d`:esc(ST_PG[p.status]||p.status)}</span>${p.pagoEm?`<br><small style="color:var(--muted)">pago ${fmtDate(p.pagoEm)}</small>`:""}</td>
+    <td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">${p.status==="pendente"?`<button class="btn sm" data-act="pagar" data-id="${esc(p.id)}">Receber</button>${pode("pagamentos")&&mpOn()&&cobravelMP(p)?`<button class="btn sm ${p.cobranca?"":"ghost"}" data-act="cobrarOnline" data-id="${esc(p.id)}" title="Mercado Pago">${p.cobranca?"Cobrança enviada":"Cobrar online"}</button>`:""}`:""}${p.baixaAutomatica?`<span class="pill realizado" title="Baixa automática">${esc(p.baixaAutomatica.provedor==="mercadopago"?"Mercado Pago":p.baixaAutomatica.provedor)}</span>`:""}${p.status==="pago"?`<button class="btn sm primary" data-act="validar" data-id="${esc(p.id)}">Validar</button>`:""}${p.status!=="cancelado"?`<button class="btn sm ghost" data-act="editPag" data-id="${esc(p.id)}">Editar</button>`:""}</div></td></tr>`}).join("")}
+  </tbody></table></div>`}
+V.pagamentos=function(){const t=today();const list=pagsFiltradas();
+  const sum=a=>a.reduce((s,p)=>s+(+p.valor||0),0);
+  const cnt={abertos:S.pags.filter(p=>p.status==="pendente"),vencidos:S.pags.filter(p=>pagStatus(p)==="vencido"),validar:S.pags.filter(p=>p.status==="pago"),validados:S.pags.filter(p=>p.status==="validado")};
+  S.pagSel=S.pagSel.filter(id=>list.some(p=>p.id===id&&p.status==="pendente"));const selV=sum(S.pags.filter(p=>S.pagSel.includes(p.id)));
+  return `<div class="page-head"><div><h1>Contas a receber</h1><p>Fluxo: pendente → pago → validado (conferido no extrato ou na maquininha).</p></div><button class="btn primary" data-act="newPag">Nova cobrança</button></div>
+  <div class="kpis">
+    <div class="kpi"><label>Em aberto</label><b>${BRL(sum(cnt.abertos))}</b><small>${cnt.abertos.length} cobrança${cnt.abertos.length===1?"":"s"}</small></div>
+    <div class="kpi ${cnt.vencidos.length?"alert":""}"><label>Vencido</label><b>${BRL(sum(cnt.vencidos))}</b><small>${cnt.vencidos.length} cobrança${cnt.vencidos.length===1?"":"s"}</small></div>
+    <div class="kpi"><label>A validar</label><b>${BRL(sum(cnt.validar))}</b><small>${cnt.validar.length} pagamento${cnt.validar.length===1?"":"s"}</small></div>
+    <div class="kpi"><label>Validado no mês</label><b>${BRL(sum(cnt.validados.filter(p=>(p.pagoEm||"").startsWith(t.slice(0,7)))))}</b><small>${esc(monthName(t.slice(0,7)))}</small></div>
+  </div>
+  <div class="row" style="margin-bottom:8px"><div class="seg" style="overflow-x:auto;max-width:100%">${[["abertos","Em aberto"],["vencidos","Vencidos"],["validar","A validar"],["validados","Validados"],["cancelados","Cancelados"],["todos","Todos"]].map(([k,l])=>`<button class="${S.pagStatus===k?"on":""}" data-act="pagStatus" data-f="${k}">${l}</button>`).join("")}</div></div>
+  <div class="row" style="margin-bottom:12px"><select id="pagForma" style="width:auto" aria-label="Forma de pagamento"><option value="">Todas as formas</option>${Object.entries(FORMAS).map(([k,l])=>`<option value="${k}" ${S.pagForma===k?"selected":""}>${l}</option>`).join("")}</select>
+    <select id="pagDt" style="width:auto" aria-label="Filtrar datas por">${opt("venc","Por vencimento",S.pagDt==="venc")}${opt("pago","Por data de pagamento",S.pagDt==="pago")}</select><input type="date" id="pagDe" value="${esc(S.pagDe)}" aria-label="De" style="width:auto"><input type="date" id="pagAte" value="${esc(S.pagAte)}" aria-label="Até" style="width:auto">${S.pagDe||S.pagAte?`<button class="btn sm ghost" data-act="pagLimpa">Limpar datas</button>`:""}
+    <input type="search" id="pagQ" placeholder="Buscar cliente ou descrição" value="${esc(S.pagQ)}" style="max-width:240px">${S.dl?`<button class="btn sm" data-act="pagCsv">Exportar CSV</button>`:""}</div>
+  ${S.pagSel.length?`<div class="sel-bar"><span><b>${S.pagSel.length}</b> selecionada${S.pagSel.length>1?"s":""} · ${BRL(selV)}</span><button class="btn sm primary" data-act="pagLote">Receber em lote</button><button class="btn sm ghost" data-act="pagSelLimpa">Limpar seleção</button></div>`:""}
+  ${loading("pags")?`<div class="empty">Carregando…</div>`:pagTable(list,true,true)}${list.length?`<p style="margin:8px 0 0;color:var(--muted);font-size:.85rem">${list.length} cobrança${list.length===1?"":"s"} no filtro · total ${BRL(sum(list))}</p>`:""}`};
+function loteModal(){const ps=S.pags.filter(p=>S.pagSel.includes(p.id)&&p.status==="pendente");const tot=sumV(ps);
+  openModal({title:"Receber em lote",submit:"Marcar como pagas",
+    body:`<p style="margin:0">${ps.length} cobrança${ps.length>1?"s":""} · <b>${BRL(tot)}</b> · ${esc([...new Set(ps.map(p=>cli(p.clienteId)?.nome).filter(Boolean))].slice(0,4).join(", "))}</p>
+      <div class="fgrid">${fld("lt_d","Data do pagamento",`<input type="date" id="lt_d" name="pagoEm" value="${today()}">`)}${fld("lt_f","Forma",`<select id="lt_f" name="forma"><option value="">Manter a de cada cobrança</option>${Object.entries(FORMAS).map(([k,l])=>opt(k,l,false)).join("")}</select>`)}${contas().length?fld("lt_c","Entrou em",`<select id="lt_c" name="contaId"><option value="">Conta padrão da forma</option>${contas().map(c=>opt(c.id,c.nome,false)).join("")}</select>`):""}</div>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="val"> Já conferi no extrato (marcar como validadas)</label>`,
+    onSubmit:async fd=>{const v=fd.get("val")==="on";let k=0;for(const p of ps){const forma=fd.get("forma")||p.forma;if(await patch("pagamentos",p.id,{status:v?"validado":"pago",pagoEm:fd.get("pagoEm")||today(),forma,contaId:fd.get("contaId")||contaPadrao(forma),...(v?{validadoEm:today()}:{})}))k++}S.pagSel=[];toast(`${k} cobrança${k>1?"s":""} recebida${k>1?"s":""}`)}})}
+
+/* ----- Configurações ----- */
+V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacotesModelo=S.cfgDraft.pacotesModelo||[];S.cfgDraft.contas=S.cfgDraft.contas||[];S.cfgDraft.categoriasTxt=categorias().join("\n");S.cfgDraft.horarios=horarios();S.cfgDraft.permissoes=permissoes();S.cfgDraft.perfisComissao=S.cfgDraft.perfisComissao||[];S.cfgDraft.origensTxt=origens().join("\n");S.cfgDraft.campanhasTxt=campanhasMkt().join("\n");S.cfgDraft.site={...SITE_PADRAO,...(S.cfgDraft.site||{})}}const d=S.cfgDraft;const tab=S.cfgTab;
+  const tabs=[["clinica","Clínica e salas"],["equipe","Equipe e acesso"],["catalogo","Catálogo e preços"],["horarios","Horários e bloqueios"],["site","Site"],["midias","Mídias e campanhas"],["financeiro","Financeiro"],...(papelReal()==="admin"?[["integracoes","Integrações"],["seguranca","Segurança"]]:[])];
+  const pend=0;
+  let body="";
+  if(tab==="clinica"){
+    const rowS=(s,i)=>`<div class="cfg-row"><div class="row" style="flex-wrap:nowrap"><input type="text" id="cs_n_${i}" data-cfg="salas.${i}.nome" value="${esc(s.nome||"")}" placeholder="Sala"><input type="text" id="cs_e_${i}" data-cfg="salas.${i}.equipamento" value="${esc(s.equipamento||"")}" placeholder="Equipamento (ex.: Diodo 808 nm)"></div><button class="btn sm danger" data-act="cfgDel" data-k="salas" data-i="${i}">Remover</button></div>`;
+    body=`<div class="card"><h2 style="margin-bottom:12px">Clínica</h2><div class="field" style="max-width:360px"><label for="cfgNome">Nome exibido</label><input type="text" id="cfgNome" data-cfg="nome" value="${esc(d.nome||"")}"></div></div>
+    <div class="card"><div class="card-head"><h2>Salas e máquinas</h2><button class="btn sm" data-act="cfgAdd" data-k="salas">Adicionar</button></div>${d.salas.map(rowS).join("")||`<div class="empty">Nenhuma sala cadastrada.</div>`}</div>
+    <div class="card"><div class="card-head"><h2>Modelo de contrato</h2><button class="btn sm ghost" data-act="ctReset">Restaurar texto padrão</button></div>
+      <p style="margin:0 0 8px;color:var(--muted)">Campos trocados automaticamente: {clinica} {cliente} {cpf} {pacote} {areas} {sessoes} {valor} {pagamento} {validade} {data}. Revise o texto com seu advogado.</p>
+      <textarea id="cfgCt" data-cfg="contratoTexto" style="min-height:260px;font-size:.85rem">${esc(d.contratoTexto||CONTRATO_PADRAO)}</textarea></div>
+    <div class="card"><h2 style="margin-bottom:8px">Privacidade dos dados</h2><p style="margin:0;color:var(--muted);max-width:70ch">Os dados das clientes (incluindo anamnese, que é dado de saúde pela LGPD) ficam no banco deste app. Cada pessoa entra com login e senha próprios, e o servidor só entrega a cada função o que ela pode ver (por exemplo, o perfil de vendas não recebe os dados de saúde). Toda alteração fica registrada na aba Segurança.</p></div>`}
+  else if(tab==="equipe"){
+    const livres=d.profissionais.filter(p=>!p.userId&&p.ativo!==false);
+    const rowP=(p,i)=>`<div class="eq-row"><input type="color" id="cp_c_${i}" data-cfg="profissionais.${i}.cor" value="${esc(p.cor||"#0D7A72")}" aria-label="Cor na agenda">
+      <input type="text" id="cp_n_${i}" data-cfg="profissionais.${i}.nome" value="${esc(p.nome||"")}" placeholder="Nome">
+      <select id="cp_f_${i}" data-cfg="profissionais.${i}.funcao" aria-label="Função">${Object.entries(FUNCOES).map(([k,l])=>opt(k,l,funcaoOf(p)===k)).join("")}</select>
+      <input type="number" id="cp_m_${i}" data-cfg="profissionais.${i}.comissao" value="${esc(p.comissao??"")}" placeholder="Com. %" min="0" max="100" step="0.5" aria-label="Comissão em %">
+      <input type="text" id="cp_r_${i}" data-cfg="profissionais.${i}.registro" value="${esc(p.registro||"")}" placeholder="Registro (opcional)">
+      <button class="btn sm danger" data-act="cfgDel" data-k="profissionais" data-i="${i}">Remover</button>
+      <div class="eq-meta"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-cfgbool="profissionais.${i}.ativo" ${p.ativo!==false?"checked":""}> Ativa</label>
+        <span>${funcaoOf(p)==="aplicadora"?"Coluna na agenda":funcaoOf(p)==="agenda"?`<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-cfgbool="profissionais.${i}.soAvaliacao" ${p.soAvaliacao?"checked":""}> Só para avaliações</label>`:"Não aparece na agenda"}</span>
+        ${["aplicadora","agenda"].includes(funcaoOf(p))?`<button class="btn sm ghost" data-act="horProf" data-i="${i}">${p.horarioProprio?"Horário próprio":"Usa o horário da clínica"}</button>`:""}
+        ${funcaoOf(p)!=="agenda"?`<button class="btn sm ghost" data-act="dadosProf" data-i="${i}">Dados pessoais</button><select data-cfg="profissionais.${i}.perfilComissaoId" aria-label="Perfil de comissão" style="width:auto;font-size:.82rem;padding:4px 8px"><option value="">Comissão: % fixo</option>${(d.perfisComissao||[]).map(x=>opt(x.id,"Comissão: "+(x.nome||"perfil"),p.perfilComissaoId===x.id)).join("")}</select>`:""}
+        <span class="row">${loginCelula(p)}</span></div></div>`;
+    const perm=d.permissoes;
+    body=`<div class="card"><div class="card-head"><h2>Equipe</h2><button class="btn sm" data-act="cfgAdd" data-k="profissionais">Adicionar pessoa</button></div>
+      <p style="margin:0 0 6px;color:var(--muted)">Função define o que a pessoa vê. Aplicadoras aparecem na agenda. A comissão (%) ou o perfil de comissão é usado em Financeiro, Comissões. "Agenda extra" cria colunas como Encaixe ou Avaliação, sem ser uma pessoa.</p>
+      ${d.profissionais.map(rowP).join("")||`<div class="empty">Ninguém cadastrado ainda.</div>`}</div>
+    <div class="card"><div class="card-head"><h2>Perfis de comissão</h2><button class="btn sm" data-act="cfgAdd" data-k="perfisComissao">Adicionar perfil</button></div>
+      <p style="margin:0 0 8px;color:var(--muted)">Para comissão por faixa de valor. Uma faixa por linha, no formato <b>até 10000 = 2</b> e por último <b>acima = 3</b> (percentuais). A faixa vale para o total do mês da pessoa.</p>
+      ${(d.perfisComissao||[]).map((x,i)=>`<div class="cfg-row"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><input type="text" id="pc_n_${i}" data-cfg="perfisComissao.${i}.nome" value="${esc(x.nome||"")}" placeholder="Nome do perfil" style="max-width:220px"><textarea id="pc_f_${i}" data-cfg="perfisComissao.${i}.faixasTxt" placeholder="até 10000 = 2&#10;acima = 3" style="min-height:70px">${esc(x.faixasTxt||"")}</textarea></div><button class="btn sm danger" data-act="cfgDel" data-k="perfisComissao" data-i="${i}">Remover</button></div>`).join("")||`<div class="empty">Nenhum perfil. Sem perfil, vale o % fixo de cada pessoa.</div>`}</div>
+    ${loginsCard()}
+    <div class="card"><div class="card-head"><h2>Permissões por função</h2><span>Administração vê tudo</span></div>
+      <div class="tbl-wrap"><table class="perm"><thead><tr><th>Tela</th><th>Gerência</th><th>Vendas</th><th>Aplicadora</th></tr></thead><tbody>
+      <tr><td>Painel do dia</td><td>Sempre</td><td>Sempre</td><td>Sempre</td></tr>
+      ${MODULOS.map(([k,l])=>`<tr><td>${esc(l)}</td>${["gerente","vendas","aplicadora"].map(r=>`<td><input type="checkbox" data-cfgbool="permissoes.${r}.${k}" ${perm[r][k]?"checked":""} aria-label="${esc(l)} para ${esc(FUNCOES[r])}"></td>`).join("")}</tr>`).join("")}
+      </tbody></table></div>
+      <p style="margin:10px 0 0;color:var(--muted)">Use “Ver como” na barra lateral para conferir o que cada função enxerga.</p></div>`}
+  else if(tab==="catalogo"){
+    const rowA=(a,i)=>`<div class="cfg-row"><div class="row" style="flex-wrap:nowrap"><input type="text" id="ca_n_${i}" data-cfg="areas.${i}.nome" value="${esc(a.nome||"")}" placeholder="Área"><input type="number" id="ca_p_${i}" data-cfg="areas.${i}.preco" value="${esc(a.preco??"")}" placeholder="Preço" step="0.01" min="0" style="max-width:120px" aria-label="Preço por sessão avulsa"><input type="number" id="ca_d_${i}" data-cfg="areas.${i}.duracao" value="${esc(a.duracao??"")}" placeholder="Min" step="5" min="5" style="max-width:90px" aria-label="Duração em minutos"></div><button class="btn sm danger" data-act="cfgDel" data-k="areas" data-i="${i}">Remover</button></div>`;
+    const rowM=(m,i)=>{const avulso=(m.areas||[]).reduce((s,id)=>s+(+(d.areas.find(a=>a.id===id)?.preco)||0),0)*(+m.sessoes||0);const vista=+m.precoVista||0;
+      return `<div class="mod-row"><div class="fgrid" style="grid-template-columns:minmax(180px,2fr) 90px 130px 130px 100px auto;align-items:end">
+      ${fld(`cm_n_${i}`,"Nome do pacote",`<input type="text" id="cm_n_${i}" data-cfg="pacotesModelo.${i}.nome" value="${esc(m.nome||"")}" placeholder="Ex.: Axilas 10 sessões">`)}
+      ${fld(`cm_s_${i}`,"Sessões",`<input type="number" id="cm_s_${i}" data-cfg="pacotesModelo.${i}.sessoes" value="${esc(m.sessoes??"")}" min="1">`)}
+      ${fld(`cm_v_${i}`,"À vista (R$)",`<input type="number" id="cm_v_${i}" data-cfg="pacotesModelo.${i}.precoVista" value="${esc(m.precoVista??"")}" min="0" step="0.01">`)}
+      ${fld(`cm_p_${i}`,"Parcelado (R$)",`<input type="number" id="cm_p_${i}" data-cfg="pacotesModelo.${i}.precoPrazo" value="${esc(m.precoPrazo??"")}" min="0" step="0.01">`)}
+      ${fld(`cm_x_${i}`,"Até (x)",`<input type="number" id="cm_x_${i}" data-cfg="pacotesModelo.${i}.maxParcelas" value="${esc(m.maxParcelas??"")}" min="1" max="24">`)}
+      <button class="btn sm danger" data-act="cfgDel" data-k="pacotesModelo" data-i="${i}">Remover</button></div>
+      <div class="chips">${d.areas.map(a=>`<label class="chip"><input type="checkbox" data-cfgarr="pacotesModelo.${i}.areas" value="${esc(a.id)}" ${(m.areas||[]).includes(a.id)?"checked":""}><span>${esc(a.nome)}</span></label>`).join("")}</div>
+      ${avulso&&vista?`<small style="color:var(--muted)">Avulso sairia ${BRL(avulso)}; à vista dá ${Math.round((1-vista/avulso)*100)}% de desconto.</small>`:""}</div>`};
+    body=`<div class="card"><div class="card-head"><h2>Áreas e preço avulso</h2><span>preço por sessão avulsa · duração em minutos</span><button class="btn sm" data-act="cfgAdd" data-k="areas">Adicionar</button></div>${d.areas.map(rowA).join("")||`<div class="empty">Nenhuma área cadastrada.</div>`}</div>
+    <div class="card"><div class="card-head"><h2>Pacotes de venda (tabela de preços)</h2><button class="btn sm" data-act="cfgAdd" data-k="pacotesModelo">Adicionar pacote</button></div>
+      <p style="margin:0 0 6px;color:var(--muted)">Ao vender, escolha um destes pacotes e áreas, sessões e preço são preenchidos sozinhos. O preço parcelado vale para cartão, recorrente ou boleto em mais de 1x.</p>
+      ${d.pacotesModelo.map(rowM).join("")||`<div class="empty">Nenhum pacote de venda cadastrado.</div>`}</div>`}
+  else if(tab==="site"){const st=d.site;const url=location.origin+"/";const inp=(k,l,tipo="text",extra="")=>fld("cfs_"+k,l,`<input type="${tipo}" id="cfs_${k}" data-cfg="site.${k}" value="${esc(st[k]??"")}" ${extra}>`);
+    const vis=(lista,k)=>lista.filter(x=>String(x.nome||"").trim()).map(x=>`<label class="chip"><input type="checkbox" data-siteoculta="${k}" value="${esc(x.id)}" ${(st[k]||[]).includes(x.id)?"":"checked"}><span>${esc(x.nome)}</span></label>`).join("");
+    body=`<div class="card"><div class="card-head"><h2>Seu site</h2><a class="btn sm" href="${esc(url)}" target="_blank" rel="noopener">Abrir o site</a></div>
+      <p style="margin:0 0 10px;color:var(--muted);max-width:75ch">Endereço: <b>${esc(url)}</b>. As clientes veem as áreas e pacotes do Catálogo, compram pelo Mercado Pago e escolhem o horário nos horários livres da Agenda. Compras pagas entram sozinhas em <b>Vendas</b> (com a sessão confirmada na Agenda). Quem começa a compra e não paga vira <b>lead</b> no Comercial, com origem “Site”, para a equipe ligar.</p>
+      ${mpOn()?"":`<div class="note warn">O Mercado Pago ainda não está ligado (Integrações). Até lá, o carrinho do site envia o pedido pelo WhatsApp.</div>`}
+      <div class="row" style="gap:18px;margin-top:8px"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-cfgbool="site.ativo" ${st.ativo!==false?"checked":""}> Vendas pelo site ligadas</label>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-cfgbool="site.agendamentoClientes" ${st.agendamentoClientes!==false?"checked":""}> Clientes podem marcar as sessões do pacote pelo site</label></div></div>
+    <div class="card"><h2 style="margin-bottom:12px">Textos e contato</h2>
+      <div class="field"><label for="cfs_frase">Frase de apresentação</label><input type="text" id="cfs_frase" data-cfg="site.frase" value="${esc(st.frase||"")}" maxlength="180"></div>
+      <div class="field"><label for="cfs_sobre">Sobre a clínica (opcional)</label><textarea id="cfs_sobre" data-cfg="site.sobre" style="min-height:80px">${esc(st.sobre||"")}</textarea></div>
+      <div class="fgrid">${inp("whatsapp","WhatsApp","tel",'placeholder="(61) 90000-0000"')}${inp("telefone","Telefone fixo (opcional)","tel")}${inp("email","E-mail","email")}${inp("instagram","Instagram","text",'placeholder="@softlaser"')}</div>
+      <div class="fgrid">${inp("endereco","Endereço completo","text",'placeholder="Rua, número, bairro - Cidade/UF"')}${inp("mapa","Link do Google Maps (opcional)")}</div>
+      <div class="fgrid">${inp("razaoSocial","Razão social")}${inp("cnpj","CNPJ","text",'placeholder="00.000.000/0000-00"')}</div>
+      <p style="margin:6px 0 0;color:var(--muted)">Razão social, CNPJ e endereço aparecem no rodapé e nos termos. O Mercado Pago confere esses dados ao liberar a conta.</p></div>
+    <div class="card"><h2 style="margin-bottom:8px">O que aparece no site</h2><p style="margin:0 0 8px;color:var(--muted)">Desmarque o que não quer vender pelo site. Preços e nomes vêm de Catálogo e preços; áreas sem preço não aparecem.</p>
+      <h3 class="det-h">Pacotes</h3><div class="chips">${vis(d.pacotesModelo,"pacotesOcultos")||`<span style="color:var(--muted)">Nenhum pacote no catálogo.</span>`}</div>
+      <h3 class="det-h">Sessões avulsas por área</h3><div class="chips">${vis(d.areas,"areasOcultas")||`<span style="color:var(--muted)">Nenhuma área no catálogo.</span>`}</div></div>
+    <div class="card"><h2 style="margin-bottom:12px">Regras do agendamento pelo site</h2>
+      <div class="fgrid">${inp("antecedenciaHoras","Antecedência mínima (horas)","number",'min="0" step="1"')}${inp("diasAgenda","Mostrar agenda dos próximos (dias)","number",'min="1" max="120" step="1"')}${inp("reservaMinutos","Reserva enquanto paga (minutos)","number",'min="10" max="240" step="5"')}${inp("intervaloMinDias","Intervalo mínimo entre sessões (dias)","number",'min="0" step="1"')}${inp("passoMinutos","Horários de quantos em quantos minutos","number",'min="10" step="5"')}</div>
+      <p style="margin:6px 0 0;color:var(--muted)">O site usa os horários de atendimento, folgas e bloqueios da aba Horários e as aplicadoras ativas da Equipe. Sessões do site aparecem na Agenda com a observação “pelo site”.</p></div>`}
+  else if(tab==="midias"){body=`<div class="grid2"><div class="card"><h2 style="margin-bottom:8px">Mídias (como conheceu)</h2><p style="margin:0 0 8px;color:var(--muted)">Uma por linha. Usadas no cadastro de clientes e leads.</p><textarea id="cfgOri" data-cfg="origensTxt" style="min-height:220px">${esc(d.origensTxt||"")}</textarea></div>
+      <div class="card"><h2 style="margin-bottom:8px">Campanhas</h2><p style="margin:0 0 8px;color:var(--muted)">Uma por linha (ex.: Campanha paga Instagram novembro). Permite saber qual ação trouxe cada cliente.</p><textarea id="cfgCamp" data-cfg="campanhasTxt" style="min-height:220px">${esc(d.campanhasTxt||"")}</textarea></div></div>`}
+  else if(tab==="financeiro"){
+    const rowC=(c,i)=>`<div class="cfg-row"><div class="row" style="flex-wrap:nowrap"><input type="text" id="cc_n_${i}" data-cfg="contas.${i}.nome" value="${esc(c.nome||"")}" placeholder="Nome (ex.: Banco, Caixa, PagoLivre)"><select id="cc_t_${i}" data-cfg="contas.${i}.tipo" style="max-width:200px" aria-label="Tipo">${Object.entries(TIPOS_CONTA).map(([k,l])=>opt(k,l,c.tipo===k)).join("")}</select><input type="number" id="cc_s_${i}" data-cfg="contas.${i}.saldoInicial" value="${esc(c.saldoInicial??"")}" placeholder="Saldo inicial" step="0.01" style="max-width:140px" aria-label="Saldo inicial"></div><button class="btn sm danger" data-act="cfgDel" data-k="contas" data-i="${i}">Remover</button></div>`;
+    body=`<div class="card"><h2 style="margin-bottom:12px">Meta mensal de faturamento</h2><div class="field" style="max-width:240px"><label for="cfgMeta">Meta (R$)</label><input type="number" id="cfgMeta" data-cfg="metaMensal" value="${esc(d.metaMensal??"")}" min="0" step="100"></div><p style="margin:8px 0 0;color:var(--muted)">Comparada com as vendas e sessões avulsas do mês no painel e no Financeiro.</p><div class="fgrid" style="margin-top:12px;max-width:520px"><div class="field"><label for="cfgTroco">Troco inicial padrão do caixa (R$)</label><input type="number" id="cfgTroco" data-cfg="trocoInicial" value="${esc(d.trocoInicial??"")}" min="0" step="10"></div><div class="field"><label for="cfgIntv">Intervalo entre sessões (dias)</label><input type="number" id="cfgIntv" data-cfg="intervaloSessoes" value="${esc(d.intervaloSessoes??30)}" min="7" step="1"></div></div><p style="margin:8px 0 0;color:var(--muted)">O intervalo é usado no relatório Previsão de agendamento.</p></div>
+    <div class="card"><div class="card-head"><h2>Contas</h2><button class="btn sm" data-act="cfgAdd" data-k="contas">Adicionar conta</button></div><p style="margin:0 0 8px;color:var(--muted)">Onde o dinheiro entra e sai: gaveta do caixa, conta do banco, maquininha ou gateway (ex.: PagoLivre). Cada recebimento e despesa pode indicar a conta.</p>${d.contas.map(rowC).join("")||`<div class="empty">Nenhuma conta cadastrada.</div>`}</div>
+    <div class="card"><h2 style="margin-bottom:8px">Categorias de despesa</h2><p style="margin:0 0 8px;color:var(--muted)">Uma por linha.</p><textarea id="cfgCats" data-cfg="categoriasTxt" style="min-height:220px">${esc(d.categoriasTxt||"")}</textarea></div>`}
+  else if(tab==="horarios"){const h=d.horarios;
+    const blqs=[...S.bloqueios].filter(b=>(b.semanal&&!b.dataFim)||(b.dataFim||b.data)>=today()).sort((x,y)=>x.data.localeCompare(y.data));
+    body=`<div class="card"><h2 style="margin-bottom:10px">Horário de atendimento</h2>
+      ${[1,2,3,4,5,6,0].map(i=>`<div class="hr-row"><b>${DIAS[i]}</b><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-cfgbool="horarios.${i}.aberto" ${h[i].aberto?"checked":""}> Aberto</label>
+        <input type="time" id="hr_i_${i}" data-cfg="horarios.${i}.ini" value="${esc(h[i].ini)}" step="900" aria-label="Abre às" ${h[i].aberto?"":"disabled"}><input type="time" id="hr_f_${i}" data-cfg="horarios.${i}.fim" value="${esc(h[i].fim)}" step="900" aria-label="Fecha às" ${h[i].aberto?"":"disabled"}><input type="time" id="hr_pi_${i}" data-cfg="horarios.${i}.pausaIni" value="${esc(h[i].pausaIni||"")}" step="900" aria-label="Pausa de" title="Início da pausa (opcional)" ${h[i].aberto?"":"disabled"}><input type="time" id="hr_pf_${i}" data-cfg="horarios.${i}.pausaFim" value="${esc(h[i].pausaFim||"")}" step="900" aria-label="Pausa até" title="Fim da pausa (opcional)" ${h[i].aberto?"":"disabled"}></div>`).join("")}
+      <p style="margin:8px 0 0;color:var(--muted)">Colunas: abre, fecha e, se houver, início e fim da pausa (almoço). Fora desse horário a agenda fica listrada. Cada aplicadora pode ter horário próprio em Equipe.</p></div>
+    <div class="card"><div class="card-head"><h2>Bloqueios e folgas</h2><button class="btn sm" data-act="newBlk">Novo bloqueio</button></div>
+      <p style="margin:0 0 6px;color:var(--muted)">Feriados, manutenção da máquina, folga ou curso de uma aplicadora. Salvos na hora, não precisam do botão Salvar.</p>
+      ${blqs.length?`<div class="list">${blqs.map(b=>`<div class="li"><div class="who"><b>${esc(b.motivo||"Bloqueio")}</b><small>${b.semanal?`Toda ${DIAS[parseYmd(b.data).getDay()].toLowerCase()}, desde ${fmtDate(b.data)}${b.dataFim?" até "+fmtDate(b.dataFim):""}`:`${fmtDate(b.data)}${b.dataFim&&b.dataFim!==b.data?" a "+fmtDate(b.dataFim):""}`} · ${b.diaInteiro?"dia inteiro":esc(b.horaIni+" às "+b.horaFim)} · ${b.profissionalId?esc(prof(b.profissionalId)?.nome||"profissional removida"):"clínica toda"}</small></div><button class="btn sm ghost" data-act="openBlk" data-id="${esc(b.id)}">Editar</button></div>`).join("")}</div>`:`<div class="empty">Nenhum bloqueio futuro.</div>`}</div>`}
+  else if(tab==="integracoes")body=integracoesTab();
+  else if(tab==="seguranca")body=segurancaTab();
+  const semSalvar=tab==="integracoes"||tab==="seguranca";
+  return `<div class="page-head"><div><h1>Configurações</h1><p>Clínica, equipe, catálogo e horários usados em todo o sistema.</p></div>${semSalvar?"":`<div class="row"><button class="btn" data-act="cfgReset">Descartar alterações</button><button class="btn primary" data-act="cfgSave">Salvar configurações</button></div>`}</div>
+  <div class="tabs" role="tablist" style="margin-top:0">${tabs.map(([k,l])=>`<button role="tab" class="${tab===k?"on":""}" data-act="cfgTab" data-t="${k}">${esc(l)}${k==="equipe"&&pend?` <span class="badge">${pend}</span>`:""}</button>`).join("")}</div>
+  <div class="stack">${body}</div>`};
+
+/* ----- Financeiro ----- */
+V.financeiro=function(){const t=today(),mes=S.finMes||mesAtual();const tab=S.finTab;
+  const tabs=[["resumo","Resumo"],["caixa","Caixa do dia"],["pagar","Contas a pagar"],["inad","Inadimplência"],["comissoes","Comissões"],["dre","DRE"],["fornecedores","Fornecedores"],["notas","Notas fiscais"],["contas","Contas e extrato"]];
+  let body="";
+  if(tab==="resumo"){const vend=vendasDe(mes);const fat=sumV(vend);const fatDz=sumV(vend.filter(p=>mes===mesAtual()&&mesmaDezena(p.criadoEm,t)));
+    const avul=S.pags.filter(p=>p.agendamentoId&&(p.criadoEm||"").startsWith(mes));const fatTot=fat+sumV(avul);
+    const rec=S.pags.filter(p=>recebido(p)&&(p.pagoEm||"").startsWith(mes));const recDz=rec.filter(p=>mes===mesAtual()&&mesmaDezena(p.pagoEm,t));
+    const pend=S.pags.filter(p=>p.status==="pendente");const inad=pend.filter(p=>p.vencimento&&p.vencimento<t);
+    const dsp=S.despesas.filter(d=>(d.vencimento||"").startsWith(mes));const dspPg=S.despesas.filter(d=>d.status==="pago"&&(d.pagoEm||"").startsWith(mes));
+    const nv=vend.length;const vistaV=vend.filter(p=>S.pags.filter(x=>x.pacoteId===p.id).length<=1);
+    const meta=+S.config.metaMensal||0;const pct=meta?Math.min(100,fatTot/meta*100):0;
+    const formas=Object.keys(FORMAS).map(k=>{const all=S.pags.filter(p=>p.forma===k);return[k,sumV(all.filter(p=>p.status==="pendente")),sumV(rec.filter(p=>p.forma===k)),sumV(inad.filter(p=>p.forma===k)),sumV(all.filter(p=>p.status==="pendente"&&(!p.vencimento||p.vencimento>=t)))]}).filter(r=>r.slice(1).some(Boolean));
+    const ult=new Date(+mes.slice(0,4),+mes.slice(5,7),0).getDate();const dias=[...Array(ult)].map((_,i)=>`${mes}-${pad(i+1)}`);
+    const porDia=dias.map(d=>[d,sumV(rec.filter(p=>p.pagoEm===d)),sumV(S.pags.filter(p=>p.status==="pendente"&&p.vencimento===d))]);const mx=Math.max(1,...porDia.map(x=>Math.max(x[1],x[2])));
+    body=`<div class="kpis">
+      <div class="kpi"><label>Faturamento</label><b>${BRL(fatTot)}</b><small>Vendas ${BRL(fat)} · avulsas ${BRL(sumV(avul))}${mes===mesAtual()?` · dezena ${BRL(fatDz)}`:""}</small></div>
+      <div class="kpi"><label>Recebido</label><b>${BRL(sumV(rec))}</b><small>${rec.length} pagamento${rec.length===1?"":"s"}${mes===mesAtual()?` · dezena ${BRL(sumV(recDz))}`:""}</small></div>
+      <div class="kpi ${inad.length?"alert":""}"><label>Inadimplência</label><b>${BRL(sumV(inad))}</b><small>${inad.length} parcela${inad.length===1?"":"s"} vencida${inad.length===1?"":"s"}</small></div>
+      <div class="kpi"><label>Despesas</label><b>${BRL(sumV(dsp))}</b><small>pagas ${BRL(sumV(dspPg))}</small></div>
+      <div class="kpi"><label>Resultado de caixa</label><b class="${sumV(rec)-sumV(dspPg)<0?"neg":""}">${BRL(sumV(rec)-sumV(dspPg))}</b><small>recebido menos despesas pagas</small></div>
+      <div class="kpi"><label>Ticket médio</label><b>${BRL(nv?fat/nv:0)}</b><small>${nv} venda${nv===1?"":"s"} · ${vistaV.length} à vista</small></div></div>
+    <div class="grid2" style="margin-bottom:16px">
+      <div class="card"><div class="card-head"><h2>Meta mensal</h2>${meta?`<span>${Math.round(fatTot/meta*100)}%</span>`:`<button class="btn sm" data-act="cfgGo" data-t="financeiro">Definir meta</button>`}</div>${meta?`<p style="margin:0 0 8px"><b class="num">${BRL(fatTot)}</b> de ${BRL(meta)}</p><div class="meta-bar ${fatTot>=meta?"ok":""}"><i style="width:${pct}%"></i></div>${fatTot<meta?`<small style="color:var(--muted)">Faltam ${BRL(meta-fatTot)}</small>`:""}`:`<div class="empty">Sem meta definida.</div>`}</div>
+      <div class="card"><div class="card-head"><h2>Recebimentos por dia</h2><span>cheio: recebido · claro: previsto em aberto</span></div>
+        <div class="chart-bars">${porDia.map(([d,r,e])=>`<div class="${r?"":"fut"}" style="height:${Math.max(r,e)/mx*100}%" title="${fmtDate(d)}: recebido ${BRL(r)}${e?`, previsto ${BRL(e)}`:""}"></div>`).join("")}</div><div class="chart-x"><span>1</span><span>${Math.round(ult/2)}</span><span>${ult}</span></div></div></div>
+      <div class="card"><div class="card-head"><h2>Carteira por forma</h2><span>${esc(monthName(mes))}</span></div>
+        ${formas.length?`<div style="overflow-x:auto"><table><thead><tr><th>Forma</th><th class="num">Carteira</th><th class="num">Recebido</th><th class="num">Inadimplente</th><th class="num">A receber</th></tr></thead><tbody>${formas.map(([k,c,r,i,a])=>`<tr><td>${esc(FORMAS[k])}</td><td class="num">${BRL(c)}</td><td class="num">${BRL(r)}</td><td class="num ${i?"neg":""}">${BRL(i)}</td><td class="num">${BRL(a)}</td></tr>`).join("")}</tbody></table></div><p style="margin:8px 0 0;color:var(--muted);font-size:.82rem">Carteira: tudo que está em aberto nessa forma. Recebido: neste mês.</p>`:`<div class="empty">Sem cobranças registradas.</div>`}</div>`}
+  else if(tab==="caixa"){const d=S.finDate;const fech=S.fechamentos.find(f=>f.id===d);
+    const ent=S.pags.filter(p=>recebido(p)&&p.pagoEm===d);const sai=S.despesas.filter(x=>x.status==="pago"&&x.pagoEm===d);
+    const porForma=Object.keys(FORMAS).map(k=>[k,sumV(ent.filter(p=>p.forma===k)),sumV(sai.filter(x=>x.forma===k))]).filter(r=>r[1]||r[2]);
+    const troco=S.cxTroco??(+S.config.trocoInicial||0);const dinEsp=troco+sumV(ent.filter(p=>p.forma==="dinheiro"))-sumV(sai.filter(x=>x.forma==="dinheiro"));
+    body=`<div class="row" style="margin-bottom:12px"><button class="btn sm" data-act="finDay" data-d="-1" aria-label="Dia anterior">‹</button><input type="date" id="finDate" value="${d}" style="width:auto"><button class="btn sm" data-act="finDay" data-d="1" aria-label="Próximo dia">›</button><span class="ag-date grow">${esc(fmtDateLong(d))}</span>${fech?`<span class="pill realizado">Caixa fechado</span>`:""}</div>
+    <div class="kpis"><div class="kpi"><label>Entradas</label><b>${BRL(sumV(ent))}</b><small>${ent.length} recebimento${ent.length===1?"":"s"}</small></div><div class="kpi"><label>Saídas</label><b>${BRL(sumV(sai))}</b><small>${sai.length} despesa${sai.length===1?"":"s"}</small></div><div class="kpi"><label>Saldo do dia</label><b class="${sumV(ent)-sumV(sai)<0?"neg":""}">${BRL(sumV(ent)-sumV(sai))}</b></div><div class="kpi"><label>Dinheiro esperado na gaveta</label><b>${BRL(fech?fech.dinheiroEsperado:dinEsp)}</b><small>troco inicial + entradas − saídas em dinheiro</small></div></div>
+    <div class="grid2"><div class="card"><div class="card-head"><h2>Movimentos</h2></div>${ent.length||sai.length?`<div class="list">${ent.map(p=>`<div class="li"><div class="who"><b>${esc(cli(p.clienteId)?.nome||"Cliente")}</b><small>${esc(FORMAS[p.forma]||"—")} · ${esc(p.descricao||"")}${p.status==="pago"?" · a validar":""}</small></div><span class="num pos">+ ${BRL(p.valor)}</span></div>`).join("")}${sai.map(x=>`<div class="li"><div class="who"><b>${esc(x.descricao)}</b><small>${esc(FORMAS[x.forma]||"—")} · ${esc(x.categoria||"")}</small></div><span class="num neg">− ${BRL(x.valor)}</span></div>`).join("")}</div>`:`<div class="empty">Nenhum movimento neste dia.</div>`}</div>
+      <div class="stack"><div class="card"><div class="card-head"><h2>Por forma</h2></div>${porForma.length?`<table><thead><tr><th>Forma</th><th class="num">Entradas</th><th class="num">Saídas</th></tr></thead><tbody>${porForma.map(([k,e,o])=>`<tr><td>${esc(FORMAS[k])}</td><td class="num">${BRL(e)}</td><td class="num">${BRL(o)}</td></tr>`).join("")}<tr class="tot"><td>Total</td><td class="num">${BRL(sumV(ent))}</td><td class="num">${BRL(sumV(sai))}</td></tr></tbody></table>`:`<div class="empty">—</div>`}</div>
+      <div class="card"><div class="card-head"><h2>Fechamento</h2></div>${fech?`<dl class="dl"><div><dt>Fechado em</dt><dd>${esc(new Date(fech.fechadoEm).toLocaleString("pt-BR"))}</dd></div>${fech.troco!=null?`<div><dt>Troco inicial</dt><dd>${BRL(fech.troco)}</dd></div>`:""}<div><dt>Dinheiro contado</dt><dd>${BRL(fech.contado)}</dd></div><div><dt>Diferença</dt><dd class="${fech.diferenca?"neg":""}">${BRL(fech.diferenca)}</dd></div><div><dt>Total do dia</dt><dd>${BRL(fech.saldo)}</dd></div></dl>${fech.obs?`<p style="margin:10px 0 0">${esc(fech.obs)}</p>`:""}<div class="row" style="margin-top:12px"><button class="btn sm ghost" data-act="reabrirCaixa">Reabrir caixa</button></div>`:
+        `<div class="field" style="margin-bottom:10px"><label for="cxTroco">Troco inicial (R$)</label><input type="number" id="cxTroco" step="0.01" min="0" value="${troco.toFixed(2)}"></div><div class="field" style="margin-bottom:10px"><label for="cxCont">Dinheiro contado na gaveta (R$)</label><input type="number" id="cxCont" step="0.01" min="0" value="${dinEsp.toFixed(2)}"></div><div class="field" style="margin-bottom:10px"><label for="cxObs">Observação</label><input type="text" id="cxObs" placeholder="Ex.: sangria de R$ 200 para o cofre"></div><button class="btn primary" data-act="fecharCaixa">Fechar caixa do dia</button>`}</div></div></div>`}
+  else if(tab==="pagar"){const f=S.finDesp;const fs={abertas:x=>x.status==="pendente",vencidas:x=>despStatus(x)==="vencido",pagas:x=>x.status==="pago"&&(x.pagoEm||"").startsWith(mes),todas:()=>true};
+    const list=S.despesas.filter(fs[f]).sort((a,b)=>f==="pagas"?(b.pagoEm||"").localeCompare(a.pagoEm||""):(a.vencimento||"").localeCompare(b.vencimento||""));
+    const abMes=S.despesas.filter(x=>x.status==="pendente"&&(x.vencimento||"").startsWith(mes));const venc=S.despesas.filter(x=>despStatus(x)==="vencido");const prox7=S.despesas.filter(x=>x.status==="pendente"&&x.vencimento>=t&&x.vencimento<=addDays(t,7));
+    const porCat={};S.despesas.filter(x=>(x.vencimento||"").startsWith(mes)).forEach(x=>{porCat[x.categoria||"Outros"]=(porCat[x.categoria||"Outros"]||0)+(+x.valor||0)});const mxc=Math.max(1,...Object.values(porCat));
+    body=`<div class="kpis"><div class="kpi ${venc.length?"alert":""}"><label>Vencidas</label><b>${BRL(sumV(venc))}</b><small>${venc.length} conta${venc.length===1?"":"s"}</small></div><div class="kpi"><label>Próximos 7 dias</label><b>${BRL(sumV(prox7))}</b><small>${prox7.length} conta${prox7.length===1?"":"s"}</small></div><div class="kpi"><label>A pagar em ${esc(monthName(mes))}</label><b>${BRL(sumV(abMes))}</b></div><div class="kpi"><label>Pagas em ${esc(monthName(mes))}</label><b>${BRL(sumV(S.despesas.filter(fs.pagas)))}</b></div></div>
+    <div class="row" style="margin-bottom:12px"><div class="seg">${[["abertas","A pagar"],["vencidas","Vencidas"],["pagas","Pagas no mês"],["todas","Todas"]].map(([k,l])=>`<button class="${f===k?"on":""}" data-act="finDesp" data-f="${k}">${l}</button>`).join("")}</div><span class="grow"></span><button class="btn primary" data-act="newDesp">Nova despesa</button></div>
+    <div class="grid2"><div>${list.length?`<div class="tbl-wrap"><table><thead><tr><th>Vencimento</th><th>Descrição</th><th>Categoria</th><th class="num">Valor</th><th>Status</th><th></th></tr></thead><tbody>${list.map(x=>{const st=despStatus(x);return `<tr><td class="num">${fmtDate(x.vencimento)}</td><td>${esc(x.descricao)}${x.fornecedor?`<br><small style="color:var(--muted)">${esc(x.fornecedor)}</small>`:""}</td><td>${esc(x.categoria||"")}</td><td class="num"><b>${BRL(x.valor)}</b></td>
+      <td><span class="pill ${st==="pago"?"realizado":st==="vencido"?"vencido":"pendente"}">${st==="pago"?"Paga":st==="vencido"?"Vencida":"A pagar"}</span>${x.pagoEm?`<br><small style="color:var(--muted)">${fmtDate(x.pagoEm)}</small>`:""}</td><td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">${x.status==="pendente"?`<button class="btn sm primary" data-act="pagarDesp" data-id="${esc(x.id)}">Pagar</button>`:""}<button class="btn sm ghost" data-act="openDesp" data-id="${esc(x.id)}">Editar</button></div></td></tr>`}).join("")}</tbody></table></div>`:`<div class="card empty"><b>Nenhuma conta aqui</b>Lance aluguel, energia, insumos e salários para acompanhar o que sai.</div>`}</div>
+      <div class="card"><div class="card-head"><h2>Por categoria</h2><span>${esc(monthName(mes))}</span></div>${Object.keys(porCat).length?Object.entries(porCat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="hbar"><span>${esc(k)}</span><div class="bar"><i style="width:${v/mxc*100}%"></i></div><span>${BRL(v)}</span></div>`).join(""):`<div class="empty">Sem despesas no mês.</div>`}</div></div>`}
+  else if(tab==="inad"){const venc=S.pags.filter(p=>p.status==="pendente"&&p.vencimento&&p.vencimento<t);const grp={};venc.forEach(p=>{(grp[p.clienteId]=grp[p.clienteId]||[]).push(p)});
+    const rows=Object.entries(grp).map(([cid,ps])=>({cid,ps,tot:sumV(ps),dias:Math.max(...ps.map(p=>diasAtraso(p.vencimento)))})).sort((a,b)=>b.dias-a.dias);
+    const faixa=[["1 a 15 dias",1,15],["16 a 30 dias",16,30],["31 a 60 dias",31,60],["Mais de 60 dias",61,1e9]].map(([l,a,b])=>[l,sumV(venc.filter(p=>{const d=diasAtraso(p.vencimento);return d>=a&&d<=b}))]);
+    body=`<div class="kpis"><div class="kpi alert"><label>Total vencido</label><b>${BRL(sumV(venc))}</b><small>${venc.length} parcela${venc.length===1?"":"s"}</small></div><div class="kpi"><label>Clientes</label><b>${rows.length}</b><small>com algo vencido</small></div>${faixa.map(([l,v])=>`<div class="kpi"><label>${l}</label><b>${BRL(v)}</b></div>`).join("")}</div>
+    ${rows.length?`<div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th class="num">Parcelas</th><th class="num">Valor</th><th class="num">Maior atraso</th><th>Formas</th><th></th></tr></thead><tbody>${rows.map(r=>{const c=cli(r.cid);const msg=`Olá, ${(c?.nome||"").split(" ")[0]}! Tudo bem? Aqui é da ${S.config.nome||"clínica"}. Identificamos ${r.ps.length>1?r.ps.length+" parcelas":"uma parcela"} em aberto no valor total de ${BRL(r.tot)}, com vencimento desde ${fmtDate(r.ps.map(p=>p.vencimento).sort()[0])}. Podemos te ajudar a regularizar? Se já pagou, por favor desconsidere e nos envie o comprovante.`;const wa=waTo(c?.tel,msg);
+      return `<tr><td><a href="#clientes" data-act="openCli" data-id="${esc(r.cid)}">${esc(c?.nome||"Cliente removida")}</a></td><td class="num">${r.ps.length}</td><td class="num"><b>${BRL(r.tot)}</b></td><td class="num ${r.dias>30?"neg":""}">${r.dias} dias</td><td>${esc([...new Set(r.ps.map(p=>FORMAS[p.forma]||"—"))].join(", "))}</td><td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">Cobrar no WhatsApp</a>`:""}<button class="btn sm primary" data-act="pagar" data-id="${esc(r.ps.sort((a,b)=>a.vencimento.localeCompare(b.vencimento))[0].id)}">Receber a mais antiga</button></div></td></tr>`}).join("")}</tbody></table></div>`:`<div class="card empty"><b>Nenhuma parcela vencida</b>Tudo em dia.</div>`}`}
+  else if(tab==="comissoes"){const de=mes+"-01",ate=fimMes(mes);
+    const rows=comissionados().map(m=>{const r=comissaoCalc(m,de,ate);const f=S.comissoes.find(c=>c.id===`${mes}_${m.id}`);return{m,r,f}});
+    const tot=rows.reduce((s,x)=>s+(x.f?+x.f.valor:x.r.valor),0);const pago=rows.filter(x=>comStatus(x.f)==="paga").reduce((s,x)=>s+(+x.f.valor||0),0);const abertas=rows.filter(x=>!x.f&&x.r.valor>0).length;
+    body=`<div class="kpis"><div class="kpi"><label>Comissões de ${esc(monthName(mes))}</label><b>${BRL(tot)}</b><small>${rows.length} pessoa${rows.length===1?"":"s"}</small></div><div class="kpi"><label>Pagas</label><b>${BRL(pago)}</b></div><div class="kpi"><label>A pagar</label><b>${BRL(tot-pago)}</b></div></div>${abertas?`<div class="row" style="margin-bottom:12px"><span class="grow" style="color:var(--muted)">${abertas} comissão${abertas>1?"ões":""} em aberto neste mês.</span><button class="btn" data-act="comFecharTodas">Fechar todas e lançar em contas a pagar</button></div>`:""}
+    <div class="card" style="margin-bottom:16px"><div class="row"><label for="comBase" style="font-weight:600">Comissão de vendas calculada sobre</label><select id="comBase" style="width:auto">${opt("venda","o valor vendido no mês",baseComissao()==="venda")}${opt("recebido","o valor recebido no mês",baseComissao()==="recebido")}</select></div><p style="margin:8px 0 0;color:var(--muted)">Aplicadoras recebem sobre as sessões realizadas no mês: valor do pacote dividido pelo número de sessões, ou o valor da sessão avulsa. O percentual de cada pessoa fica em Configurações, Equipe.</p></div>
+    ${rows.length?`<div class="tbl-wrap"><table><thead><tr><th>Pessoa</th><th>Base</th><th class="num">Valor base</th><th class="num">%</th><th class="num">Comissão</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(({m,r,f})=>{const v=f?+f.valor:r.valor;const mudou=f&&f.status!=="pago"&&Math.abs(f.valor-r.valor)>.009;
+      return `<tr><td><b>${esc(m.nome)}</b><br><small style="color:var(--muted)">${esc(FUNCOES[funcaoOf(m)])}</small></td><td>${esc(tipoBaseTxt(f?f.base:r.tipo,f?(f.itens||[]).length:r.itens.length))}</td><td class="num">${BRL(f?f.valorBase:r.base)}</td><td class="num">${esc(f?f.pct:r.pct)}%</td><td class="num"><b>${BRL(v)}</b>${mudou?`<br><small class="neg">hoje daria ${BRL(r.valor)}</small>`:""}</td>
+      <td>${(()=>{const cs=comStatus(f);const dp=f?.despesaId&&S.despesas.find(x=>x.id===f.despesaId);return `<span class="pill ${cs==="paga"?"realizado":cs==="apagar"?"atencao":cs==="fechada"?"confirmado":"pendente"}">${{paga:"Paga",apagar:"Em contas a pagar",fechada:"Fechada",aberta:"Aberta"}[cs]}</span>${cs==="apagar"&&dp?`<br><small style="color:var(--muted)">vence ${fmtDate(dp.vencimento)}</small>`:f?.pagoEm||dp?.pagoEm?`<br><small style="color:var(--muted)">${fmtDate(f.pagoEm||dp.pagoEm)}</small>`:""}${+f?.bonus?`<br><small style="color:var(--muted)">inclui bônus ${BRL(f.bonus)}</small>`:""}`})()}</td>
+      <td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end"><button class="btn sm ghost" data-act="comDet" data-id="${esc(m.id)}">Detalhes</button>${!f?`<button class="btn sm" data-act="comFechar" data-id="${esc(m.id)}" ${r.valor>0?"":"disabled"}>Fechar</button>`:f.status!=="pago"?`${comStatus(f)!=="paga"?`<button class="btn sm ghost" data-act="comReabrir" data-id="${esc(f.id)}">Reabrir</button>${comStatus(f)==="fechada"?`<button class="btn sm" data-act="comConta" data-id="${esc(f.id)}">Lançar a pagar</button>`:""}<button class="btn sm primary" data-act="comPagar" data-id="${esc(f.id)}">Pagar</button>`:""}`:""}</div></td></tr>`}).join("")}</tbody></table></div>
+      <p style="margin:8px 0 0;color:var(--muted);font-size:.82rem">Fechar congela o valor do mês (com bonificação, se houver) e pode lançar a conta em Contas a pagar. Pagar dá baixa nessa conta, ou lança a despesa já paga, e entra no caixa e no DRE.</p>`:`<div class="card empty"><b>Ninguém com comissão</b>Defina o percentual de cada pessoa em Configurações, Equipe.<div class="row" style="justify-content:center;margin-top:10px"><button class="btn primary" data-act="cfgGo" data-t="equipe">Abrir equipe</button></div></div>`}`}
+  else if(tab==="dre"){const d=dreDados(mes);
+    body=`<div class="row" style="margin-bottom:12px"><span class="grow" style="color:var(--muted)">Regime de caixa: entra o que foi recebido e sai o que foi pago em cada mês.</span>${S.dl?`<button class="btn sm" data-act="dreCsv">Exportar CSV</button>`:""}</div>
+    <div class="tbl-wrap"><table class="dre"><thead><tr><th>Linha</th>${d.meses.map(m=>`<th class="num">${esc(monthName(m))}${m.slice(0,4)!==mes.slice(0,4)?" "+m.slice(0,4):""}</th>`).join("")}<th class="num">3 meses</th></tr></thead><tbody>${d.linhas.map(l=>`<tr class="${l.cls||""}"><td>${esc(l.nome)}</td>${l.v.map(x=>`<td class="num ${!l.pct&&x<0?"neg":""}">${l.pct?(x==null?"—":x.toFixed(1).replace(".",",")+"%"):BRL(x)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <p style="margin:8px 0 0;color:var(--muted);font-size:.82rem">Custos diretos: ${esc(CUSTOS().join(", "))}. Impostos: categoria “Impostos”. As demais categorias de despesa entram como operacionais. A última linha mostra o faturamento pela data da venda, para comparar.</p>`}
+  else if(tab==="fornecedores"){const ano=mes.slice(0,4);const fs=[...S.fornecedores].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));
+    const low=v=>String(v||"").trim().toLowerCase();const pagoF=n=>sumV(S.despesas.filter(x=>x.status==="pago"&&low(x.fornecedor)===low(n)&&(x.pagoEm||"").startsWith(ano)));
+    const soltos=[...new Set(S.despesas.map(x=>(x.fornecedor||"").trim()).filter(n=>n&&!S.fornecedores.some(f=>low(f.nome)===low(n))))];
+    body=`<div class="row" style="margin-bottom:12px"><span class="grow" style="color:var(--muted)">Quem fornece insumos, manutenção e serviços. Aparece como sugestão ao lançar uma despesa.</span><button class="btn primary" data-act="newForn">Novo fornecedor</button></div>
+    ${fs.length?`<div class="tbl-wrap"><table><thead><tr><th>Fornecedor</th><th>CNPJ / CPF</th><th>Contato</th><th>Categoria</th><th class="num">Pago em ${ano}</th><th></th></tr></thead><tbody>${fs.map(f=>{const wa=waTo(f.tel,"Olá!");return `<tr><td><b>${esc(f.nome)}</b>${f.obs?`<br><small style="color:var(--muted)">${esc(f.obs)}</small>`:""}</td><td>${esc(f.doc||"—")}</td><td>${esc(f.contato||"")}${f.tel?`<br><small>${esc(f.tel)}</small>`:""}${f.email?`<br><small>${esc(f.email)}</small>`:""}</td><td>${esc(f.categoria||"—")}</td><td class="num">${BRL(pagoF(f.nome))}</td><td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:""}<button class="btn sm ghost" data-act="openForn" data-id="${esc(f.id)}">Editar</button></div></td></tr>`}).join("")}</tbody></table></div>`:`<div class="card empty"><b>Nenhum fornecedor cadastrado</b>Cadastre quem vende gel e descartáveis, faz a manutenção da máquina e outros serviços.</div>`}
+    ${soltos.length?`<div class="card" style="margin-top:16px"><div class="card-head"><h2>Usados em despesas, sem cadastro</h2></div><div class="list">${soltos.map(n=>`<div class="li"><div class="who"><b>${esc(n)}</b></div><button class="btn sm" data-act="newForn" data-nome="${esc(n)}">Cadastrar</button></div>`).join("")}</div></div>`:""}`}
+  else if(tab==="notas"){const ps=S.pags.filter(p=>recebido(p)&&(p.pagoEm||"").startsWith(mes)).sort((a,b)=>b.pagoEm.localeCompare(a.pagoEm));const temNf=p=>p.nf&&(!p.nf.automatica||p.nf.status==="emitida");const sem=ps.filter(p=>!temNf(p)),com=ps.filter(temNf);
+    body=`<div class="kpis"><div class="kpi ${sem.length?"alert":""}"><label>A emitir</label><b>${BRL(sumV(sem))}</b><small>${sem.length} recebimento${sem.length===1?"":"s"}</small></div><div class="kpi"><label>Emitidas</label><b>${BRL(sumV(com))}</b><small>${com.length} nota${com.length===1?"":"s"}</small></div><div class="kpi"><label>Recebido no mês</label><b>${BRL(sumV(ps))}</b></div></div>
+    ${nfOn()&&S.config.nfse?.cnpj?(nfAmb()==="producao"?"":`<div class="note warn" style="margin-bottom:12px">A emissão está no <b>modo de teste</b>: as notas emitidas aqui não valem. A administração muda para Produção em Configurações → Integrações.</div>`):`<div class="note info" style="margin-bottom:12px">Para emitir a nota direto pelo sistema, a administração configura o certificado digital em Configurações → Integrações → Nota fiscal. Enquanto isso, registre aqui o número das notas emitidas por fora.</div>`}
+    <div class="row" style="margin-bottom:12px"><span class="grow"></span>${S.dl&&ps.length?`<button class="btn sm" data-act="nfCsv">Exportar CSV do mês</button>`:""}</div>
+    ${ps.length?`<div class="tbl-wrap"><table><thead><tr><th>Recebido</th><th>Cliente</th><th>Descrição</th><th>Forma</th><th class="num">Valor</th><th>Nota</th><th></th></tr></thead><tbody>${ps.map(p=>{const c=cli(p.clienteId);return `<tr><td class="num">${fmtDate(p.pagoEm)}</td><td>${esc(c?.nome||"Cliente removida")}${c&&!c.cpf?`<br><small class="neg">sem CPF no cadastro</small>`:""}</td><td>${esc(p.descricao||"")}${p.parcela?` (${esc(p.parcela)})`:""}</td><td>${esc(FORMAS[p.forma]||"—")}${canalTag(p)}</td><td class="num">${BRL(p.valor)}</td>
+      <td>${nfCelula(p)}</td><td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">${nfAcoes(p)}</div></td></tr>`}).join("")}</tbody></table></div>`:`<div class="card empty"><b>Nenhum recebimento no mês</b>As notas são controladas por recebimento.</div>`}`}
+  else{const cs=contas();const sel=S.finConta||cs[0]?.id||"";const c=conta(sel);
+    const semConta=movimentos("");
+    body=cs.length?`<div class="kpis">${cs.map(x=>`<div class="kpi" style="cursor:pointer;${x.id===sel?"border-color:var(--accent)":""}" data-act="finConta" data-id="${esc(x.id)}"><label>${esc(x.nome)}</label><b class="${saldoConta(x)<0?"neg":""}">${BRL(saldoConta(x))}</b><small>${esc(TIPOS_CONTA[x.tipo]||"")}</small></div>`).join("")}${semConta.length?`<div class="kpi" style="cursor:pointer;${sel==="_none"?"border-color:var(--accent)":""}" data-act="finConta" data-id="_none"><label>Sem conta definida</label><b>${BRL(semConta.reduce((s,m)=>s+m.valor,0))}</b><small>${semConta.length} movimentos</small></div>`:""}</div>
+    ${(()=>{const id=sel==="_none"?"":sel;const ms=movimentos(id);let run=sel==="_none"?0:(+c?.saldoInicial||0);const rows=ms.map(m=>{run+=m.valor;return{...m,run}}).reverse();
+      return `<div class="card"><div class="card-head"><h2>Extrato · ${esc(sel==="_none"?"sem conta":c?.nome||"")}</h2><span>saldo inicial ${BRL(sel==="_none"?0:c?.saldoInicial)}</span></div>${rows.length?`<div style="overflow-x:auto"><table><thead><tr><th>Data</th><th>Descrição</th><th>Forma</th><th class="num">Valor</th><th class="num">Saldo</th></tr></thead><tbody>${rows.slice(0,200).map(m=>`<tr><td class="num">${fmtDate(m.data)}</td><td>${esc(m.desc)}</td><td>${esc(FORMAS[m.forma]||"—")}</td><td class="num ${m.valor<0?"neg":"pos"}">${m.valor<0?"− ":"+ "}${BRL(Math.abs(m.valor))}</td><td class="num">${BRL(m.run)}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Nenhum movimento nesta conta.</div>`}</div>`})()}`
+    :`<div class="card empty"><b>Nenhuma conta cadastrada</b>Cadastre o caixa, sua conta bancária e a maquininha em Configurações para ver saldo e extrato de cada uma.<div class="row" style="justify-content:center;margin-top:10px"><button class="btn primary" data-act="cfgGo" data-t="financeiro">Cadastrar contas</button></div></div>`}
+  const monthSel=["resumo","pagar","comissoes","dre","notas"].includes(tab)?`<input type="month" id="finMes" value="${esc(mes)}" style="width:auto" aria-label="Mês">`:"";
+  return `<div class="page-head"><div><h1>Financeiro</h1><p>Faturamento, caixa, contas a pagar e inadimplência.</p></div><div class="row">${monthSel}<button class="btn" data-act="newDesp">Nova despesa</button></div></div>
+  <div class="tabs" role="tablist" style="margin-top:0">${tabs.map(([k,l])=>`<button role="tab" class="${tab===k?"on":""}" data-act="finTab" data-t="${k}">${esc(l)}${k==="inad"&&S.pags.some(p=>pagStatus(p)==="vencido")?` <span class="badge">${new Set(S.pags.filter(p=>pagStatus(p)==="vencido").map(p=>p.clienteId)).size}</span>`:""}</button>`).join("")}</div>${body}`};
+
+/* ----- Comercial ----- */
+function leadsFiltrados(){const q=S.comQ.trim().toLowerCase();const lim=S.ldPer==="7"?addDays(today(),-7):S.ldPer==="30"?addDays(today(),-30):S.ldPer==="mes"?mesAtual()+"-01":"";
+  return S.leads.filter(l=>(!S.comResp||l.responsavelId===S.comResp)&&(!S.ldEt||(l.etapa||"novo")===S.ldEt)&&(!S.ldTemp||l.temperatura===S.ldTemp)&&(!S.ldOri||l.origem===S.ldOri)&&(!lim||(l.criadoEm||"")>=lim)&&(!q||(l.nome||"").toLowerCase().includes(q)||digits(l.tel).includes(digits(q)||"x"))).sort((a,b)=>(b.criadoEm||"").localeCompare(a.criadoEm||""))}
+V.comercial=function(){const t=today();const per=S.comPer;const mes=mesAtual();
+  const leadsMes=S.leads.filter(l=>(l.criadoEm||"").startsWith(mes));const convMes=S.leads.filter(l=>(l.convertidoEm||"").startsWith(mes));
+  const vend=vendasDe("mes");const tot=vend.reduce((s,p)=>s+(+p.valor||0),0);
+  if(S.comTab==="vendas")S.comTab="funil";const tabs=[["funil","Funil de leads"],["lista","Lista de leads"],["orcamentos","Orçamentos"],["indicadores","Indicadores"]];
+  let body="";
+  if(S.comTab==="funil"){const q=S.comQ.trim().toLowerCase();
+    const ls=S.leads.filter(l=>(!S.comResp||l.responsavelId===S.comResp)&&(!q||(l.nome||"").toLowerCase().includes(q)||digits(l.tel).includes(digits(q)||"x")));
+    body=`<div class="row" style="margin-bottom:12px"><input type="search" id="comQ" placeholder="Buscar lead" value="${esc(S.comQ)}" style="max-width:260px"><select id="comResp" style="width:auto" aria-label="Responsável"><option value="">Todas as responsáveis</option>${equipeVendas().map(x=>opt(x.id,x.nome,S.comResp===x.id)).join("")}</select></div>
+    ${loading("leads")?`<div class="empty">Carregando…</div>`:!S.leads.length?`<div class="card empty"><b>Nenhum lead ainda</b>Cadastre quem chamou no Instagram ou WhatsApp para acompanhar até a venda.</div>`:
+    `<div class="board">${ETAPAS.map(([k,lab])=>{let col=ls.filter(l=>(l.etapa||"novo")===k);if(k==="convertido"||k==="descartado")col=col.filter(l=>(l.convertidoEm||l.criadoEm||"")>=addDays(t,-30));
+      col.sort((a,b)=>(a.proximoContato||"9").localeCompare(b.proximoContato||"9"));
+      return `<div class="bcol"><h3><span>${esc(lab)}</span><span>${col.length}</span></h3>${col.map(l=>{const late=l.proximoContato&&l.proximoContato<t&&!["convertido","descartado"].includes(k);
+        return `<div class="lcard" data-act="openLead" data-id="${esc(l.id)}"><b>${esc(l.nome)}</b><small>${l.temperatura?`<span class="temp ${esc(l.temperatura)}">${esc(TEMPS[l.temperatura])}</span> `:""}${esc(l.origem||"")}${l.responsavelId?" · "+esc(prof(l.responsavelId)?.nome||""):""}</small>${l.proximoContato&&!["convertido","descartado"].includes(k)?`<small class="${late?"late":""}">${late?"Atrasado: ":"Contato: "}${fmtDate(l.proximoContato)}</small>`:""}${k==="descartado"&&l.motivoDescarte?`<small>${esc(l.motivoDescarte)}</small>`:""}</div>`}).join("")}</div>`}).join("")}</div>
+    <p style="color:var(--muted);font-size:.82rem;margin:8px 0 0">Convertidos e descartados mostram os últimos 30 dias.</p>`}`}
+  else if(S.comTab==="lista"){const ls=leadsFiltrados();
+    body=`<div class="row" style="margin-bottom:12px"><input type="search" id="comQ" placeholder="Buscar lead" value="${esc(S.comQ)}" style="max-width:220px"><select id="ldEt" style="width:auto" aria-label="Etapa"><option value="">Todas as etapas</option>${ETAPAS.map(([k,v])=>opt(k,v,S.ldEt===k)).join("")}</select><select id="ldTemp" style="width:auto" aria-label="Temperatura"><option value="">Toda temperatura</option>${Object.entries(TEMPS).map(([k,v])=>opt(k,v,S.ldTemp===k)).join("")}</select>
+      <select id="ldOri" style="width:auto" aria-label="Mídia"><option value="">Todas as mídias</option>${[...new Set(S.leads.map(l=>l.origem).filter(Boolean))].sort().map(o=>opt(o,o,S.ldOri===o)).join("")}</select><select id="comResp" style="width:auto" aria-label="Responsável"><option value="">Todas as responsáveis</option>${equipeVendas().map(x=>opt(x.id,x.nome,S.comResp===x.id)).join("")}</select>
+      <select id="ldPer" style="width:auto" aria-label="Cadastro">${opt("","Cadastrados quando for",!S.ldPer)}${opt("7","Últimos 7 dias",S.ldPer==="7")}${opt("30","Últimos 30 dias",S.ldPer==="30")}${opt("mes","Este mês",S.ldPer==="mes")}</select>${S.dl?`<button class="btn sm" data-act="ldCsv">Exportar CSV</button>`:""}</div>
+    ${ls.length?`<div class="tbl-wrap"><table><thead><tr><th>Cadastro</th><th>Nome</th><th>Telefone</th><th>Mídia</th><th>Temperatura</th><th>Etapa</th><th>Responsável</th><th>Próximo contato</th><th>Último contato</th></tr></thead><tbody>${ls.map(l=>`<tr class="click" data-act="openLead" data-id="${esc(l.id)}"><td class="num">${fmtDate(l.criadoEm)}</td><td><b>${esc(l.nome)}</b></td><td class="num">${esc(l.tel||"—")}</td><td>${esc(l.origem||"—")}${l.campanha?`<br><small style="color:var(--muted)">${esc(l.campanha)}</small>`:""}</td><td>${l.temperatura?`<span class="temp ${esc(l.temperatura)}">${esc(TEMPS[l.temperatura])}</span>`:"—"}</td><td>${esc(ETAPAS[ETAPA_IDX[l.etapa||"novo"]]?.[1]||"")}</td><td>${esc(prof(l.responsavelId)?.nome||"—")}</td><td class="num ${l.proximoContato&&l.proximoContato<today()&&!["convertido","descartado"].includes(l.etapa)?"neg":""}">${fmtDate(l.proximoContato)}</td><td class="num">${fmtDate(l.ultimoContato)}</td></tr>`).join("")}</tbody></table></div><p style="margin:8px 0 0;color:var(--muted);font-size:.85rem">${ls.length} lead${ls.length===1?"":"s"} no filtro.</p>`:`<div class="card empty"><b>Nenhum lead com esses filtros</b></div>`}`}
+  else if(S.comTab==="orcamentos"){const os=[...S.orcs].sort((a,b)=>(b.criadoEm||"").localeCompare(a.criadoEm||""));
+    const nomeP=v=>v?.startsWith("l:")?lead(v.slice(2))?.nome:cli(v?.slice(2))?.nome;
+    body=os.length?`<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Para</th><th>Pacote</th><th class="num">À vista</th><th>Validade</th><th>Vendedora</th><th>Status</th></tr></thead><tbody>
+      ${os.map(o=>{const st=o.status==="aberto"&&o.validade&&o.validade<t?"vencido":o.status;return `<tr class="click" data-act="openOrc" data-id="${esc(o.id)}"><td class="num">${fmtDate(o.criadoEm)}</td><td>${esc(o.nome||nomeP(o.pessoa)||"—")}</td><td>${esc(areasTxt(o.areas))} · ${esc(o.sessoes)}x</td><td class="num">${BRL(o.precoVista)}</td><td class="num">${fmtDate(o.validade)}</td><td>${esc(prof(o.vendedorId)?.nome||"—")}</td>
+      <td><span class="pill ${st==="aceito"?"realizado":st==="recusado"?"cancelado":st==="vencido"?"vencido":"confirmado"}">${{aberto:"Aberto",aceito:"Aceito",recusado:"Recusado",vencido:"Vencido"}[st]}</span></td></tr>`}).join("")}</tbody></table></div>`:`<div class="card empty"><b>Nenhum orçamento</b>Crie um orçamento e envie por WhatsApp; ao ser aceito, ele vira venda.</div>`}
+  else{const vs=vendasDe(per);const ls=per==="tudo"?S.leads:S.leads.filter(l=>(l.criadoEm||"").startsWith(mes));
+    const bars=(rows,fmt)=>{const mx=Math.max(1,...rows.map(r=>r[1]));return rows.length?rows.map(([l,v,x])=>`<div class="hbar"><span>${esc(l)}</span><div class="bar"><i style="width:${v/mx*100}%"></i></div><span>${fmt(v,x)}</span></div>`).join(""):`<div class="empty">Sem dados no período.</div>`};
+    const funil=ETAPAS.filter(([k])=>k!=="descartado").map(([k,l])=>[l,k==="novo"?ls.length:ls.filter(x=>x.etapa!=="descartado"&&ETAPA_IDX[x.etapa||"novo"]>=ETAPA_IDX[k]).length]);
+    const rk={};vs.forEach(p=>{const k=prof(p.vendedorId)?.nome||"Sem vendedora";rk[k]=rk[k]||[0,0];rk[k][0]+=+p.valor||0;rk[k][1]++});
+    const md={};vs.forEach(p=>{const k=cli(p.clienteId)?.origem||"Sem origem";md[k]=md[k]||[0,0];md[k][0]+=+p.valor||0;md[k][1]++});
+    const og={};ls.forEach(l=>{og[l.origem||"Sem origem"]=(og[l.origem||"Sem origem"]||0)+1});
+    const desc={};ls.filter(l=>l.etapa==="descartado").forEach(l=>{desc[l.motivoDescarte||"Sem motivo"]=(desc[l.motivoDescarte||"Sem motivo"]||0)+1});
+    const totV=vs.reduce((s,p)=>s+(+p.valor||0),0);
+    body=`<div class="row" style="margin-bottom:12px"><div class="seg">${[["mes","Este mês"],["tudo","Tudo"]].map(([k,l])=>`<button class="${per===k?"on":""}" data-act="comPer" data-p="${k}">${l}</button>`).join("")}</div></div>
+    <div class="grid2"><div class="card"><div class="card-head"><h2>Funil de leads</h2><span>${ls.length} leads</span></div>${bars(funil,v=>`${v} · ${ls.length?Math.round(v/ls.length*100):0}%`)}<p style="margin:8px 0 0;color:var(--muted);font-size:.82rem">Cada barra conta quem chegou pelo menos até aquela etapa. Descartados: ${ls.filter(l=>l.etapa==="descartado").length}.</p></div>
+      <div class="card"><div class="card-head"><h2>Ranking comercial</h2><span>${BRL(totV)}</span></div>${bars(Object.entries(rk).sort((a,b)=>b[1][0]-a[1][0]).map(([k,v])=>[k,v[0],v[1]]),(v,x)=>`${BRL(v)} · ${x}`)}</div>
+      <div class="card"><div class="card-head"><h2>Vendas por origem</h2><span>de onde veio quem comprou</span></div>${bars(Object.entries(md).sort((a,b)=>b[1][0]-a[1][0]).map(([k,v])=>[k,v[0],v[1]]),(v,x)=>`${BRL(v)} · ${x}`)}</div>
+      <div class="card"><div class="card-head"><h2>Leads por origem</h2></div>${bars(Object.entries(og).sort((a,b)=>b[1]-a[1]),v=>String(v))}
+        <h3 style="margin:14px 0 6px">Motivos de descarte</h3>${bars(Object.entries(desc).sort((a,b)=>b[1]-a[1]),v=>String(v))}</div></div>`}
+  return `<div class="page-head"><div><h1>Leads e orçamentos</h1><p>Do primeiro contato ao orçamento aceito. As vendas ficam em Vendas.</p></div><div class="row"><button class="btn" data-act="newOrc">Novo orçamento</button><button class="btn" data-act="newVenda">Nova venda</button><button class="btn primary" data-act="newLead">Novo lead</button></div></div>
+  <div class="kpis">
+    <div class="kpi"><label>Leads em ${esc(monthName(mes))}</label><b>${leadsMes.length}</b><small>${S.leads.filter(l=>l.proximoContato&&l.proximoContato<=t&&!["convertido","descartado"].includes(l.etapa)).length} contatos para hoje ou atrasados</small></div>
+    <div class="kpi"><label>Convertidos no mês</label><b>${convMes.length}</b><small>${leadsMes.length?Math.round(convMes.length/leadsMes.length*100):0}% dos leads do mês</small></div>
+    <div class="kpi"><label>Vendas no mês</label><b>${BRL(tot)}</b><small>${qtdVendas(vend)} venda${qtdVendas(vend)===1?"":"s"}</small></div>
+    <div class="kpi"><label>Ticket médio</label><b>${BRL(qtdVendas(vend)?tot/qtdVendas(vend):0)}</b><small>${S.orcs.filter(o=>o.status==="aberto"&&(!o.validade||o.validade>=t)).length} orçamentos em aberto</small></div>
+  </div>
+  <div class="tabs" role="tablist" style="margin-top:0">${tabs.map(([k,l])=>`<button role="tab" class="${S.comTab===k?"on":""}" data-act="comTab" data-t="${k}">${esc(l)}</button>`).join("")}</div>${body}`};
+
+/* ----- Estoque ----- */
+V.estoque=function(){const q=S.estQ.trim().toLowerCase();const ps=[...S.produtos].filter(p=>!q||(p.nome||"").toLowerCase().includes(q)).sort((a,b)=>(a.ativo===false)-(b.ativo===false)||(a.nome||"").localeCompare(b.nome||"","pt-BR"));
+  const baixo=prodBaixo();const valor=S.produtos.reduce((s,p)=>s+Math.max(0,saldoProd(p.id))*(+p.custo||0),0);const mes=mesAtual();
+  const entMes=S.movs.filter(m=>m.tipo==="entrada"&&(m.data||"").startsWith(mes)).reduce((s,m)=>s+(+m.qtd||0)*(+m.custo||0),0);
+  const ult=[...S.movs].sort((a,b)=>(b.data+(b.criadoEm||"")).localeCompare(a.data+(a.criadoEm||""))).slice(0,15);
+  return `<div class="page-head"><div><h1>Estoque</h1><p>Gel, descartáveis e outros insumos: o que entra, o que sai e o que está acabando.</p></div><div class="row"><button class="btn primary" data-act="newProd">Novo produto</button></div></div>
+  <div class="kpis"><div class="kpi"><label>Produtos</label><b>${S.produtos.filter(p=>p.ativo!==false).length}</b></div><div class="kpi ${baixo.length?"alert":""}"><label>Abaixo do mínimo</label><b>${baixo.length}</b><small>${esc(baixo.slice(0,3).map(p=>p.nome).join(", ")||"tudo certo")}</small></div><div class="kpi"><label>Valor em estoque</label><b>${BRL(valor)}</b><small>pelo custo cadastrado</small></div><div class="kpi"><label>Compras em ${esc(monthName(mes))}</label><b>${BRL(entMes)}</b></div></div>
+  ${loading("produtos")?`<div class="empty">Carregando…</div>`:S.produtos.length?`<div class="row" style="margin-bottom:12px"><input type="search" id="estQ" placeholder="Buscar produto" value="${esc(S.estQ)}" style="max-width:260px"></div>
+  <div class="tbl-wrap"><table><thead><tr><th>Produto</th><th>Categoria</th><th class="num">Saldo</th><th class="num">Mínimo</th><th class="num">Uso em 30 dias</th><th>Situação</th><th></th></tr></thead><tbody>${ps.map(p=>{const sd=saldoProd(p.id);const c30=consumo30(p.id);const low=p.ativo!==false&&p.minimo!==""&&p.minimo!=null&&sd<=+p.minimo;const dura=c30>0?Math.floor(sd/(c30/30)):null;
+    return `<tr${p.ativo===false?' style="opacity:.6"':""}><td><b>${esc(p.nome)}</b>${p.fornecedor?`<br><small style="color:var(--muted)">${esc(p.fornecedor)}</small>`:""}</td><td>${esc(p.categoria||"—")}</td><td class="num"><b class="${sd<0?"neg":""}">${fmtQ(sd)}</b> ${esc(p.unidade||"un")}</td><td class="num">${p.minimo!==""&&p.minimo!=null?fmtQ(+p.minimo):"—"}</td><td class="num">${c30?fmtQ(c30):"—"}${dura!=null?`<br><small style="color:var(--muted)">dura ~${dura} dias</small>`:""}</td>
+    <td>${p.ativo===false?`<span class="pill">Inativo</span>`:low?`<span class="pill vencido">Repor</span>`:`<span class="pill realizado">OK</span>`}</td><td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end"><button class="btn sm" data-act="movProd" data-id="${esc(p.id)}" data-t="saida">Saída</button><button class="btn sm primary" data-act="movProd" data-id="${esc(p.id)}" data-t="entrada">Entrada</button><button class="btn sm ghost" data-act="editProd" data-id="${esc(p.id)}">Editar</button></div></td></tr>`}).join("")}</tbody></table></div>
+  <div class="card" style="margin-top:16px"><div class="card-head"><h2>Últimas movimentações</h2></div>${ult.length?`<div class="list">${ult.map(m=>{const p=prodById(m.produtoId);return `<div class="li"><div class="who"><b>${esc(p?.nome||"Produto removido")}</b><small>${fmtDate(m.data)} · ${{entrada:"Entrada",saida:"Saída",ajuste:"Ajuste de contagem"}[m.tipo]||m.tipo}${m.obs?" · "+esc(m.obs):""}${m.por?" · "+esc(m.por):""}</small></div><span class="num ${m.qtd<0?"neg":"pos"}">${m.qtd>0?"+":""}${fmtQ(+m.qtd)} ${esc(p?.unidade||"")}</span><button class="btn sm ghost" data-act="delMov" data-id="${esc(m.id)}" aria-label="Apagar movimentação">Apagar</button></div>`}).join("")}</div>`:`<div class="empty">Nenhuma movimentação ainda.</div>`}</div>`
+  :`<div class="card empty"><b>Nenhum produto cadastrado</b>Cadastre o gel, as lâminas, luvas, lençóis descartáveis e o que mais a clínica usa. Defina um mínimo para receber o alerta de reposição.</div>`}`};
+
+/* ----- Relacionamento ----- */
+V.relacionamento=function(){const tab=S.rcTab;const tabs=[["campanhas","Campanhas de WhatsApp"],["nps","Satisfação (NPS)"]];let body="";
+  if(tab==="campanhas"){const cs=[...S.campanhas].sort((a,b)=>(b.criadoEm||"").localeCompare(a.criadoEm||""));const sel=cs.find(c=>c.id===S.campSel)||cs[0];
+    body=`<div class="row" style="margin-bottom:12px"><span class="grow" style="color:var(--muted)">Escolha um público, escreva a mensagem e envie uma a uma pelo WhatsApp. O sistema marca quem já recebeu.</span><button class="btn primary" data-act="newCamp">Nova campanha</button></div>
+    ${cs.length?`<div class="camp-grid"><div class="stack">${cs.map(c=>{const env=Object.keys(c.enviados||{}).length,tot=(c.ids||[]).length;return `<div class="card camp-card ${c.id===sel.id?"on":""}" data-act="campSel" data-id="${esc(c.id)}"><b>${esc(c.nome)}</b><small>${esc((SEGMENTOS.find(x=>x[0]===c.segmento)||[,""])[1])}</small><div class="meta-bar ${env>=tot&&tot?"ok":""}"><i style="width:${tot?env/tot*100:0}%"></i></div><small>${env} de ${tot} enviadas · ${fmtDate(c.criadoEm)}</small></div>`}).join("")}</div>
+      <div class="card"><div class="card-head"><h2>${esc(sel.nome)}</h2><button class="btn sm ghost" data-act="delCamp" data-id="${esc(sel.id)}" id="delCampB">Excluir campanha</button></div>
+        <p style="margin:0 0 12px;padding:10px 12px;background:var(--surface-2);border-radius:8px;white-space:pre-wrap">${esc(sel.mensagem)}</p>
+        ${(sel.ids||[]).length?`<div class="list">${sel.ids.map(id=>{const c=cli(id);if(!c)return"";const env=(sel.enviados||{})[id];const wa=waTo(c.tel,msgCamp(sel.mensagem,c));
+          return `<div class="li"><div class="who"><b>${esc(c.nome)}</b><small>${esc(c.tel||"")}</small></div>${env?`<span class="pill realizado">Enviada ${esc(fmtDate(env))}</span>`:""}${wa?`<a class="btn sm ${env?"ghost":"primary"}" href="${esc(wa)}" target="_blank" rel="noopener" data-act="campEnv" data-c="${esc(sel.id)}" data-id="${esc(id)}">${env?"Reenviar":"Enviar"}</a>`:""}${env?`<button class="btn sm ghost" data-act="campDesm" data-c="${esc(sel.id)}" data-id="${esc(id)}">Desmarcar</button>`:""}</div>`}).join("")}</div>`:`<div class="empty">Ninguém neste público quando a campanha foi criada.</div>`}</div></div>`
+    :`<div class="card empty"><b>Nenhuma campanha ainda</b>Comece pelas clientes inativas ou pelas que estão com o pacote acabando: são as que mais trazem retorno.</div>`}`}
+  else{const per=S.npsPer;const lim=addDays(today(),-per);const ns=S.nps.filter(n=>n.data>=lim).sort((a,b)=>b.data.localeCompare(a.data));const r=npsCalc(ns);
+    const pend=S.ags.filter(a=>a.status==="realizado"&&a.tipo!=="avaliacao"&&a.data>=addDays(today(),-7)&&a.data<=today()&&!S.nps.some(n=>n.agendamentoId===a.id||(n.clienteId===a.clienteId&&n.data>=addDays(today(),-30)))).sort((a,b)=>byHora(b,a));
+    const seen=new Set();const pendU=pend.filter(a=>!seen.has(a.clienteId)&&seen.add(a.clienteId));
+    const porProf={};ns.forEach(n=>{const k=prof(n.profissionalId)?.nome||"Sem aplicadora";(porProf[k]=porProf[k]||[]).push(n)});
+    body=`<div class="row" style="margin-bottom:12px"><div class="seg">${[[30,"30 dias"],[90,"90 dias"],[365,"12 meses"]].map(([k,l])=>`<button class="${per===k?"on":""}" data-act="npsPer" data-p="${k}">${l}</button>`).join("")}</div><span class="grow"></span><button class="btn primary" data-act="newNps">Registrar avaliação</button></div>
+    <div class="kpis"><div class="kpi ${r.score!=null&&r.score<0?"alert":""}"><label>NPS</label><b>${r.score==null?"—":r.score}</b><small>${r.t} resposta${r.t===1?"":"s"}</small></div><div class="kpi"><label>Promotoras (9 e 10)</label><b>${r.pr}</b><small>${r.t?Math.round(r.pr/r.t*100):0}%</small></div><div class="kpi"><label>Neutras (7 e 8)</label><b>${r.ne}</b><small>${r.t?Math.round(r.ne/r.t*100):0}%</small></div><div class="kpi ${r.de?"alert":""}"><label>Detratoras (0 a 6)</label><b>${r.de}</b><small>${r.t?Math.round(r.de/r.t*100):0}%</small></div></div>
+    <div class="grid2"><div class="card"><div class="card-head"><h2>Pedir avaliação</h2><span>sessões dos últimos 7 dias</span></div>${pendU.length?`<div class="list">${pendU.slice(0,15).map(a=>{const c=cli(a.clienteId);const wa=waTo(c?.tel,msgNps(c));return `<div class="li"><div class="who"><b>${esc(c?.nome||"Cliente")}</b><small>${fmtDate(a.data)} · ${esc(prof(a.profissionalId)?.nome||"")}</small></div>${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">Pedir</a>`:""}<button class="btn sm primary" data-act="newNps" data-ag="${esc(a.id)}">Registrar nota</button></div>`}).join("")}</div>`:`<div class="empty">Nenhuma sessão recente sem avaliação.</div>`}
+      <p style="margin:8px 0 0;color:var(--muted);font-size:.82rem">Envie a pergunta pelo WhatsApp e, quando a cliente responder, registre a nota aqui.</p></div>
+      <div class="card"><div class="card-head"><h2>Por aplicadora</h2></div>${Object.keys(porProf).length?`<table><thead><tr><th>Aplicadora</th><th class="num">Respostas</th><th class="num">Média</th><th class="num">NPS</th></tr></thead><tbody>${Object.entries(porProf).sort((a,b)=>b[1].length-a[1].length).map(([k,l])=>{const x=npsCalc(l);return `<tr><td>${esc(k)}</td><td class="num">${x.t}</td><td class="num">${(l.reduce((s,n)=>s+n.nota,0)/l.length).toFixed(1).replace(".",",")}</td><td class="num">${x.score}</td></tr>`}).join("")}</tbody></table>`:`<div class="empty">Sem respostas no período.</div>`}</div></div>
+    <div class="card" style="margin-top:16px"><div class="card-head"><h2>Respostas</h2></div>${ns.length?`<div class="list">${ns.slice(0,40).map(n=>{const c=cli(n.clienteId);const cl=npsClasse(n.nota);const wa=cl==="detrator"?waTo(c?.tel,`Olá, ${(c?.nome||"").split(" ")[0]}! Vimos sua avaliação e queremos entender melhor o que aconteceu para melhorar. Podemos conversar?`):null;
+      return `<div class="li"><span class="nps-n ${cl}">${n.nota}</span><div class="who"><b>${esc(c?.nome||"Cliente removida")}</b><small>${fmtDate(n.data)}${n.profissionalId?" · "+esc(prof(n.profissionalId)?.nome||""):""}${n.comentario?" · “"+esc(n.comentario)+"”":""}</small></div>${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">Retornar</a>`:""}<button class="btn sm ghost" data-act="editNps" data-id="${esc(n.id)}">Editar</button></div>`}).join("")}</div>`:`<div class="empty">Nenhuma avaliação no período.</div>`}</div>`}
+  return `<div class="page-head"><div><h1>Relacionamento</h1><p>Campanhas para trazer clientes de volta e a satisfação de quem já atendemos.</p></div></div>
+  <div class="tabs" role="tablist" style="margin-top:0">${tabs.map(([k,l])=>`<button role="tab" class="${tab===k?"on":""}" data-act="rcTab" data-t="${k}">${esc(l)}</button>`).join("")}</div>${body}`};
+
+/* ----- Relatórios ----- */
+V.relatorios=function(){const k=REL.some(r=>r[0]===S.relTab)?S.relTab:"faturamento";let de=S.relDe,ate=S.relAte;if(de>ate)[de,ate]=[ate,de];const R=relDados(k,de,ate);
+  const fmt=(v,ty)=>v==null||v===""?"—":ty==="$"?BRL(v):ty==="d"?fmtDate(v):ty==="%"?(+v).toFixed(1).replace(".",",")+"%":ty==="1"?(+v).toFixed(1).replace(".",","):esc(v);
+  const t=today(),m1=t.slice(0,8)+"01";const pres=[["Este mês",m1,t],["Mês passado",addMonths(m1,-1),addDays(m1,-1)],["Últimos 90 dias",addDays(t,-89),t],["Este ano",t.slice(0,4)+"-01-01",t]];
+  const hasWa=R.rows.some(r=>r.wa);const al=ty=>ty==="t"?"":"num";
+  return `<div class="page-head"><div><h1>Relatórios</h1><p>Escolha o relatório e o período. Exporte em CSV para abrir no Excel ou no Google Planilhas.</p></div></div>
+  <div class="card" style="margin-bottom:16px"><div class="fgrid rel-grid">${fld("relSel","Relatório",`<select id="relSel">${REL.map(([a,b])=>opt(a,b,a===k)).join("")}</select>`)}${fld("relDe","De",`<input type="date" id="relDe" value="${esc(de)}">`)}${fld("relAte","Até",`<input type="date" id="relAte" value="${esc(ate)}">`)}</div>
+    <div class="row" style="margin-top:10px"><div class="seg seg-wrap">${pres.map(([l,a,b])=>`<button class="${de===a&&ate===b?"on":""}" data-act="relPer" data-de="${a}" data-ate="${b}">${l}</button>`).join("")}</div></div></div>
+  <div class="card"><div class="card-head"><h2>${esc(REL.find(r=>r[0]===k)[1])}</h2><span>${R.rows.length} linha${R.rows.length===1?"":"s"}</span>${S.dl&&R.rows.length?`<button class="btn sm" data-act="relCsv">Exportar CSV</button>`:""}</div>
+  ${R.nota?`<p style="margin:0 0 10px;color:var(--muted)">${esc(R.nota)}</p>`:""}
+  ${R.rows.length?`<div class="tbl-wrap"><table><thead><tr>${R.cols.map(([l,ty])=>`<th class="${al(ty)}">${esc(l)}</th>`).join("")}${hasWa?"<th></th>":""}</tr></thead><tbody>${R.rows.slice(0,500).map(r=>`<tr>${r.map((v,i)=>`<td class="${al(R.cols[i][1])}">${fmt(v,R.cols[i][1])}</td>`).join("")}${hasWa?`<td>${r.wa?`<a class="btn sm" href="${esc(r.wa)}" target="_blank" rel="noopener">WhatsApp</a>`:""}</td>`:""}</tr>`).join("")}${R.tot?`<tr class="tot">${R.tot.map((v,i)=>`<td class="${al(R.cols[i][1])}">${i===0?"Total":v==null?"":fmt(v,R.cols[i][1])}</td>`).join("")}${hasWa?"<td></td>":""}</tr>`:""}</tbody></table></div>${R.rows.length>500?`<p style="color:var(--muted)">Mostrando 500 de ${R.rows.length} linhas. O CSV traz todas.</p>`:""}`:`<div class="empty">Nada neste período.</div>`}</div>`};
+
+/* ----- Acesso (login sem pessoa ativa na equipe) ----- */
+V.acesso=function(){return `<div class="card" style="max-width:560px"><h2 style="margin-bottom:8px">Acesso não liberado</h2>
+  <p style="color:var(--muted);margin:0 0 12px">Seu login não está ligado a uma pessoa ativa da equipe. Fale com a administração da clínica.</p>
+  <button class="btn" data-act="sair">Sair</button></div>`};
+
+/* ---------- modal ---------- */
+function openModal({title,body,submit="Salvar",wide=false,left="",onSubmit,onOpen}){
+  const root=$("#modalRoot");
+  root.innerHTML=`<div class="ovl" id="ovl"><form class="modal ${wide?"wide":""}" id="mform" novalidate><div class="modal-h"><h2>${esc(title)}</h2><button type="button" class="x" data-close aria-label="Fechar">×</button></div>
+    <div class="modal-b">${body}</div><div class="modal-f"><div class="left">${left}</div><button type="button" class="btn" data-close>Cancelar</button>${submit?`<button type="submit" class="btn primary">${esc(submit)}</button>`:""}</div></form></div>`;
+  const form=$("#mform");
+  root.querySelectorAll("[data-close]").forEach(b=>b.onclick=closeModal);
+  $("#ovl").addEventListener("mousedown",e=>{if(e.target.id==="ovl")closeModal()});
+  form.onsubmit=async e=>{e.preventDefault();const req=[...form.querySelectorAll("[required]")].find(i=>!String(i.value).trim());
+    if(req){req.focus();toast("Preencha os campos obrigatórios");return}
+    const btn=form.querySelector('button[type=submit]');if(btn)btn.disabled=true;
+    const ok=await onSubmit(new FormData(form),form);if(ok!==false)closeModal();else if(btn)btn.disabled=false};
+  if(onOpen)onOpen(form);
+  const f=form.querySelector("input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select,textarea");if(f)f.focus();
+}
+function closeModal(){$("#modalRoot").innerHTML=""}
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#ovl"))closeModal()});
+let toastT;function toast(m){let t=$(".toast");if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");document.body.appendChild(t)}t.textContent=m;clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),2600)}
+const opt=(v,l,sel)=>`<option value="${esc(v)}" ${sel?"selected":""}>${esc(l)}</option>`;
+const fld=(id,label,inner)=>`<div class="field"><label for="${id}">${label}</label>${inner}</div>`;
+const needSetup=()=>{if(!S.config.areas.length){toast("Cadastre as áreas em Configurações primeiro");location.hash="config";return true}return false};
+
+/* ----- cliente ----- */
+function cliModal(c,pre,aposSalvar){const n=!c;c=c||clone(pre)||{};const r=c.resp||{};const tg=c.tags||{};const en=c.end||{};
+  const ori=[...new Set(["",...origens(),c.origem].filter(x=>x!==undefined))];const cps=[...new Set(["",...campanhasMkt(),c.campanha||""])];
+  openModal({title:n?"Nova cliente":"Editar cliente",wide:true,
+    body:`<div class="cli-top"><div class="foto-box"><span class="avatar lg" id="c_fprev">${safeImg(c.foto)?`<img src="${safeImg(c.foto)}" alt="Foto">`:esc(initials(c.nome||"?"))}</span><label class="btn sm">Foto<input type="file" id="c_foto" accept="image/*" hidden></label><button type="button" class="btn sm ghost" id="c_frm" ${c.foto?"":"hidden"}>Remover</button></div>
+      <div style="flex:1;min-width:0"><div class="fgrid">${fld("c_nome","Nome completo *",`<input type="text" id="c_nome" name="nome" required value="${esc(c.nome||"")}">`)}${fld("c_ns","Nome social",`<input type="text" id="c_ns" name="nomeSocial" value="${esc(c.nomeSocial||"")}">`)}</div>
+      <div class="fgrid">${fld("c_tel","Celular / WhatsApp",`<input type="tel" id="c_tel" name="tel" value="${esc(c.tel||"")}" placeholder="(61) 98888-7777">`)}${fld("c_tf","Telefone fixo",`<input type="tel" id="c_tf" name="telFixo" value="${esc(c.telFixo||"")}">`)}${fld("c_email","E-mail",`<input type="email" id="c_email" name="email" value="${esc(c.email||"")}">`)}</div></div></div>
+      <div class="fgrid">${fld("c_cpf",`<span id="c_cpfl">${c.estrangeiro?"Documento (RNE ou passaporte)":"CPF"}</span>`,`<input type="text" id="c_cpf" name="cpf" value="${esc(c.cpf||"")}">`)}${fld("c_rg","RG",`<input type="text" id="c_rg" name="rg" value="${esc(c.rg||"")}">`)}${fld("c_nasc","Nascimento",`<input type="date" id="c_nasc" name="nasc" value="${esc(c.nasc||"")}">`)}${fld("c_gen","Gênero",`<select id="c_gen" name="genero">${["","Feminino","Masculino","Outro"].map(o=>opt(o,o||"—",(c.genero||"")===o)).join("")}</select>`)}</div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:-4px"><input type="checkbox" name="estrangeiro" ${c.estrangeiro?"checked":""}> Estrangeira (sem CPF)</label>
+      <div class="fgrid">${fld("c_origem","Mídia (como conheceu)",`<select id="c_origem" name="origem">${ori.map(o=>opt(o,o||"—",(c.origem||"")===o)).join("")}</select>`)}${fld("c_camp","Campanha",`<select id="c_camp" name="campanha">${cps.map(o=>opt(o,o||"—",(c.campanha||"")===o)).join("")}</select>`)}${fld("c_ig","Instagram",`<input type="text" id="c_ig" name="instagram" value="${esc(c.instagram||"")}" placeholder="@usuario">`)}</div>
+      <details class="fsec" ${en.logradouro||en.cep?"open":""}><summary class="sum-h">Endereço</summary><div class="fgrid" style="margin-top:10px">${fld("c_cep","CEP",`<input type="text" id="c_cep" name="end_cep" value="${esc(en.cep||"")}" inputmode="numeric">`)}${fld("c_log","Logradouro",`<input type="text" id="c_log" name="end_logradouro" value="${esc(en.logradouro||"")}">`)}${fld("c_num","Número",`<input type="text" id="c_num" name="end_numero" value="${esc(en.numero||"")}">`)}${fld("c_comp","Complemento",`<input type="text" id="c_comp" name="end_complemento" value="${esc(en.complemento||"")}">`)}</div>
+        <div class="fgrid">${fld("c_bai","Bairro",`<input type="text" id="c_bai" name="end_bairro" value="${esc(en.bairro||"")}">`)}${fld("c_cid","Cidade",`<input type="text" id="c_cid" name="end_cidade" value="${esc(en.cidade||"")}">`)}${fld("c_uf","UF",`<input type="text" id="c_uf" name="end_uf" maxlength="2" value="${esc(en.uf||"")}">`)}</div></details>
+      <div class="fsec" id="c_respsec"><h3>Representante legal <small style="font-weight:400;color:var(--muted)" id="c_respnote">obrigatório para menor de idade</small></h3>
+        <div class="fgrid">${fld("c_rn","Nome",`<input type="text" id="c_rn" name="resp_nome" value="${esc(r.nome||"")}">`)}${fld("c_rc","CPF",`<input type="text" id="c_rc" name="resp_cpf" value="${esc(r.cpf||"")}">`)}${fld("c_rd","Nascimento",`<input type="date" id="c_rd" name="resp_nasc" value="${esc(r.nasc||"")}">`)}</div>
+        <div class="fgrid">${fld("c_rt","Telefone",`<input type="tel" id="c_rt" name="resp_tel" value="${esc(r.tel||"")}">`)}${fld("c_re","E-mail",`<input type="email" id="c_re" name="resp_email" value="${esc(r.email||"")}">`)}${fld("c_rp","Parentesco",`<input type="text" id="c_rp" name="resp_parentesco" value="${esc(r.parentesco||"")}" placeholder="Mãe, pai…">`)}</div></div>
+      <div class="fsec"><h3>Fototipo (Fitzpatrick)</h3><div class="foto-opts">${FOTOTIPOS.map(f=>`<label class="foto-opt"><input type="radio" name="fototipo" value="${f.v}" ${c.fototipo===f.v?"checked":""}><span><i style="background:${f.c}"></i><span><b>Tipo ${f.v}</b>${esc(f.d)}</span></span></label>`).join("")}</div>
+      <p style="margin:8px 0 0;font-size:.82rem;color:var(--muted)">Fototipos IV a VI pedem cautela na fluência e, em geral, equipamento Nd:YAG ou diodo com pulso longo.</p></div>
+      <div class="fsec"><h3>Pelo</h3><div class="fgrid">${fld("c_cor","Cor do pelo",`<select id="c_cor" name="corPelo">${["","Preto","Castanho escuro","Castanho claro","Ruivo","Loiro","Branco/grisalho"].map(o=>opt(o,o||"—",c.corPelo===o)).join("")}</select>`)}${fld("c_esp","Espessura",`<select id="c_esp" name="espessura">${["","Grosso","Médio","Fino"].map(o=>opt(o,o||"—",c.espessura===o)).join("")}</select>`)}</div>
+      ${["Loiro","Branco/grisalho","Ruivo"].includes(c.corPelo)?`<div class="note warn" style="margin-top:8px">Pelos claros respondem pouco ao laser. Alinhe a expectativa com a cliente.</div>`:""}</div>
+      <div class="fsec"><h3>Tags</h3><div class="chips">${TAGS_CLI.map(([k,l,g])=>`<label class="chip"><input type="checkbox" name="tag_${k}" ${tg[k]?"checked":""}><span>${g==="fin"?"💲 ":""}${esc(l)}</span></label>`).join("")}</div></div>
+      ${fld("c_obs","Observações",`<textarea id="c_obs" name="obs">${esc(c.obs||"")}</textarea>`)}`,
+    onOpen:form=>{let foto=c.foto||"";form._foto=()=>foto;
+      const prev=()=>{$("#c_fprev").innerHTML=safeImg(foto)?`<img src="${safeImg(foto)}" alt="Foto">`:esc(initials(form.nome.value||"?"));$("#c_frm").hidden=!foto};
+      $("#c_foto").addEventListener("change",async e=>{const f=e.target.files[0];if(!f)return;try{foto=await lerFoto(f);prev()}catch(err){toast("Não foi possível ler a imagem")}});
+      $("#c_frm").onclick=()=>{foto="";prev()};
+      const upd=()=>{$("#c_cpfl").textContent=form.estrangeiro.checked?"Documento (RNE ou passaporte)":"CPF";const ag=age(form.nasc.value);const menor=ag!=null&&ag<18;$("#c_respsec").classList.toggle("req",menor);$("#c_respnote").textContent=menor?`cliente com ${ag} anos: preencha o representante`:"obrigatório para menor de idade"};
+      form.addEventListener("change",upd);upd()},
+    onSubmit:async(fd,form)=>{const d={...clone(c)};delete d.id;["nome","nomeSocial","tel","telFixo","cpf","rg","nasc","email","origem","campanha","instagram","genero","corPelo","espessura","obs"].forEach(k=>d[k]=String(fd.get(k)||"").trim());d.fototipo=fd.get("fototipo")||"";d.estrangeiro=fd.get("estrangeiro")==="on";
+      d.end={};["cep","logradouro","numero","complemento","bairro","cidade","uf"].forEach(k=>d.end[k]=String(fd.get("end_"+k)||"").trim());d.end.uf=d.end.uf.toUpperCase();
+      d.resp={};["nome","cpf","nasc","tel","email","parentesco"].forEach(k=>d.resp[k]=String(fd.get("resp_"+k)||"").trim());
+      d.tags={};TAGS_CLI.forEach(([k])=>{if(fd.get("tag_"+k)==="on")d.tags[k]=true});d.foto=form._foto();
+      const ag=age(d.nasc);if(ag!=null&&ag<18&&!d.resp.nome){toast("Cliente menor de idade: preencha o representante legal");return false}
+      if(d.cpf&&!d.estrangeiro&&digits(d.cpf).length!==11){toast("CPF deve ter 11 dígitos");return false}
+      const dup=S.clientes.find(x=>x.id!==c.id&&((digits(d.cpf).length===11&&digits(x.cpf)===digits(d.cpf))));if(dup){toast(`Já existe cliente com este CPF: ${dup.nome}`);return false}
+      if(n)d.criadoEm=today();const id=await save("clientes",n?null:c.id,d);if(!id)return false;toast(n?"Cliente cadastrada":"Cliente atualizada");
+      if(n&&aposSalvar&&await aposSalvar(id))return;
+      if(n){S.selCli=id;S.cliTab="anamnese";location.hash="clientes";render();setTimeout(()=>{const nc=cli(id)||{id,...d};anamModal(nc)},50)}}})}
+function anamModal(c){const an=c.anamnese||{};
+  openModal({title:`Anamnese de ${c.nome}`,wide:true,
+    body:`<p style="margin:0;color:var(--muted)">Marque o que se aplica. Itens em vermelho impedem a sessão até liberação.</p>
+    <div class="checks">${ANAMNESE.map(x=>`<label><input type="checkbox" name="an_${x.k}" ${an[x.k]?"checked":""}><span>${esc(x.l)} ${x.s==="contra"?`<span class="pill contra">contraindica</span>`:""}</span></label>`).join("")}</div>
+    <div class="fgrid">${fld("a_med","Medicamentos em uso",`<textarea id="a_med" name="medicamentos">${esc(c.medicamentos||"")}</textarea>`)}${fld("a_obs","Observações clínicas",`<textarea id="a_obs" name="obsAnamnese">${esc(c.obsAnamnese||"")}</textarea>`)}</div>
+    <div class="fsec"><h3>Consentimento</h3><div class="fgrid">${fld("a_termo","Termo de consentimento assinado em",`<input type="date" id="a_termo" name="termoData" value="${esc(c.termoData||"")}">`)}
+    <div class="field"><span class="flabel">LGPD</span><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="lgpdImagem" ${c.lgpdImagem?"checked":""}> Autoriza uso de fotos antes/depois</label></div></div></div>`,
+    onSubmit:async fd=>{const a={};ANAMNESE.forEach(x=>a[x.k]=fd.get("an_"+x.k)==="on");
+      const ok=await patch("clientes",c.id,{anamnese:a,medicamentos:String(fd.get("medicamentos")||""),obsAnamnese:String(fd.get("obsAnamnese")||""),termoData:fd.get("termoData")||"",lgpdImagem:fd.get("lgpdImagem")==="on",anamneseData:today()});
+      if(ok)toast("Anamnese salva");return ok}})}
+
+/* ----- agendamento ----- */
+function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag):{data:preset.date||S.agDate||today(),hora:preset.hora||"09:00",duracao:30,profissionalId:preset.prof||S.agProf||profsAgenda()[0]?.id||"",salaId:preset.sala||S.config.salas[0]?.id||"",areas:[],clienteId:preset.cli||"",pacoteId:preset.pkg||"",status:"agendado",obs:"",tipo:preset.tipo||"sessao"};
+  if(n&&preset.pkg){const p=S.pacotes.find(x=>x.id===preset.pkg);if(p){ag.areas=[...(p.areas||[])];ag.duracao=durOf(ag.areas)}}
+  const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));
+  const c=cli(ag.clienteId);const wa=!n&&waLink(c,ag);
+  const left=n?`<button type="button" class="btn" id="agMulti">Agendar vários pacotes</button>`:`<button type="button" class="btn danger" id="agDel">Excluir</button>${wa?`<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">Lembrete WhatsApp</a>`:""}${!n&&ag.tipo!=="avaliacao"&&(ag.status==="agendado"||ag.status==="confirmado")?`<button type="button" class="btn" id="agChegou">Chegou</button>`:""}${!n&&ag.tipo!=="avaliacao"&&ag.status==="compareceu"?`<button type="button" class="btn" id="agIni">Iniciar atendimento</button>`:""}${ag.status!=="realizado"&&ag.status!=="cancelado"?`<button type="button" class="btn" id="agReg">${ag.tipo==="avaliacao"?"Compareceu":"Registrar sessão"}</button>`:""}`;
+  openModal({title:n?"Novo agendamento":"Agendamento",wide:true,left,
+    body:`<div class="fgrid">${fld("g_cli","Cliente *",`<select id="g_cli" name="clienteId" required><option value="">Selecione…</option>${clis.map(x=>opt(x.id,x.nome+(x.tel?" · "+x.tel:""),x.id===ag.clienteId)).join("")}</select>`)}
+      ${fld("g_tipo","Tipo",`<select id="g_tipo" name="tipo">${opt("sessao","Sessão",ag.tipo!=="avaliacao")}${opt("avaliacao","Avaliação gratuita",ag.tipo==="avaliacao")}</select>`)}
+      <div class="field" id="g_pkgf"><label for="g_pkg">Pacote</label><select id="g_pkg" name="pacoteId"></select></div></div>
+      <div class="fgrid">${fld("g_data","Data *",`<input type="date" id="g_data" name="data" required value="${esc(ag.data)}">`)}${fld("g_hora","Horário *",`<input type="time" id="g_hora" name="hora" required step="300" value="${esc(ag.hora)}">`)}
+      ${fld("g_dur","Duração (min)",`<input type="number" id="g_dur" name="duracao" min="5" step="5" value="${esc(ag.duracao)}">`)}${fld("g_st","Status",`<select id="g_st" name="status">${Object.entries(ST_AG).map(([k,l])=>opt(k,l,ag.status===k)).join("")}</select>`)}</div>
+      <div class="fgrid">${fld("g_prof","Profissional",`<select id="g_prof" name="profissionalId"><option value="">—</option>${S.config.profissionais.filter(p=>profsAgenda().includes(p)||p.id===ag.profissionalId).map(p=>opt(p.id,p.nome,p.id===ag.profissionalId)).join("")}</select>`)}
+      ${fld("g_sala","Sala / máquina",`<select id="g_sala" name="salaId"><option value="">—</option>${S.config.salas.map(p=>opt(p.id,p.nome+(p.equipamento?" · "+p.equipamento:""),p.id===ag.salaId)).join("")}</select>`)}
+      ${fld("g_val","Valor da sessão (R$)",`<input type="number" id="g_val" name="valor" min="0" step="0.01" value="${esc(ag.valor??"")}">`)}</div>
+      <div class="field"><span class="flabel" id="g_areasl">Áreas *</span><div class="chips" id="g_areas">${S.config.areas.map(a=>`<label class="chip"><input type="checkbox" name="areas" value="${esc(a.id)}" ${(ag.areas||[]).includes(a.id)?"checked":""}><span>${esc(a.nome)}</span></label>`).join("")}</div></div>
+      ${fld("g_obs","Observações",`<textarea id="g_obs" name="obs">${esc(ag.obs||"")}</textarea>`)}
+      <div class="notes" id="g_warn"></div>`,
+    onOpen:form=>{let durTouched=!n;let valTouched=!n&&ag.valor!=null;
+      const fillPkg=()=>{const cid=form.clienteId.value;const cur=form.pacoteId.value||ag.pacoteId||"";
+        const pk=S.pacotes.filter(p=>p.clienteId===cid&&(pacoteAtivo(p)||p.id===ag.pacoteId));
+        form.pacoteId.innerHTML=`<option value="">Sessão avulsa</option>`+pk.map(p=>opt(p.id,`${p.nome} · ${saldo(p)} restantes`,p.id===cur)).join("")};
+      const recalc=()=>{const fd=new FormData(form);const areas=fd.getAll("areas");const aval=fd.get("tipo")==="avaliacao";
+        $("#g_pkgf").hidden=aval;$("#g_areasl").textContent=aval?"Áreas de interesse":"Áreas *";if(aval)form.pacoteId.value="";
+        if(!durTouched&&areas.length&&!aval)form.duracao.value=durOf(areas);
+        if(!valTouched)form.valor.value=aval||fd.get("pacoteId")?"":(areas.length?priceOf(areas):"");
+        form.valor.disabled=aval||!!fd.get("pacoteId");
+        const tmp={id:ag.id,data:fd.get("data"),hora:fd.get("hora"),duracao:+fd.get("duracao")||30,profissionalId:fd.get("profissionalId"),salaId:fd.get("salaId")};
+        const w=[];const cf=fd.get("hora")&&fd.get("data")?conflitos(tmp):[];
+        cf.forEach(o=>w.push(`<div class="note bad">Conflito às ${esc(o.hora)} com ${esc(cli(o.clienteId)?.nome||"outra cliente")} (${o.profissionalId===tmp.profissionalId?"mesma profissional":"mesma sala"}).</div>`));
+        avisosHorario(fd.get("data"),fd.get("hora"),+fd.get("duracao")||30,fd.get("profissionalId")).forEach(t=>w.push(`<div class="note warn">${esc(t)}</div>`));
+        {const pp=prof(fd.get("profissionalId"));if(pp?.soAvaliacao&&fd.get("tipo")!=="avaliacao")w.push(`<div class="note warn">A agenda ${esc(pp.nome)} é só para avaliações.</div>`)}
+        const cc=cli(fd.get("clienteId"));if(cc?.tags?.bloqueada)w.push(`<div class="note bad">Cliente bloqueada no financeiro. Confira antes de agendar.</div>`);(pode("anamnese")?alertas(cc):alertas(cc).filter(x=>x.s==="contra").map(()=>({s:"contra",l:"Cliente com contraindicação registrada. Confirme com a aplicadora."})).slice(0,1)).forEach(x=>w.push(`<div class="note ${x.s==="contra"?"bad":"warn"}">${esc(x.l)}</div>`));
+        if(cc&&!cc.fototipo)w.push(`<div class="note warn">Fototipo não avaliado.</div>`);
+        if(cc){const last=S.ags.filter(a=>a.clienteId===cc.id&&a.status==="realizado"&&a.id!==ag.id&&a.data<fd.get("data")).sort(byHora).pop();
+          if(last){const dias=Math.round((parseYmd(fd.get("data"))-parseYmd(last.data))/864e5);if(dias<28)w.push(`<div class="note warn">Última sessão foi há ${dias} dias (${fmtDate(last.data)}). O intervalo usual é de 30 a 45 dias.</div>`);else w.push(`<div class="note info">Última sessão: ${fmtDate(last.data)}, há ${dias} dias.</div>`)}}
+        $("#g_warn").innerHTML=w.join("")};
+      fillPkg();recalc();
+      form.addEventListener("input",e=>{if(e.target.name==="duracao")durTouched=true;if(e.target.name==="valor")valTouched=true});
+      form.addEventListener("change",e=>{if(e.target.name==="clienteId"){form.pacoteId.value="";fillPkg()}
+        if(e.target.name==="pacoteId"&&form.pacoteId.value){const p=S.pacotes.find(x=>x.id===form.pacoteId.value);if(p){form.querySelectorAll('input[name=areas]').forEach(i=>i.checked=(p.areas||[]).includes(i.value));valTouched=false}}
+        if(e.target.name==="areas")durTouched=durTouched&&!n?durTouched:false;recalc()});
+      const delB=$("#agDel");if(delB)delB.onclick=async()=>{if(delB.dataset.sure){await logExclusao("agendamento",`${cli(ag.clienteId)?.nome||"Cliente"} · ${fmtDate(ag.data)} ${ag.hora} · ${agDesc(ag)} · ${prof(ag.profissionalId)?.nome||"sem profissional"} · ${ST_AG[ag.status]||ag.status}`,{clienteId:ag.clienteId||"",data:ag.data||""});if(await del("agendamentos",ag.id)){toast("Agendamento excluído");closeModal()}}else{delB.dataset.sure="1";delB.textContent="Confirmar exclusão"}};
+      const chB=$("#agChegou");if(chB)chB.onclick=async()=>{if(await patch("agendamentos",ag.id,{status:"compareceu",chegouEm:new Date().toISOString()})){toast("Chegada registrada");closeModal()}};
+      const inB=$("#agIni");if(inB)inB.onclick=async()=>{if(await patch("agendamentos",ag.id,{status:"andamento",inicioEm:new Date().toISOString()})){toast("Atendimento iniciado");closeModal()}};
+      const mB=$("#agMulti");if(mB)mB.onclick=()=>{const fd=new FormData(form);closeModal();multiAgModal({cli:fd.get("clienteId"),date:fd.get("data"),hora:fd.get("hora"),prof:fd.get("profissionalId"),sala:fd.get("salaId")})};
+      const regB=$("#agReg");if(regB)regB.onclick=()=>{const cur=S.ags.find(x=>x.id===ag.id);closeModal();if(!cur)return;if(cur.tipo==="avaliacao")A.compareceu({id:cur.id});else registroModal(cur)}},
+    onSubmit:async fd=>{const areas=fd.getAll("areas");const tipo=fd.get("tipo")||"sessao";if(!areas.length&&tipo!=="avaliacao"){toast("Escolha pelo menos uma área");return false}
+      const d={...ag};delete d.id;Object.assign(d,{tipo,clienteId:fd.get("clienteId"),pacoteId:fd.get("pacoteId")||"",data:fd.get("data"),hora:fd.get("hora"),duracao:+fd.get("duracao")||30,status:fd.get("status"),profissionalId:fd.get("profissionalId")||"",salaId:fd.get("salaId")||"",areas,obs:String(fd.get("obs")||"")});
+      if(tipo==="avaliacao")d.pacoteId="";
+      d.valor=tipo==="avaliacao"||d.pacoteId?null:(fd.get("valor")===null||fd.get("valor")===""?priceOf(areas):+fd.get("valor"));
+      if(d.pacoteId){const p=S.pacotes.find(x=>x.id===d.pacoteId);if(p&&n&&saldo(p)-reservadas(p)<=0)toast("Atenção: todas as sessões deste pacote já estão agendadas ou feitas")}
+      if(n)d.criadoEm=new Date().toISOString();
+      const id=await save("agendamentos",n?null:ag.id,d);if(!id)return false;toast(n?(tipo==="avaliacao"?"Avaliação agendada":"Sessão agendada"):"Agendamento salvo");
+      if(tipo==="avaliacao"){const et={agendado:"agendado",confirmado:"confirmado",compareceu:"compareceu",andamento:"compareceu",realizado:"compareceu"}[d.status];if(et)await syncLead(d.clienteId,et,`Avaliação ${ST_AG[d.status].toLowerCase()} para ${fmtDate(d.data)} ${d.hora}`);return}
+      if(d.status==="realizado"&&ag.status!=="realizado"&&!d.registro){setTimeout(()=>{const cur=S.ags.find(x=>x.id===id)||{id,...d};registroModal(cur)},60)}}})}
+const durOf=areas=>Math.max(15,areas.reduce((s,i)=>s+(Number(area(i)?.duracao)||15),0));
+const priceOf=areas=>areas.reduce((s,i)=>s+(Number(area(i)?.preco)||0),0);
+
+function registroModal(ag){const c=cli(ag.clienteId);const r=ag.registro||{};
+  const lastFor=aid=>{const prev=S.ags.filter(a=>a.clienteId===ag.clienteId&&a.id!==ag.id&&a.status==="realizado"&&a.registro).sort(byHora).reverse();for(const p of prev){const x=(p.registro.params||[]).find(y=>y.areaId===aid);if(x)return x}return null};
+  const al=alertas(c).filter(x=>x.s==="contra");
+  const rows=(ag.areas||[]).map(aid=>{const cur=(r.params||[]).find(p=>p.areaId===aid)||lastFor(aid)||{};
+    return `<tr><td><b>${esc(area(aid)?.nome||"Área")}</b></td>${["fluencia","pulso","spot","freq"].map(k=>`<td><input type="text" inputmode="decimal" name="${k}_${esc(aid)}" value="${esc(cur[k]||"")}" style="width:84px" aria-label="${k}"></td>`).join("")}</tr>`}).join("");
+  const eq=sala(ag.salaId)?.equipamento||"";
+  openModal({title:`Registrar sessão · ${c?.nome||""}`,wide:true,submit:"Concluir sessão",
+    body:`${al.length?`<div class="note bad">Atenção: ${esc(al.map(x=>x.l).join("; "))}.</div>`:""}
+    <p style="margin:0;color:var(--muted)">${fmtDate(ag.data)} às ${esc(ag.hora)} · ${esc(prof(ag.profissionalId)?.nome||"")} · Fototipo ${esc(c?.fototipo||"não avaliado")}. Parâmetros preenchidos com os da última sessão, quando houver.</p>
+    <div style="overflow-x:auto"><table class="params"><thead><tr><th>Área</th><th>Fluência J/cm²</th><th>Pulso ms</th><th>Spot mm</th><th>Freq. Hz</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="fgrid">${fld("r_eq","Equipamento / ponteira",`<input type="text" id="r_eq" name="equipamento" value="${esc(r.equipamento||eq)}">`)}${fld("r_res","Resfriamento",`<select id="r_res" name="resfriamento">${["","Contato (safira)","Ar frio","Gel resfriado","Criogênio"].map(o=>opt(o,o||"—",r.resfriamento===o)).join("")}</select>`)}
+    ${fld("r_rea","Reação imediata",`<select id="r_rea" name="reacao">${REACOES.map(o=>opt(o,o,(r.reacao||"Nenhuma")===o)).join("")}</select>`)}</div>
+    ${ag.status!=="realizado"&&S.produtos.some(p=>p.ativo!==false)?(()=>{const ps=S.produtos.filter(p=>p.ativo!==false);const pad=ps.filter(p=>+p.consumoSessao>0),out=ps.filter(p=>!(+p.consumoSessao>0));const inp=p=>fld("ri_"+p.id,`${esc(p.nome)} (${esc(p.unidade||"un")})`,`<input type="number" id="ri_${esc(p.id)}" name="ins_${esc(p.id)}" min="0" step="0.5" value="${+p.consumoSessao>0?esc(p.consumoSessao):""}">`);
+      return `<div class="fsec"><h3>Insumos usados</h3>${pad.length?`<div class="fgrid">${pad.map(inp).join("")}</div>`:""}${out.length?`<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--muted)">Outros produtos</summary><div class="fgrid" style="margin-top:8px">${out.map(inp).join("")}</div></details>`:""}<p style="margin:6px 0 0;color:var(--muted);font-size:.82rem">As quantidades saem do estoque ao concluir a sessão.</p></div>`})():""}
+    ${fld("r_obs","Observações da sessão",`<textarea id="r_obs" name="obs" placeholder="Ex.: cliente relatou dor 4/10; reduzir fluência na virilha">${esc(r.obs||"")}</textarea>`)}
+    ${!ag.pacoteId&&!S.pags.some(p=>p.agendamentoId===ag.id)?`<div class="note info">Sessão avulsa: uma cobrança de ${BRL(ag.valor??priceOf(ag.areas||[]))} será criada em Pagamentos.</div>`:""}
+    ${ag.pacoteId?(()=>{const p=S.pacotes.find(x=>x.id===ag.pacoteId);return p?`<div class="note info">Esta sessão será descontada do pacote “${esc(p.nome)}” (${saldo(p)-(ag.status==="realizado"?0:1)} restantes depois).</div>`:""})():""}`,
+    onSubmit:async fd=>{const params=(ag.areas||[]).map(aid=>({areaId:aid,fluencia:fd.get("fluencia_"+aid)||"",pulso:fd.get("pulso_"+aid)||"",spot:fd.get("spot_"+aid)||"",freq:fd.get("freq_"+aid)||""}));
+      const reg={params,equipamento:fd.get("equipamento")||"",resfriamento:fd.get("resfriamento")||"",reacao:fd.get("reacao")||"",obs:String(fd.get("obs")||""),em:new Date().toISOString()};
+      const ok=await patch("agendamentos",ag.id,{status:"realizado",registro:reg});if(!ok)return false;
+      if(!ag.pacoteId&&!S.pags.some(p=>p.agendamentoId===ag.id)){await save("pagamentos",null,{clienteId:ag.clienteId,agendamentoId:ag.id,pacoteId:"",descricao:`Sessão avulsa: ${areasTxt(ag.areas)}`,valor:Number(ag.valor??priceOf(ag.areas||[])),vencimento:ag.data,status:"pendente",forma:"",criadoEm:today()})}
+      if(ag.status!=="realizado")for(const p of S.produtos.filter(p=>p.ativo!==false)){const q=+fd.get("ins_"+p.id)||0;if(q>0)await save("movEstoque",null,{produtoId:p.id,tipo:"saida",qtd:-q,data:ag.data,obs:`Sessão de ${c?.nome||"cliente"}`,agendamentoId:ag.id,custo:0,por:euMembro()?.nome||"",criadoEm:new Date().toISOString()})}
+      toast("Sessão registrada")}})}
+
+/* ----- pacote ----- */
+function vendaModal(preCli,pre={}){if(needSetup())return;const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));const eu=euMembro()?.id||"";
+  const vends=equipeVendas();const mods=S.config.pacotesModelo||[];
+  let items=[pre.areas?{mod:pre.modeloId?"m:"+pre.modeloId:"p",areas:[...pre.areas],sessoes:pre.sessoes||1,valor:pre.valor??"",vend:pre.vendedorId||eu,touched:false,orc:pre.orcamentoId?{v:pre.valor,p:pre.valorPrazo}:null,ja:0}:{mod:mods[0]?"m:"+mods[0].id:"p",areas:[],sessoes:mods[0]?.sessoes||10,valor:"",vend:eu,touched:false,ja:0}];
+  const modOf=it=>it.mod.startsWith("m:")?mods.find(m=>m.id===it.mod.slice(2)):null;
+  const tabela=(it,pc)=>{if(it.orc)return+(pc>1&&it.orc.p?it.orc.p:it.orc.v)||0;const m=modOf(it);if(m)return+(pc>1&&m.precoPrazo?m.precoPrazo:m.precoVista)||0;return Math.round(priceOf(it.areas)*(+it.sessoes||0)*100)/100};
+  const setMod=it=>{const m=modOf(it);if(m){it.areas=[...(m.areas||[])];it.sessoes=m.sessoes||1}else if(it.mod.startsWith("a:")){it.areas=[it.mod.slice(2)];it.sessoes=1}it.touched=false;it.orc=null};
+  openModal({title:"Nova venda",wide:true,submit:"Registrar venda",
+    body:`<div class="fgrid">${fld("v_cli","Cliente *",`<select id="v_cli" name="clienteId" required><option value="">Selecione…</option>${clis.map(x=>opt(x.id,x.nome,x.id===preCli)).join("")}</select>`)}${fld("v_tipo","Tipo de venda",`<select id="v_tipo" name="tipoVenda">${Object.entries(TIPO_VENDA).map(([k,l])=>opt(k,l,k==="nova")).join("")}</select>`)}${fld("v_data","Data da venda",`<input type="date" id="v_data" name="data" value="${esc(today())}">`)}</div>
+      ${pre.orcamentoId?`<div class="note info">Venda a partir do orçamento aceito. Confira os itens e a cobrança.</div>`:""}<div id="v_hint"></div>
+      <div class="fsec"><h3>Itens da venda</h3><div id="vi_list"></div><button type="button" class="btn sm" id="vi_add">Adicionar item</button></div>
+      <div class="fsec"><h3>Cobrança</h3><div class="fgrid">${fld("v_dg","Desconto geral (R$)",`<input type="number" id="v_dg" name="descGeral" min="0" step="0.01" value="0">`)}${fld("k_canal","Canal de pagamento *",`<select id="k_canal" name="canal">${Object.entries(CANAIS).map(([k,l])=>opt(k,l,k===(mpOn()?"mercadopago":"clinica"))).join("")}</select>`)}${fld("k_forma","Forma",`<select id="k_forma" name="forma">${Object.entries(FORMAS).map(([k,l])=>opt(k,l,k==="pix")).join("")}</select>`)}${fld("k_parc","Parcelas",`<select id="k_parc" name="parcelas">${[1,2,3,4,5,6,8,10,12].map(i=>opt(i,i+"x",i===1)).join("")}</select>`)}${fld("k_v1","1º vencimento",`<input type="date" id="k_v1" name="primeiroVenc" value="${esc(today())}">`)}</div>
+        <div class="fgrid">${fld("k_vld","Validade dos pacotes",`<input type="date" id="k_vld" name="validade" value="${esc(addMonths(today(),18))}">`)}</div><p id="k_sum" class="v-sum"></p><div id="k_canal_info"></div></div>
+      ${fld("v_obs","Observações",`<textarea id="v_obs" name="obs" style="min-height:60px"></textarea>`)}`,
+    onOpen:form=>{const pc=()=>+form.parcelas.value||1;const migr=()=>form.tipoVenda.value==="migracao";
+      const row=(it,i)=>{const t=tabela(it,pc());if(!it.touched)it.valor=t;const dsc=Math.round((t-(+it.valor||0))*100)/100;
+        return `<div class="vi-row" data-i="${i}"><div class="vi-main"><select data-f="mod" aria-label="Item">${mods.length?`<optgroup label="Pacotes da tabela">${mods.map(m=>opt("m:"+m.id,`${m.nome} · ${m.sessoes}x`,it.mod==="m:"+m.id)).join("")}</optgroup>`:""}<optgroup label="Sessão avulsa">${S.config.areas.map(a=>opt("a:"+a.id,`${a.nome} (avulsa)`,it.mod==="a:"+a.id)).join("")}</optgroup><option value="p" ${it.mod==="p"?"selected":""}>Personalizado (escolher áreas)</option></select>
+          <label class="vi-f"><span>Sessões</span><input type="number" data-f="sessoes" min="1" value="${esc(it.sessoes)}" ${it.mod.startsWith("m:")?"readonly":""}></label><label class="vi-f"><span>Valor R$</span><input type="number" data-f="valor" min="0" step="0.01" value="${esc((+it.valor||0).toFixed(2))}"></label>
+          <label class="vi-f"><span>Vendedora</span><select data-f="vend"><option value="">—</option>${vends.map(x=>opt(x.id,x.nome,x.id===it.vend)).join("")}</select></label>${migr()?`<label class="vi-f"><span>Já feitas</span><input type="number" data-f="ja" min="0" value="${esc(it.ja||0)}"></label>`:""}
+          <button type="button" class="btn sm ghost" data-rm="${i}" aria-label="Remover item" ${items.length<2?"disabled":""}>Remover</button></div>
+          ${it.mod==="p"?`<div class="chips" style="margin-top:6px">${S.config.areas.map(a=>`<label class="chip"><input type="checkbox" data-f="area" value="${esc(a.id)}" ${it.areas.includes(a.id)?"checked":""}><span>${esc(a.nome)} · ${BRL(a.preco)}</span></label>`).join("")}</div>`:""}
+          <small class="vi-meta">${it.areas.length?esc(areasTxt(it.areas)):"Escolha as áreas"} · tabela ${BRL(t)}${dsc>0.004?` · <b>desconto ${BRL(dsc)} (${Math.round(dsc/(t||1)*100)}%)</b>`:dsc<-0.004?` · acima da tabela`:""}</small></div>`};
+      const draw=()=>{$("#vi_list").innerHTML=items.map(row).join("");sum()};
+      const sum=()=>{const sub=items.reduce((s,it)=>s+(+it.valor||0),0);const dg=Math.min(sub,+form.descGeral.value||0);const tot=Math.round((sub-dg)*100)/100;const n=pc();
+        $("#k_sum").innerHTML=`Subtotal ${BRL(sub)}${dg?` · desconto ${BRL(dg)}`:""} · <b>Total ${BRL(tot)}</b> · ${n}x de ${BRL(tot/n)} no ${esc(FORMAS[form.forma.value])}`;form._tot=tot;form._sub=sub};
+      const hint=()=>{const id=form.clienteId.value;const ant=S.pacotes.filter(p=>p.clienteId===id&&p.status!=="cancelado");$("#v_hint").innerHTML=ant.length?`<div class="note info">Esta cliente já comprou ${ant.length} pacote${ant.length>1?"s":""}. Se for continuidade, use o tipo Renovação.</div>`:"";if(ant.length&&form.tipoVenda.value==="nova"&&!form._tipoTouched)form.tipoVenda.value="renovacao";else if(!ant.length&&!form._tipoTouched)form.tipoVenda.value="nova"};
+      $("#vi_list").addEventListener("input",e=>{const r=e.target.closest(".vi-row");if(!r)return;const it=items[+r.dataset.i];const f=e.target.dataset.f;
+        if(f==="valor"){it.valor=e.target.value;it.touched=true;const t=tabela(it,pc());const dsc=t-(+it.valor||0);r.querySelector(".vi-meta").innerHTML=`${it.areas.length?esc(areasTxt(it.areas)):"Escolha as áreas"} · tabela ${BRL(t)}${dsc>0.004?` · <b>desconto ${BRL(dsc)} (${Math.round(dsc/(t||1)*100)}%)</b>`:""}`;sum()}
+        else if(f==="sessoes"){it.sessoes=+e.target.value||1;if(!it.touched){it.valor=tabela(it,pc());r.querySelector('[data-f=valor]').value=(+it.valor).toFixed(2)}sum()}
+        else if(f==="ja"){it.ja=+e.target.value||0}});
+      $("#vi_list").addEventListener("change",e=>{const r=e.target.closest(".vi-row");if(!r)return;const it=items[+r.dataset.i];const f=e.target.dataset.f;
+        if(f==="mod"){it.mod=e.target.value;setMod(it);draw()}else if(f==="vend")it.vend=e.target.value;else if(f==="area"){it.areas=[...r.querySelectorAll('[data-f=area]:checked')].map(x=>x.value);if(!it.touched)it.valor=tabela(it,pc());draw()}});
+      $("#vi_list").addEventListener("click",e=>{const b=e.target.closest("[data-rm]");if(!b)return;items.splice(+b.dataset.rm,1);draw()});
+      $("#vi_add").onclick=()=>{items.push({mod:"p",areas:[],sessoes:1,valor:0,vend:items[items.length-1]?.vend||eu,touched:false,ja:0});draw()};
+      form.parcelas.addEventListener("change",draw);form.tipoVenda.addEventListener("change",()=>{form._tipoTouched=true;draw()});form.clienteId.addEventListener("change",hint);
+      form.descGeral.addEventListener("input",sum);form.forma.addEventListener("change",sum);
+      const canalInfo=()=>{const c=form.canal.value;$("#k_canal_info").innerHTML=c==="mercadopago"?(mpOn()?`<div class="note info">As parcelas poderão ser cobradas pelo botão <b>Cobrar online</b> (link, Pix ou recorrente no cartão) e baixam sozinhas quando a cliente pagar.</div>`:`<div class="note warn">O Mercado Pago ainda não está ligado (Configurações → Integrações). Até lá, a baixa destas parcelas é manual.</div>`):c==="clinica"?"":`<div class="note info">Cobrança feita no painel da ${esc(CANAL_CURTO[c])}. Quando ela confirmar o pagamento, registre em <b>Contas a receber → Receber</b> (baixa manual).</div>`};
+      form.canal.addEventListener("change",canalInfo);canalInfo();draw();if(preCli)hint()},
+    onSubmit:async(fd,form)=>{const cid=fd.get("clienteId");if(!cid){toast("Escolha a cliente");return false}
+      if(items.some(it=>!it.areas.length)){toast("Todo item precisa de pelo menos uma área");return false}
+      const sub=items.reduce((s,it)=>s+(+it.valor||0),0);const dg=Math.min(sub,+fd.get("descGeral")||0);const total=Math.round((sub-dg)*100)/100;const pc=+fd.get("parcelas")||1;const forma=fd.get("forma");const canal=fd.get("canal")||"clinica";const dataV=fd.get("data")||today();const validade=fd.get("validade")||"";const tipo=fd.get("tipoVenda")||"nova";
+      const fins=items.map(it=>sub?Math.floor((+it.valor||0)*(total/sub)*100)/100:0);if(fins.length)fins[fins.length-1]=Math.round((total-fins.slice(0,-1).reduce((a,b)=>a+b,0))*100)/100;
+      const vdoc={clienteId:cid,tipoVenda:tipo,data:dataV,subtotal:Math.round(sub*100)/100,desconto:dg,total,forma,canal,parcelas:pc,primeiroVenc:fd.get("primeiroVenc")||today(),validade,obs:String(fd.get("obs")||"").trim(),status:"ativa",contrato:{status:"pendente"},criadoEm:today(),criadoPor:euMembro()?.nome||(papelReal()==="admin"?"Administração":""),itens:[]};
+      if(pre.orcamentoId)vdoc.orcamentoId=pre.orcamentoId;
+      const vid=await save("vendas",null,vdoc);if(!vid)return false;const resumo=[];
+      for(let i=0;i<items.length;i++){const it=items[i];const m=modOf(it);const nome=m?.nome||(it.mod.startsWith("a:")?`${areasTxt(it.areas)} · avulsa`:`${areasTxt(it.areas)} · ${it.sessoes} sess${it.sessoes>1?"ões":"ão"}`);
+        const pk={clienteId:cid,vendaId:vid,areas:it.areas,sessoes:+it.sessoes||1,valor:fins[i],valorTabela:tabela(it,pc),vendedorId:it.vend||"",validade,nome,criadoEm:dataV,status:"ativo"};if(m)pk.modeloId=m.id;if(it.mod.startsWith("a:"))pk.avulso=true;if(tipo==="migracao"&&+it.ja>0)pk.jaRealizadas=Math.min(+it.ja,pk.sessoes);
+        const pid=await save("pacotes",null,pk);if(pid)resumo.push({pacoteId:pid,nome,valor:fins[i],valorTabela:pk.valorTabela,vendedorId:pk.vendedorId,sessoes:pk.sessoes})}
+      await patch("vendas",vid,{itens:resumo});
+      const v1=vdoc.primeiroVenc;const base=Math.floor(total/pc*100)/100;const first=Math.round((total-base*(pc-1))*100)/100;const dsc=`Venda: ${resumo.map(r=>r.nome).join(" + ")}`;
+      if(total>0)for(let i=0;i<pc;i++)await save("pagamentos",null,{clienteId:cid,vendaId:vid,pacoteId:"",agendamentoId:"",descricao:dsc,parcela:pc>1?`${i+1}/${pc}`:"",valor:i===0?first:base,vencimento:forma==="credito"&&pc>1?v1:addMonths(v1,i),forma,formaPrevista:forma,canal,status:"pendente",criadoEm:today()});
+      toast(`Venda registrada${total>0?` com ${pc} cobrança${pc>1?"s":""}`:""}`);
+      if(pre.orcamentoId)await patch("orcamentos",pre.orcamentoId,{status:"aceito",vendaId:vid,pacoteId:resumo[0]?.pacoteId||"",aceitoEm:today()});
+      const cc=cli(cid);if(cc?.prospect)await patch("clientes",cc.id,{prospect:false});
+      await syncLead(cid,"convertido",`Comprou: ${resumo.map(r=>r.nome).join(" + ")} (${BRL(total)})`);
+      setTimeout(()=>{const nv=venda(vid)||{id:vid,...vdoc,itens:resumo};contratoModal(nv)},150)}})}
+function vendaDetModal(v){const c=cli(v.clienteId);const st=vendaStatus(v);const ps=pacsVenda(v);const pg=S.pags.filter(p=>p.vendaId===v.id).sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||""));
+  const rec=pg.filter(recebido).reduce((s,p)=>s+(+p.valor||0),0),abe=pg.filter(p=>p.status==="pendente").reduce((s,p)=>s+(+p.valor||0),0);const k=v.contrato||{};const podeFin=pode("pagamentos");
+  openModal({title:`Venda · ${c?.nome||"Cliente removida"}`,wide:true,submit:"",
+    left:v.status!=="cancelada"?`<button type="button" class="btn danger" data-act="cancVenda" data-id="${esc(v.id)}">Cancelar venda</button>${podeFin&&pg.some(p=>p.status==="pendente")?`<button type="button" class="btn" data-act="renegVenda" data-id="${esc(v.id)}">Renegociar parcelas</button>`:""}`:"",
+    body:`<div class="row" style="gap:6px"><span class="pill ${VST_PILL[st]}">${esc(VST[st])}</span><span class="pill">${esc(TIPO_VENDA[v.tipoVenda]||"Nova")}</span>${v.canal?`<span class="pill">${esc(CANAL_CURTO[v.canal]||v.canal)}${v.canal!=="mercadopago"?" · baixa manual":""}</span>`:""}<span style="color:var(--muted);font-size:.86rem">${fmtDate(v.data||v.criadoEm)}${v.criadoPor?" · lançada por "+esc(v.criadoPor):""}</span></div>
+      ${v.status==="cancelada"?`<div class="note bad">Cancelada em ${fmtDate(v.canceladaEm)}${v.motivoCancel?": "+esc(v.motivoCancel):""}</div>`:""}
+      <h3 class="det-h">Itens</h3><div class="tbl-wrap"><table><thead><tr><th>Item</th><th>Vendedora</th><th>Sessões</th><th class="num">Valor</th><th></th></tr></thead><tbody>${ps.map(p=>`<tr><td><b>${esc(p.nome)}</b><br><small style="color:var(--muted)">${esc(areasTxt(p.areas))}${p.status==="cancelado"?" · cancelado":""}</small></td><td>${esc(prof(p.vendedorId)?.nome||"—")}</td><td>${realizadas(p)} de ${totalSes(p)}${+p.extras?` <small style="color:var(--muted)">(+${p.extras} extra)</small>`:""}${+p.jaRealizadas?` <small style="color:var(--muted)">(${p.jaRealizadas} antes)</small>`:""}</td><td class="num">${BRL(p.valor)}${+p.valorTabela>(+p.valor||0)+.004?`<br><small style="color:var(--muted)">tabela ${BRL(p.valorTabela)}</small>`:""}</td>
+        <td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">${p.status!=="cancelado"&&saldo(p)>0?`<button type="button" class="btn sm" data-act="newAg" data-cli="${esc(p.clienteId)}" data-pkg="${esc(p.id)}">Agendar</button>`:""}${p.status!=="cancelado"?`<button type="button" class="btn sm ghost" data-act="extraSes" data-id="${esc(p.id)}">Sessão extra</button>`:""}</div></td></tr>`).join("")}</tbody></table></div>
+      <div class="v-tot"><span>Subtotal ${BRL(v.subtotal)}</span>${+v.desconto?`<span>Desconto ${BRL(v.desconto)}</span>`:""}<b>Total ${BRL(v.total)}</b></div>
+      ${podeFin?`<h3 class="det-h">Financeiro <small style="font-weight:400;color:var(--muted)">recebido ${BRL(rec)} · em aberto ${BRL(abe)}</small></h3>${pg.length?`<div class="tbl-wrap"><table><thead><tr><th>Vencimento</th><th>Parcela</th><th>Forma</th><th class="num">Valor</th><th>Status</th><th>NF</th></tr></thead><tbody>${pg.map(p=>{const s2=pagStatus(p);return `<tr><td class="num">${fmtDate(p.vencimento)}</td><td>${esc(p.parcela||"única")}</td><td>${esc(FORMAS[p.forma]||"—")}${p.formaPrevista&&p.formaPrevista!==p.forma?`<br><small style="color:var(--muted)">previsto ${esc(FORMAS[p.formaPrevista]||"")}</small>`:""}${canalTag(p)}</td><td class="num">${BRL(p.valor)}</td><td><span class="pill ${s2}">${s2==="vencido"?"Vencido":esc(ST_PG[p.status]||p.status)}</span>${p.pagoEm?`<br><small style="color:var(--muted)">pago ${fmtDate(p.pagoEm)}</small>`:""}</td><td>${p.nf?.numero?esc(p.nf.numero):"—"}</td></tr>`}).join("")}</tbody></table></div>`:`<div class="empty">Sem cobranças.</div>`}`:""}
+      ${podeFin&&mpOn()&&v.status!=="cancelada"&&(pg.some(p=>p.status==="pendente")||v.recorrente)?recorrenteBloco(v,pg):""}
+      <h3 class="det-h">Contrato</h3>${k.status==="assinado"?`<div class="row"><span class="pill realizado">Assinado ${fmtDate((k.assinadoEm||"").slice(0,10))} por ${esc(k.nomeAssinante||"")}</span><button type="button" class="btn sm ghost" data-act="verContratoVenda" data-id="${esc(v.id)}">Ver contrato</button></div>`:v.status==="cancelada"?`<div class="empty">Venda cancelada.</div>`:`<div class="row"><span class="pill pendente">Não assinado</span><button type="button" class="btn sm primary" data-act="assinarVenda" data-id="${esc(v.id)}">Assinar agora</button></div>`}
+      ${v.obs?`<h3 class="det-h">Observações</h3><p style="margin:0;white-space:pre-wrap">${esc(v.obs)}</p>`:""}`})}
+function cancVendaModal(v){openModal({title:"Cancelar venda",submit:"Confirmar cancelamento",
+    body:`<p style="margin:0">${esc(cli(v.clienteId)?.nome||"")} · ${esc(vendaDesc(v))} · ${BRL(v.total)}</p>${fld("cv_m","Motivo *",`<textarea id="cv_m" name="motivo" required style="min-height:70px"></textarea>`)}
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="cobr" checked> Cancelar as cobranças ainda em aberto</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="ags" checked> Desmarcar as sessões futuras destes pacotes</label>
+      <p style="margin:0;color:var(--muted);font-size:.82rem">Pagamentos já recebidos continuam registrados. Estorno ou devolução deve ser lançado como despesa no Financeiro.</p>`,
+    onSubmit:async fd=>{const mot=String(fd.get("motivo")||"").trim();if(!mot){toast("Informe o motivo");return false}
+      await patch("vendas",v.id,{status:"cancelada",canceladaEm:today(),motivoCancel:mot,canceladaPor:euMembro()?.nome||""});
+      for(const p of pacsVenda(v)){await patch("pacotes",p.id,{status:"cancelado"});if(fd.get("ags")==="on")for(const a of S.ags.filter(a=>a.pacoteId===p.id&&a.data>=today()&&ABERTO(a.status)))await patch("agendamentos",a.id,{status:"cancelado",obs:((a.obs||"")+" [venda cancelada]").trim()})}
+      if(fd.get("cobr")==="on")for(const p of S.pags.filter(p=>p.vendaId===v.id&&p.status==="pendente"))await patch("pagamentos",p.id,{status:"cancelado",canceladoEm:today()});
+      toast("Venda cancelada")}})}
+function renegModal(v){const pend=S.pags.filter(p=>p.vendaId===v.id&&p.status==="pendente");const tot=Math.round(pend.reduce((s,p)=>s+(+p.valor||0),0)*100)/100;
+  openModal({title:"Renegociar parcelas",submit:"Gerar novas parcelas",
+    body:`<p style="margin:0">Em aberto: <b>${BRL(tot)}</b> em ${pend.length} parcela${pend.length>1?"s":""}. As parcelas atuais ficam como canceladas (renegociadas) e novas são geradas.</p>
+      <div class="fgrid">${fld("rn_v","Novo valor total (R$)",`<input type="number" id="rn_v" name="valor" min="0" step="0.01" value="${tot.toFixed(2)}">`)}${fld("rn_f","Forma",`<select id="rn_f" name="forma">${Object.entries(FORMAS).map(([k,l])=>opt(k,l,k===(pend[0]?.forma||"pix"))).join("")}</select>`)}${fld("rn_p","Parcelas",`<select id="rn_p" name="parcelas">${[1,2,3,4,5,6,8,10,12].map(i=>opt(i,i+"x",i===pend.length)).join("")}</select>`)}${fld("rn_d","1º vencimento",`<input type="date" id="rn_d" name="v1" value="${esc(today())}">`)}</div>`,
+    onSubmit:async fd=>{const val=+fd.get("valor")||0,pc=+fd.get("parcelas")||1,forma=fd.get("forma"),v1=fd.get("v1")||today();if(val<=0){toast("Informe o valor");return false}
+      for(const p of pend)await patch("pagamentos",p.id,{status:"cancelado",canceladoEm:today(),obs:"Renegociada"});
+      const base=Math.floor(val/pc*100)/100,first=Math.round((val-base*(pc-1))*100)/100;
+      for(let i=0;i<pc;i++)await save("pagamentos",null,{clienteId:v.clienteId,vendaId:v.id,pacoteId:"",agendamentoId:"",descricao:`Renegociação: ${vendaDesc(v)}`,parcela:pc>1?`R${i+1}/${pc}`:"R",valor:i===0?first:base,vencimento:addMonths(v1,i),forma,formaPrevista:forma,status:"pendente",renegociado:true,criadoEm:today()});
+      await patch("vendas",v.id,{renegociadaEm:today()});toast("Parcelas renegociadas")}})}
+function extraSesModal(p){openModal({title:"Sessão extra (cortesia ou reposição)",submit:"Adicionar",
+    body:`<p style="margin:0">${esc(cli(p.clienteId)?.nome||"")} · ${esc(p.nome)} · hoje com ${totalSes(p)} sessões.</p><div class="fgrid">${fld("xs_q","Quantidade",`<input type="number" id="xs_q" name="q" min="1" value="1">`)}${fld("xs_m","Motivo *",`<input type="text" id="xs_m" name="motivo" required placeholder="Ex.: reposição por falta de resultado">`)}</div>`,
+    onSubmit:async fd=>{const q=+fd.get("q")||0;const m=String(fd.get("motivo")||"").trim();if(q<1||!m){toast("Informe quantidade e motivo");return false}
+      if(await patch("pacotes",p.id,{extras:(+p.extras||0)+q,extrasHist:[...(p.extrasHist||[]),{q,motivo:m,data:today(),por:euMembro()?.nome||""}]}))toast(`${q} sessão${q>1?"ões":""} extra adicionada${q>1?"s":""}`)}})}
+function pkgModal(p,preCli,pre={}){if(needSetup())return;if(!p)return vendaModal(preCli,pre);const n=!p;p=p?clone(p):{clienteId:preCli||"",areas:pre.areas||[],sessoes:pre.sessoes||10,desconto:0,forma:"pix",parcelas:1,primeiroVenc:today(),validadeMeses:18,valor:pre.valor,nome:pre.nome||"",modeloId:pre.modeloId||"",vendedorId:pre.vendedorId||euMembro()?.id||""};
+  const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));
+  const left=n?"":`<button type="button" class="btn danger" id="pkDel">${p.status==="cancelado"?"Reativar pacote":"Cancelar pacote"}</button>`;
+  openModal({title:n?"Novo pacote":"Editar pacote",wide:true,left,
+    body:`${n&&(S.config.pacotesModelo||[]).length?`<div class="field"><label for="k_mod">Pacote da tabela</label><select id="k_mod" name="modeloId"><option value="">Personalizado</option>${S.config.pacotesModelo.map(m=>opt(m.id,`${m.nome} · ${BRL(m.precoVista)} à vista`,p.modeloId===m.id)).join("")}</select></div>`:""}
+    <div class="fgrid">${fld("k_cli","Cliente *",`<select id="k_cli" name="clienteId" required ${n?"":"disabled"}><option value="">Selecione…</option>${clis.map(x=>opt(x.id,x.nome,x.id===p.clienteId)).join("")}</select>`)}${fld("k_nome","Nome do pacote",`<input type="text" id="k_nome" name="nome" value="${esc(p.nome||"")}" placeholder="Gerado pelas áreas">`)}</div>
+    ${pre.orcamentoId?`<div class="note info">Venda a partir do orçamento aceito. Confira forma e parcelas.</div>`:""}
+    <div class="field"><span class="flabel">Áreas *</span><div class="chips">${S.config.areas.map(a=>`<label class="chip"><input type="checkbox" name="areas" value="${esc(a.id)}" ${(p.areas||[]).includes(a.id)?"checked":""}><span>${esc(a.nome)} · ${BRL(a.preco)}</span></label>`).join("")}</div></div>
+    <div class="fgrid">${fld("k_vend","Venda feita por",`<select id="k_vend" name="vendedorId"><option value="">—</option>${equipeVendas().concat(S.config.profissionais.filter(x=>x.id===p.vendedorId&&!equipeVendas().includes(x))).map(x=>opt(x.id,x.nome,x.id===p.vendedorId)).join("")}</select>`)}</div>
+    <div class="fgrid">${fld("k_ses","Nº de sessões",`<input type="number" id="k_ses" name="sessoes" min="1" value="${esc(p.sessoes)}">`)}${n?fld("k_desc","Desconto (%)",`<input type="number" id="k_desc" name="desconto" min="0" max="90" value="${esc(p.desconto||0)}">`):""}
+    ${fld("k_val","Valor total (R$) *",`<input type="number" id="k_val" name="valor" min="0" step="0.01" required value="${esc(p.valor??"")}">`)}${fld("k_vld","Validade",`<input type="date" id="k_vld" name="validade" value="${esc(p.validade||addMonths(today(),p.validadeMeses||18))}">`)}</div>
+    ${n?`<div class="fsec"><h3>Cobrança</h3><div class="fgrid">${fld("k_forma","Forma",`<select id="k_forma" name="forma">${Object.entries(FORMAS).map(([k,l])=>opt(k,l,p.forma===k)).join("")}</select>`)}${fld("k_parc","Parcelas",`<select id="k_parc" name="parcelas">${[1,2,3,4,5,6,8,10,12].map(i=>opt(i,i+"x",+p.parcelas===i)).join("")}</select>`)}
+      ${fld("k_v1","1º vencimento",`<input type="date" id="k_v1" name="primeiroVenc" value="${esc(p.primeiroVenc)}">`)}</div><p id="k_sum" style="margin:8px 0 0;color:var(--muted)"></p></div>`:`<p style="margin:0;color:var(--muted)">As parcelas deste pacote são editadas em Pagamentos.</p>`}`,
+    onOpen:form=>{let valTouched=!n;
+      const modelo=()=>(S.config.pacotesModelo||[]).find(m=>m.id===form.modeloId?.value);
+      const recalc=()=>{const fd=new FormData(form);const areas=fd.getAll("areas");const ses=+fd.get("sessoes")||0;const m=modelo();
+        if(pre.orcamentoId&&!valTouched){const pc=+fd.get("parcelas")||1;form.valor.value=(+(pc>1&&pre.valorPrazo?pre.valorPrazo:pre.valor)||0).toFixed(2)}
+        else if(m&&!valTouched){const pc=+fd.get("parcelas")||1;form.valor.value=(+(pc>1&&m.precoPrazo?m.precoPrazo:m.precoVista)||0).toFixed(2)}
+        else if(!valTouched&&areas.length){const base=priceOf(areas)*ses;const desc=+fd.get("desconto")||0;form.valor.value=(Math.round(base*(1-desc/100)*100)/100).toFixed(2)}
+        form.nome.placeholder=areas.length?`${areasTxt(areas)} · ${ses} sessões`:"Gerado pelas áreas";
+        const s=$("#k_sum");if(s){const v=+form.valor.value||0;const pc=+fd.get("parcelas")||1;s.textContent=v?`${pc}x de ${BRL(v/pc)} no ${FORMAS[fd.get("forma")]}. Avulso sairia ${BRL(priceOf(areas)*ses)}.`:""}};
+      form.addEventListener("input",e=>{if(e.target.name==="valor")valTouched=true;recalc()});
+      form.addEventListener("change",e=>{if(e.target.name==="modeloId"){const m=modelo();valTouched=false;if(m){form.querySelectorAll('input[name=areas]').forEach(i=>i.checked=(m.areas||[]).includes(i.value));form.sessoes.value=m.sessoes||1;form.nome.value=m.nome||"";if(form.desconto)form.desconto.value=0;
+          if(form.parcelas&&m.maxParcelas){[...form.parcelas.options].forEach(o=>o.disabled=+o.value>+m.maxParcelas)}}else if(form.parcelas)[...form.parcelas.options].forEach(o=>o.disabled=false)}
+        recalc()});recalc();
+      const d=$("#pkDel");if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure="1";d.textContent="Clique para confirmar";return}
+        if(await patch("pacotes",p.id,{status:p.status==="cancelado"?"ativo":"cancelado"})){toast("Pacote atualizado");closeModal()}}},
+    onSubmit:async fd=>{const areas=fd.getAll("areas");if(!areas.length){toast("Escolha pelo menos uma área");return false}
+      const ses=+fd.get("sessoes")||1;const valor=+fd.get("valor")||0;
+      const d={...p};delete d.id;delete d.primeiroVenc;delete d.validadeMeses;delete d.parcelas;delete d.forma;delete d.desconto;
+      Object.assign(d,{areas,sessoes:ses,valor,vendedorId:fd.get("vendedorId")||"",validade:fd.get("validade")||"",nome:String(fd.get("nome")||"").trim()||`${areasTxt(areas)} · ${ses} sessões`});
+      if(n){d.clienteId=fd.get("clienteId");d.criadoEm=today();d.status="ativo";if(fd.get("modeloId"))d.modeloId=fd.get("modeloId");else delete d.modeloId;d.contrato={status:"pendente"};if(pre.orcamentoId)d.orcamentoId=pre.orcamentoId}
+      const id=await save("pacotes",n?null:p.id,d);if(!id)return false;
+      if(n){const pc=+fd.get("parcelas")||1;const forma=fd.get("forma");const v1=fd.get("primeiroVenc")||today();const base=Math.floor(valor/pc*100)/100;const first=Math.round((valor-base*(pc-1))*100)/100;
+        for(let i=0;i<pc;i++){await save("pagamentos",null,{clienteId:d.clienteId,pacoteId:id,agendamentoId:"",descricao:d.nome,parcela:pc>1?`${i+1}/${pc}`:"",valor:i===0?first:base,vencimento:forma==="credito"&&pc>1?v1:addMonths(v1,i),forma,status:"pendente",criadoEm:today()})}
+        toast(`Venda registrada com ${pc} cobrança${pc>1?"s":""}`);
+        if(pre.orcamentoId)await patch("orcamentos",pre.orcamentoId,{status:"aceito",pacoteId:id,aceitoEm:today()});
+        const cc=cli(d.clienteId);if(cc?.prospect)await patch("clientes",cc.id,{prospect:false});
+        await syncLead(d.clienteId,"convertido",`Comprou: ${d.nome} (${BRL(valor)})`);
+        setTimeout(()=>{const np=S.pacotes.find(x=>x.id===id);if(np)contratoModal(np)},120)}else toast("Pacote atualizado")}})}
+
+/* ----- contrato ----- */
+function contratoModal(p){const c=cli(p.clienteId)||{};const isV=!!p.itens;const texto=isV?contratoTextoVenda(p):contratoTexto(p);
+  openModal({title:"Assinatura do contrato",wide:true,submit:"Assinar contrato",left:`<button type="button" class="btn" id="ct_link">Enviar link para o celular</button>`,
+    body:`<p style="margin:0;color:var(--muted)">Entregue o aparelho para a cliente ler e assinar com o dedo ou o mouse.</p>
+    <div class="contrato">${esc(texto)}</div>
+    <div class="fgrid">${menor(c)?`<div class="note warn" style="grid-column:1/-1">Cliente menor de idade: quem assina é o representante legal.</div>`:""}${fld("ct_nome","Nome de quem assina *",`<input type="text" id="ct_nome" name="nome" required value="${esc(menor(c)&&c.resp?.nome?c.resp.nome:(c.nome||""))}">`)}${fld("ct_cpf","CPF",`<input type="text" id="ct_cpf" name="cpf" value="${esc(menor(c)&&c.resp?.nome?(c.resp.cpf||""):(c.cpf||""))}" inputmode="numeric">`)}</div>
+    <div class="field"><span class="flabel">Assinatura *</span><canvas class="sig" id="ct_sig" width="700" height="170" aria-label="Área de assinatura"></canvas><div class="row"><button type="button" class="btn sm ghost" id="ct_clear">Limpar assinatura</button></div></div>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="aceite"> Li e concordo com os termos do contrato</label>`,
+    onOpen:form=>{const cv=$("#ct_sig");const ctx=cv.getContext("2d");ctx.lineWidth=2.4;ctx.lineCap="round";ctx.strokeStyle="#111";let drawing=false,drawn=false;
+      const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
+      cv.addEventListener("pointerdown",e=>{drawing=true;drawn=true;cv.setPointerCapture(e.pointerId);const[x,y]=pos(e);ctx.beginPath();ctx.moveTo(x,y)});
+      cv.addEventListener("pointermove",e=>{if(!drawing)return;const[x,y]=pos(e);ctx.lineTo(x,y);ctx.stroke()});
+      ["pointerup","pointercancel","pointerleave"].forEach(ev=>cv.addEventListener(ev,()=>drawing=false));
+      $("#ct_clear").onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);drawn=false};
+      form._drawn=()=>drawn;
+      $("#ct_link").onclick=()=>linkContrato(isV?"vendas":"pacotes",p,texto)},
+    onSubmit:async(fd,form)=>{if(fd.get("aceite")!=="on"){toast("A cliente precisa marcar que leu e concorda");return false}
+      if(!form._drawn()){toast("Falta a assinatura");return false}
+      const img=$("#ct_sig").toDataURL("image/png");
+      const ok=await patch(isV?"vendas":"pacotes",p.id,{contrato:{status:"assinado",assinadoEm:new Date().toISOString(),nomeAssinante:String(fd.get("nome")).trim(),cpfAssinante:String(fd.get("cpf")||"").trim(),assinatura:img,texto}});
+      if(ok&&fd.get("cpf")&&!c.cpf&&c.id&&!menor(c))await patch("clientes",c.id,{cpf:String(fd.get("cpf")).trim()});
+      if(ok)toast("Contrato assinado");return ok}})}
+function verContratoModal(p){const k=p.contrato||{};const quando=k.assinadoEm?new Date(k.assinadoEm).toLocaleString("pt-BR"):"";
+  openModal({title:"Contrato assinado",wide:true,submit:"",
+    body:`<div class="contrato" style="max-height:340px">${esc(k.texto||(p.itens?contratoTextoVenda(p):contratoTexto(p)))}</div>
+    <div><img class="sig-img" src="${String(k.assinatura||"").startsWith("data:image/png")?k.assinatura:""}" alt="Assinatura"><p style="margin:6px 0 0;color:var(--muted)">Assinado por ${esc(k.nomeAssinante||"")}${k.cpfAssinante?", CPF "+esc(k.cpfAssinante):""}, em ${esc(quando)}.</p></div>`,
+    left:`<button type="button" class="btn" id="ctPrint">Imprimir / salvar PDF</button>`,
+    onOpen:()=>{$("#ctPrint").onclick=()=>{const pa=$("#printArea");pa.textContent=k.texto||"";const im=document.createElement("img");if(String(k.assinatura||"").startsWith("data:image/png"))im.src=k.assinatura;const pp=document.createElement("p");pp.textContent=`Assinado por ${k.nomeAssinante||""}${k.cpfAssinante?", CPF "+k.cpfAssinante:""}, em ${quando}.`;pa.append(document.createElement("br"),im,pp);window.print()}}})}
+
+/* ----- lead ----- */
+function leadModal(l){const n=!l;l=l?clone(l):{nome:"",tel:"",email:"",origem:"Instagram",etapa:"novo",responsavelId:euMembro()?.id||"",proximoContato:today(),interesse:[],obs:"",historico:[]};
+  const resp=equipeVendas();const wa=!n&&waTo(l.tel,`Olá, ${(l.nome||"").split(" ")[0]}! Aqui é da ${S.config.nome||"clínica"}.`);
+  const left=n?"":`<button type="button" class="btn danger" id="ldDel">Excluir</button>${wa?`<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:""}<button type="button" class="btn" id="ldAval">Agendar avaliação</button><button type="button" class="btn" id="ldOrc">Fazer orçamento</button>`;
+  openModal({title:n?"Novo lead":l.nome,wide:true,left,
+    body:`<div class="fgrid">${fld("l_nome","Nome *",`<input type="text" id="l_nome" name="nome" required value="${esc(l.nome)}">`)}${fld("l_tel","WhatsApp",`<input type="tel" id="l_tel" name="tel" value="${esc(l.tel)}">`)}${fld("l_email","E-mail",`<input type="email" id="l_email" name="email" value="${esc(l.email||"")}">`)}</div>
+    <div class="fgrid">${fld("l_org","Mídia (origem)",`<select id="l_org" name="origem">${[...new Set([...origens(),l.origem].filter(Boolean))].map(o=>opt(o,o,l.origem===o)).join("")}</select>`)}${fld("l_et","Etapa",`<select id="l_et" name="etapa">${ETAPAS.map(([k,v])=>opt(k,v,l.etapa===k)).join("")}</select>`)}
+      ${fld("l_resp","Responsável",`<select id="l_resp" name="responsavelId"><option value="">—</option>${resp.map(x=>opt(x.id,x.nome,x.id===l.responsavelId)).join("")}</select>`)}${fld("l_px","Próximo contato",`<input type="date" id="l_px" name="proximoContato" value="${esc(l.proximoContato||"")}">`)}</div>
+    <div class="fgrid">${fld("l_tp","Temperatura",`<select id="l_tp" name="temperatura"><option value="">—</option>${Object.entries(TEMPS).map(([k,v])=>opt(k,v,l.temperatura===k)).join("")}</select>`)}${fld("l_cp","Campanha",`<select id="l_cp" name="campanha">${[...new Set(["",...campanhasMkt(),l.campanha||""])].map(o=>opt(o,o||"—",(l.campanha||"")===o)).join("")}</select>`)}${!n&&l.cadastradoPor?`<div class="field"><label>Cadastrado por</label><input type="text" value="${esc(l.cadastradoPor)}" disabled></div>`:""}</div>
+    <div class="field" id="l_motf" ${l.etapa==="descartado"?"":"hidden"}><label for="l_mot">Motivo do descarte</label><select id="l_mot" name="motivoDescarte">${MOTIVOS_DESCARTE.map(o=>opt(o,o,l.motivoDescarte===o)).join("")}</select></div>
+    <div class="field"><span class="flabel">Áreas de interesse</span><div class="chips">${S.config.areas.map(a=>`<label class="chip"><input type="checkbox" name="interesse" value="${esc(a.id)}" ${(l.interesse||[]).includes(a.id)?"checked":""}><span>${esc(a.nome)}</span></label>`).join("")}</div></div>
+    ${fld("l_obs","Observações",`<textarea id="l_obs" name="obs">${esc(l.obs||"")}</textarea>`)}
+    ${n?"":`<div class="fsec"><h3>Histórico</h3><div class="row" style="margin-bottom:8px"><select name="canal" aria-label="Canal" style="width:auto">${["WhatsApp","Ligação","Instagram","Presencial","E-mail"].map(c=>opt(c,c,c==="WhatsApp")).join("")}</select><input type="text" id="l_nota" name="nota" placeholder="Registrar contato (ex.: mandou preço, pediu para ligar sábado)" class="grow"></div>
+      ${(l.historico||[]).length?`<div class="list">${[...l.historico].reverse().map(h=>`<div class="li"><div class="who"><small>${esc(new Date(h.em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}))}</small><span>${esc(h.texto)}</span></div></div>`).join("")}</div>`:`<div class="empty">Sem registros ainda.</div>`}</div>`}`,
+    onOpen:form=>{form.addEventListener("change",e=>{if(e.target.name==="etapa")$("#l_motf").hidden=e.target.value!=="descartado"});
+      const d=$("#ldDel");if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure="1";d.textContent="Confirmar exclusão";return}if(await del("leads",l.id)){toast("Lead excluído");closeModal()}};
+      const av=$("#ldAval");if(av)av.onclick=async()=>{const cur=lead(l.id);if(!cur)return;const cid=await clienteDoLead(cur);if(!cid)return;closeModal();setTimeout(()=>agModal(null,{cli:cid,tipo:"avaliacao"}),80)};
+      const oc=$("#ldOrc");if(oc)oc.onclick=()=>{closeModal();orcModal(null,{pessoa:"l:"+l.id})}},
+    onSubmit:async fd=>{const d={...l};delete d.id;Object.assign(d,{nome:String(fd.get("nome")).trim(),tel:String(fd.get("tel")||"").trim(),email:String(fd.get("email")||"").trim(),origem:fd.get("origem"),etapa:fd.get("etapa"),responsavelId:fd.get("responsavelId")||"",proximoContato:fd.get("proximoContato")||"",interesse:fd.getAll("interesse"),obs:String(fd.get("obs")||""),temperatura:fd.get("temperatura")||"",campanha:fd.get("campanha")||""});
+      d.motivoDescarte=d.etapa==="descartado"?fd.get("motivoDescarte"):"";
+      const hist=[...(l.historico||[])];const nota=String(fd.get("nota")||"").trim();if(nota){hist.push({em:new Date().toISOString(),texto:`${fd.get("canal")||""}: ${nota}`,canal:fd.get("canal")||"",por:euMembro()?.nome||""});d.ultimoContato=today()}
+      if(!n&&l.etapa!==d.etapa)hist.push({em:new Date().toISOString(),texto:`Etapa: ${ETAPAS[ETAPA_IDX[d.etapa]][1]}${d.motivoDescarte?" ("+d.motivoDescarte+")":""}`});
+      if(n){d.criadoEm=today();d.cadastradoPor=euMembro()?.nome||(papelReal()==="admin"?"Administração":"");hist.push({em:new Date().toISOString(),texto:`Lead criado (${d.origem})`})}d.historico=hist;
+      if(d.clienteId&&cli(d.clienteId)){const cc=cli(d.clienteId);if(cc.origem!==d.origem&&cc.prospect)await patch("clientes",cc.id,{origem:d.origem})}
+      const id=await save("leads",n?null:l.id,d);if(id)toast(n?"Lead cadastrado":"Lead salvo");return!!id}})}
+
+/* ----- orçamento ----- */
+function orcModal(o,pre={}){if(needSetup())return;const n=!o;o=o?clone(o):{pessoa:pre.pessoa||"",modeloId:"",areas:[],sessoes:10,precoVista:"",precoPrazo:"",maxParcelas:10,validade:addDays(today(),7),obs:"",status:"aberto",vendedorId:euMembro()?.id||""};
+  if(n&&o.pessoa.startsWith("l:")){const l=lead(o.pessoa.slice(2));if(l){o.areas=[...(l.interesse||[])];if(l.clienteId&&cli(l.clienteId))o.pessoa="c:"+l.clienteId}}
+  const vinc=v=>!v?null:v.startsWith("l:")?lead(v.slice(2)):cli(v.slice(2));
+  if(!o.nome&&vinc(o.pessoa))o.nome=vinc(o.pessoa).nome||"";if(!o.tel&&vinc(o.pessoa))o.tel=vinc(o.pessoa).tel||"";
+  const ehCliente=String(o.pessoa||"").startsWith("c:")&&!!cli(o.pessoa.slice(2));
+  const left=n?"":`<button type="button" class="btn danger" id="orDel">Excluir</button><a class="btn" id="orWa" target="_blank" rel="noopener" href="#">Enviar por WhatsApp</a>${o.status==="aberto"?`<button type="button" class="btn" id="orRec">Recusado</button><button type="button" class="btn primary" id="orOk">Aceito: registrar venda</button>`:""}${!ehCliente?`<button type="button" class="btn" id="orConv">Converter em cliente</button>`:""}`;
+  openModal({title:n?"Novo orçamento":"Orçamento",wide:true,left,
+    body:`${o.status!=="aberto"?`<div class="note ${o.status==="aceito"?"ok":"warn"}">Orçamento ${o.status}.</div>`:""}
+    <div class="fgrid">${fld("o_nome","Nome *",`<input type="text" id="o_nome" name="nome" required value="${esc(o.nome||"")}">`)}${fld("o_tel","WhatsApp",`<input type="tel" id="o_tel" name="tel" value="${esc(o.tel||"")}" placeholder="(61) 98888-7777">`)}</div>
+    ${ehCliente?`<p style="margin:-4px 0 0;font-size:.85rem;color:var(--muted)">Cliente cadastrada: <a href="#clientes" data-act="orcCli" data-id="${esc(o.pessoa.slice(2))}">${esc(cli(o.pessoa.slice(2))?.nome||"")}</a></p>`:""}
+    <div class="fgrid">
+      ${(S.config.pacotesModelo||[]).length?fld("o_m","Pacote da tabela",`<select id="o_m" name="modeloId"><option value="">Personalizado</option>${S.config.pacotesModelo.map(m=>opt(m.id,m.nome,o.modeloId===m.id)).join("")}</select>`):""}</div>
+    <div class="field"><span class="flabel">Áreas *</span><div class="chips">${S.config.areas.map(a=>`<label class="chip"><input type="checkbox" name="areas" value="${esc(a.id)}" ${(o.areas||[]).includes(a.id)?"checked":""}><span>${esc(a.nome)}</span></label>`).join("")}</div></div>
+    <div class="fgrid">${fld("o_s","Sessões",`<input type="number" id="o_s" name="sessoes" min="1" value="${esc(o.sessoes)}">`)}${fld("o_v","À vista (R$) *",`<input type="number" id="o_v" name="precoVista" min="0" step="0.01" required value="${esc(o.precoVista)}">`)}
+      ${fld("o_pz","Parcelado (R$)",`<input type="number" id="o_pz" name="precoPrazo" min="0" step="0.01" value="${esc(o.precoPrazo)}">`)}${fld("o_x","Em até (x)",`<input type="number" id="o_x" name="maxParcelas" min="1" max="24" value="${esc(o.maxParcelas)}">`)}${fld("o_val","Válido até",`<input type="date" id="o_val" name="validade" value="${esc(o.validade)}">`)}</div>
+    ${fld("o_vd","Vendedora",`<select id="o_vd" name="vendedorId"><option value="">—</option>${equipeVendas().map(x=>opt(x.id,x.nome,x.id===o.vendedorId)).join("")}</select>`)}
+    ${fld("o_obs","Observações (vão na mensagem)",`<textarea id="o_obs" name="obs">${esc(o.obs||"")}</textarea>`)}
+    <div class="note info" id="o_prev" style="white-space:pre-wrap"></div>`,
+    onOpen:form=>{const modelo=()=>(S.config.pacotesModelo||[]).find(m=>m.id===form.modeloId?.value);
+      const msg=()=>{const fd=new FormData(form);const nm=String(fd.get("nome")||"").trim().split(" ")[0];const ar=fd.getAll("areas");const v=+fd.get("precoVista")||0,pz=+fd.get("precoPrazo")||0,x=+fd.get("maxParcelas")||1;
+        return `Olá${nm?", "+nm:""}! Segue seu orçamento de depilação a laser na ${S.config.nome||"clínica"}:\n\n${areasTxt(ar)}, ${fd.get("sessoes")} sessões\nÀ vista: ${BRL(v)}${pz?`\nParcelado: ${x}x de ${BRL(pz/x)} (total ${BRL(pz)})`:""}\nVálido até ${fmtDate(fd.get("validade"))}.${fd.get("obs")?`\n\n${fd.get("obs")}`:""}`};
+      const upd=()=>{const t=msg();$("#o_prev").textContent=t;const w=$("#orWa");if(w){const u=waTo(new FormData(form).get("tel")||"",t);w.href=u||"#";w.toggleAttribute("hidden",!u)}};
+      form.addEventListener("change",e=>{if(e.target.name==="modeloId"){const m=modelo();if(m){form.querySelectorAll('input[name=areas]').forEach(i=>i.checked=(m.areas||[]).includes(i.value));form.sessoes.value=m.sessoes;form.precoVista.value=m.precoVista;form.precoPrazo.value=m.precoPrazo||"";form.maxParcelas.value=m.maxParcelas||1}}
+        if(e.target.name==="areas"&&!form.modeloId?.value){const ar=new FormData(form).getAll("areas");const base=priceOf(ar)*(+form.sessoes.value||1);if(!o.id&&base){form.precoVista.value=(base*.75).toFixed(2);form.precoPrazo.value=(base*.85).toFixed(2)}}upd()});
+      form.addEventListener("input",upd);upd();
+      const d=$("#orDel");if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure="1";d.textContent="Confirmar exclusão";return}if(await del("orcamentos",o.id)){toast("Orçamento excluído");closeModal()}};
+      const r=$("#orRec");if(r)r.onclick=async()=>{if(await patch("orcamentos",o.id,{status:"recusado"})){toast("Marcado como recusado");closeModal()}};
+      const venda=(cur,cid)=>pkgModal(null,cid,{areas:cur.areas,sessoes:cur.sessoes,valor:cur.precoVista,valorPrazo:cur.precoPrazo,nome:(S.config.pacotesModelo||[]).find(m=>m.id===cur.modeloId)?.nome||"",modeloId:cur.modeloId,vendedorId:cur.vendedorId,orcamentoId:o.id});
+      const conv=$("#orConv");if(conv)conv.onclick=()=>{const cur=S.orcs.find(x=>x.id===o.id)||o;closeModal();setTimeout(()=>converterOrc(cur),60)};
+      const ok=$("#orOk");if(ok)ok.onclick=()=>{const cur=S.orcs.find(x=>x.id===o.id)||o;const cid=String(cur.pessoa||"").startsWith("c:")&&cli(cur.pessoa.slice(2))?cur.pessoa.slice(2):null;closeModal();
+        if(cid)setTimeout(()=>venda(cur,cid),100);else{toast("Antes da venda, complete o cadastro da cliente");setTimeout(()=>converterOrc(cur,id=>{setTimeout(()=>venda({...cur,pessoa:"c:"+id},id),100);return true}),60)}}},
+    onSubmit:async fd=>{const areas=fd.getAll("areas");if(!areas.length){toast("Escolha pelo menos uma área");return false}
+      const nome=String(fd.get("nome")||"").trim();if(!nome){toast("Informe o nome");return false}
+      const d={...o};delete d.id;Object.assign(d,{nome,tel:String(fd.get("tel")||"").trim(),pessoa:o.pessoa||"",modeloId:fd.get("modeloId")||"",areas,sessoes:+fd.get("sessoes")||1,precoVista:+fd.get("precoVista")||0,precoPrazo:+fd.get("precoPrazo")||0,maxParcelas:+fd.get("maxParcelas")||1,validade:fd.get("validade")||"",vendedorId:fd.get("vendedorId")||"",obs:String(fd.get("obs")||"")});
+      if(n)d.criadoEm=today();const id=await save("orcamentos",n?null:o.id,d);if(!id)return false;toast(n?"Orçamento criado":"Orçamento salvo");
+      if(n&&String(d.pessoa||"").startsWith("l:")){const l=lead(d.pessoa.slice(2));if(l&&ETAPA_IDX[l.etapa||"novo"]<1)await patch("leads",l.id,{etapa:"andamento",historico:[...(l.historico||[]),{em:new Date().toISOString(),texto:`Orçamento enviado: ${BRL(d.precoVista)} à vista`}]})}
+      if(n)setTimeout(()=>{const no=S.orcs.find(x=>x.id===id);if(no)orcModal(no)},120)}})}
+
+/* converte o orçamento em cliente: abre o cadastro já preenchido e liga o orçamento (e o lead) à cliente */
+function converterOrc(o,depois){const l=String(o.pessoa||"").startsWith("l:")?lead(o.pessoa.slice(2)):null;
+  const dup=S.clientes.find(c=>digits(o.tel).length>=10&&digits(c.tel)===digits(o.tel));
+  if(dup&&!l){toast(`Já existe cliente com este WhatsApp: ${dup.nome}. O orçamento foi ligado a ela.`);patch("orcamentos",o.id,{pessoa:"c:"+dup.id});if(depois)depois(dup.id);return}
+  const pre={nome:o.nome||l?.nome||"",tel:o.tel||l?.tel||"",email:l?.email||"",origem:l?.origem||"",campanha:l?.campanha||"",obs:l?.obs||""};
+  cliModal(null,pre,async id=>{await patch("orcamentos",o.id,{pessoa:"c:"+id});if(l){await patch("leads",l.id,{clienteId:id});await patch("clientes",id,{leadId:l.id})}
+    return depois?depois(id):false})}
+
+/* ----- pagamentos ----- */
+function pagModal(p,preCli){const n=!p;p=p?clone(p):{clienteId:preCli||"",descricao:"",valor:"",vencimento:today(),forma:"pix",status:"pendente"};
+  const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));
+  openModal({title:n?"Nova cobrança":"Editar pagamento",left:n?"":`<button type="button" class="btn danger" id="pgDel">Excluir</button>`,
+    body:`<div class="fgrid">${fld("p_cli","Cliente *",`<select id="p_cli" name="clienteId" required><option value="">Selecione…</option>${clis.map(x=>opt(x.id,x.nome,x.id===p.clienteId)).join("")}</select>`)}${fld("p_desc","Descrição *",`<input type="text" id="p_desc" name="descricao" required value="${esc(p.descricao||"")}" placeholder="Ex.: sessão avulsa de buço">`)}</div>
+    <div class="fgrid">${fld("p_val","Valor (R$) *",`<input type="number" id="p_val" name="valor" min="0" step="0.01" required value="${esc(p.valor)}">`)}${fld("p_venc","Vencimento",`<input type="date" id="p_venc" name="vencimento" value="${esc(p.vencimento||"")}">`)}
+    ${fld("p_canal","Canal",`<select id="p_canal" name="canal">${Object.entries(CANAIS).map(([k,l])=>opt(k,CANAL_CURTO[k]+(k==="mercadopago"?" (automática)":" (manual)"),(p.canal||(n&&mpOn()?"mercadopago":"clinica"))===k)).join("")}</select>`)}${fld("p_forma","Forma",`<select id="p_forma" name="forma"><option value="">—</option>${Object.entries(FORMAS).map(([k,l])=>opt(k,l,p.forma===k)).join("")}</select>`)}${fld("p_st","Status",`<select id="p_st" name="status">${Object.entries(ST_PG).map(([k,l])=>opt(k,l,p.status===k)).join("")}</select>`)}</div>
+    <div class="fgrid">${fld("p_pago","Pago em",`<input type="date" id="p_pago" name="pagoEm" value="${esc(p.pagoEm||"")}">`)}${fld("p_comp","Comprovante / ID da transação",`<input type="text" id="p_comp" name="comprovante" value="${esc(p.comprovante||"")}">`)}
+    ${contas().length?fld("p_conta","Conta",`<select id="p_conta" name="contaId"><option value="">—</option>${contas().map(c=>opt(c.id,c.nome,c.id===p.contaId)).join("")}</select>`):""}</div>`,
+    onOpen:()=>{const d=$("#pgDel");if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure="1";d.textContent="Confirmar exclusão";return}await logExclusao("pagamento",`${cli(p.clienteId)?.nome||"Cliente"} · ${p.descricao||""}${p.parcela?" ("+p.parcela+")":""} · ${BRL(p.valor)} · ${ST_PG[p.status]||p.status}`,{clienteId:p.clienteId||""});if(await del("pagamentos",p.id)){toast("Pagamento excluído");closeModal()}}},
+    onSubmit:async fd=>{const d={...p};delete d.id;Object.assign(d,{clienteId:fd.get("clienteId"),descricao:String(fd.get("descricao")).trim(),valor:+fd.get("valor")||0,vencimento:fd.get("vencimento")||"",forma:fd.get("forma")||"",canal:fd.get("canal")||"clinica",status:fd.get("status"),pagoEm:fd.get("pagoEm")||"",comprovante:String(fd.get("comprovante")||"")});
+      if(fd.has("contaId"))d.contaId=fd.get("contaId")||"";if(d.status!=="pendente"&&!d.contaId)d.contaId=contaPadrao(d.forma);
+      if(d.status!=="pendente"&&!d.pagoEm)d.pagoEm=today();if(d.status==="validado"&&!d.validadoEm)d.validadoEm=today();if(n)d.criadoEm=today();
+      const id=await save("pagamentos",n?null:p.id,d);if(id)toast("Pagamento salvo");return!!id}})}
+function receberModal(p){const c=cli(p.clienteId);
+  openModal({title:"Registrar recebimento",submit:"Marcar como pago",
+    body:`<p style="margin:0"><b>${esc(c?.nome||"")}</b> · ${esc(p.descricao||"")}${p.parcela?` (${esc(p.parcela)})`:""}</p>
+    <div class="fgrid">${fld("rc_val","Valor recebido (R$)",`<input type="number" id="rc_val" name="valor" step="0.01" min="0" value="${esc(p.valor)}">`)}${fld("rc_data","Data",`<input type="date" id="rc_data" name="pagoEm" value="${today()}">`)}
+    ${fld("rc_forma","Forma",`<select id="rc_forma" name="forma">${Object.entries(FORMAS).map(([k,l])=>opt(k,l,(p.forma||"pix")===k)).join("")}</select>`)}
+    ${contas().length?fld("rc_conta","Entrou em",`<select id="rc_conta" name="contaId"><option value="">—</option>${contas().map(c=>opt(c.id,c.nome,c.id===(p.contaId||contaPadrao(p.forma||"pix")))).join("")}</select>`):""}</div>
+    ${p.canal==="afinz"||p.canal==="pagolivre"?`<div class="note info">Cobrança pela ${esc(CANAL_CURTO[p.canal])}: confira no painel dela que o pagamento entrou e anote abaixo o código da transação.</div>`:""}${p.canal==="mercadopago"&&mpOn()?`<div class="note info">Esta parcela é do Mercado Pago e baixa sozinha quando a cliente paga. Registre à mão só se ela pagou por fora.</div>`:""}
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="jaValidado"> Já conferi no extrato / maquininha (marcar como validado)</label>
+    ${fld("rc_comp","Comprovante / ID da transação (opcional)",`<input type="text" id="rc_comp" name="comprovante" placeholder="ID E2E do PIX, NSU ou autorização do cartão">`)}`,
+    onOpen:form=>{form.addEventListener("change",e=>{if(e.target.name==="forma"&&form.contaId)form.contaId.value=contaPadrao(e.target.value)})},
+    onSubmit:async fd=>{const v=fd.get("jaValidado")==="on";const ok=await patch("pagamentos",p.id,{formaPrevista:p.formaPrevista||p.forma||"",contaId:fd.get("contaId")||"",valor:+fd.get("valor")||p.valor,pagoEm:fd.get("pagoEm")||today(),forma:fd.get("forma"),comprovante:String(fd.get("comprovante")||""),status:v?"validado":"pago",...(v?{validadoEm:today()}:{})});
+      if(ok)toast(v?"Pagamento validado":"Marcado como pago. Falta validar.");return ok}})}
+function validarModal(p){const c=cli(p.clienteId);
+  openModal({title:"Validar pagamento",submit:"Validar",
+    body:`<div class="note info">Confira se o valor de <b>${BRL(p.valor)}</b> via <b>${esc(FORMAS[p.forma]||"—")}</b> em ${fmtDate(p.pagoEm)} caiu no extrato ou consta na maquininha.</div>
+    <p style="margin:0"><b>${esc(c?.nome||"")}</b> · ${esc(p.descricao||"")}${p.parcela?` (${esc(p.parcela)})`:""}</p>
+    ${fld("vl_comp",p.forma==="pix"?"ID da transação PIX (E2E)":p.forma==="dinheiro"?"Nº do recibo":"NSU / código de autorização",`<input type="text" id="vl_comp" name="comprovante" value="${esc(p.comprovante||"")}">`)}
+    ${fld("vl_obs","Observação",`<input type="text" id="vl_obs" name="obsValidacao" value="${esc(p.obsValidacao||"")}">`)}`,
+    left:`<button type="button" class="btn" id="vlBack">Voltar para pendente</button>`,
+    onOpen:()=>{$("#vlBack").onclick=async()=>{if(await patch("pagamentos",p.id,{status:"pendente",pagoEm:""})){toast("Voltou para pendente");closeModal()}}},
+    onSubmit:async fd=>{const ok=await patch("pagamentos",p.id,{status:"validado",validadoEm:today(),comprovante:String(fd.get("comprovante")||""),obsValidacao:String(fd.get("obsValidacao")||"")});if(ok)toast("Pagamento validado");return ok}})}
+
+/* ----- despesas ----- */
+function prodModal(p){const n=!p;p=p?clone(p):{nome:"",unidade:"un",categoria:CAT_PROD[0],minimo:"",custo:"",fornecedor:"",ativo:true,obs:""};
+  const forn=[...new Set(S.fornecedores.map(f=>f.nome).filter(Boolean))].sort();
+  openModal({title:n?"Novo produto":"Produto",left:n?"":`<button type="button" class="btn danger" id="prDel">Excluir</button>`,
+    body:`<div class="fgrid">${fld("pr_n","Nome *",`<input type="text" id="pr_n" name="nome" required value="${esc(p.nome)}" placeholder="Ex.: Gel condutor 1 kg">`)}${fld("pr_c","Categoria",`<select id="pr_c" name="categoria">${[...new Set([...CAT_PROD,p.categoria].filter(Boolean))].map(c=>opt(c,c,p.categoria===c)).join("")}</select>`)}</div>
+    <div class="fgrid">${fld("pr_u","Unidade",`<select id="pr_u" name="unidade">${[...new Set([...UNIDADES,p.unidade].filter(Boolean))].map(u=>opt(u,u,p.unidade===u)).join("")}</select>`)}${fld("pr_m","Estoque mínimo",`<input type="number" id="pr_m" name="minimo" min="0" step="0.5" value="${esc(p.minimo??"")}">`)}${fld("pr_v","Custo por unidade (R$)",`<input type="number" id="pr_v" name="custo" min="0" step="0.01" value="${esc(p.custo??"")}">`)}</div>
+    <div class="fgrid">${fld("pr_cs","Consumo padrão por sessão",`<input type="number" id="pr_cs" name="consumoSessao" min="0" step="0.1" value="${esc(p.consumoSessao??"")}" placeholder="Ex.: 0,1">`)}${fld("pr_f","Fornecedor",`<input type="text" id="pr_f" name="fornecedor" list="dl_pf" value="${esc(p.fornecedor||"")}"><datalist id="dl_pf">${forn.map(f=>`<option value="${esc(f)}">`).join("")}</datalist>`)}<div class="field"><span class="flabel">Situação</span><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="ativo" ${p.ativo!==false?"checked":""}> Em uso</label></div></div>
+    ${n?fld("pr_s","Quantidade que tem hoje",`<input type="number" id="pr_s" name="inicial" min="0" step="0.5" placeholder="0">`):""}
+    ${fld("pr_o","Observações",`<textarea id="pr_o" name="obs">${esc(p.obs||"")}</textarea>`)}`,
+    onOpen:()=>{const d=$("#prDel");if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure="1";d.textContent=S.movs.some(m=>m.produtoId===p.id)?"Apagar com o histórico?":"Confirmar exclusão";return}
+      for(const m of S.movs.filter(m=>m.produtoId===p.id))await del("movEstoque",m.id);if(await del("produtos",p.id)){toast("Produto excluído");closeModal()}}},
+    onSubmit:async fd=>{const d={...p};delete d.id;["nome","unidade","categoria","fornecedor","obs"].forEach(k=>d[k]=String(fd.get(k)||"").trim());d.minimo=fd.get("minimo")===""?"":+fd.get("minimo");d.custo=fd.get("custo")===""?"":+fd.get("custo");d.consumoSessao=fd.get("consumoSessao")===""?"":+fd.get("consumoSessao");d.ativo=fd.get("ativo")==="on";
+      if(n)d.criadoEm=today();const id=await save("produtos",n?null:p.id,d);if(!id)return false;
+      const ini=+fd.get("inicial")||0;if(n&&ini)await save("movEstoque",null,{produtoId:id,tipo:"ajuste",qtd:ini,data:today(),obs:"Estoque inicial",custo:d.custo||0,por:euMembro()?.nome||"",criadoEm:new Date().toISOString()});
+      toast(n?"Produto cadastrado":"Produto salvo")}})}
+function movModal(p,tipo){const sd=saldoProd(p.id);
+  openModal({title:`${p.nome}`,submit:"Registrar",
+    body:`<p style="margin:0;color:var(--muted)">Saldo atual: <b>${fmtQ(sd)} ${esc(p.unidade||"un")}</b></p>
+    <div class="fgrid">${fld("mv_t","Movimento",`<select id="mv_t" name="tipo">${opt("entrada","Entrada (compra)",tipo==="entrada")}${opt("saida","Saída (uso)",tipo==="saida")}${opt("ajuste","Ajuste pela contagem",tipo==="ajuste")}</select>`)}${fld("mv_q",`<span id="mv_ql">Quantidade *</span>`,`<input type="number" id="mv_q" name="qtd" min="0" step="0.5" required>`)}${fld("mv_d","Data",`<input type="date" id="mv_d" name="data" value="${today()}">`)}</div>
+    <div id="mv_ent"><div class="fgrid">${fld("mv_c","Custo por unidade (R$)",`<input type="number" id="mv_c" name="custo" min="0" step="0.01" value="${esc(p.custo??"")}">`)}${fld("mv_f","Fornecedor",`<input type="text" id="mv_f" name="fornecedor" value="${esc(p.fornecedor||"")}">`)}</div>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:4px"><input type="checkbox" name="lancar"> Lançar a compra como despesa paga (categoria Insumos)</label></div>
+    ${fld("mv_o","Observação",`<input type="text" id="mv_o" name="obs" placeholder="Ex.: nota 123, uso da semana">`)}`,
+    onOpen:form=>{const up=()=>{const t=form.tipo.value;$("#mv_ent").hidden=t!=="entrada";$("#mv_ql").textContent=t==="ajuste"?"Quantidade contada *":"Quantidade *"};up();form.tipo.addEventListener("change",up)},
+    onSubmit:async fd=>{const t=fd.get("tipo");const q=+fd.get("qtd");if(!(q>=0)||(t!=="ajuste"&&!q)){toast("Informe a quantidade");return false}
+      const qtd=t==="entrada"?q:t==="saida"?-q:Math.round((q-sd)*100)/100;if(t==="ajuste"&&!qtd){toast("A contagem bate com o saldo");return}
+      const m={produtoId:p.id,tipo:t,qtd,data:fd.get("data")||today(),obs:String(fd.get("obs")||"").trim(),custo:t==="entrada"?(+fd.get("custo")||0):0,fornecedor:t==="entrada"?String(fd.get("fornecedor")||"").trim():"",por:euMembro()?.nome||(papelReal()==="admin"?"Administração":""),criadoEm:new Date().toISOString()};
+      if(!await save("movEstoque",null,m))return false;
+      if(t==="entrada"&&fd.get("lancar")==="on"&&m.custo){const cat=categorias().find(c=>c.toLowerCase().startsWith("insumo"))||"Insumos (gel, descartáveis)";
+        await save("despesas",null,{descricao:`Compra: ${p.nome} (${fmtQ(q)} ${p.unidade||"un"})`,categoria:cat,fornecedor:m.fornecedor,valor:Math.round(q*m.custo*100)/100,vencimento:m.data,status:"pago",pagoEm:m.data,forma:"pix",contaId:contaPadrao("pix"),obs:m.obs,criadoEm:today()})}
+      if(t==="entrada"&&m.custo&&m.custo!==+p.custo)await patch("produtos",p.id,{custo:m.custo});
+      toast(t==="entrada"?"Entrada registrada":t==="saida"?"Saída registrada":"Estoque ajustado")}})}
+function npsModal(x,ag){const n=!x;x=x?clone(x):{clienteId:ag?.clienteId||"",nota:null,comentario:"",data:today(),agendamentoId:ag?.id||"",profissionalId:ag?.profissionalId||""};
+  const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));
+  openModal({title:n?"Registrar avaliação":"Avaliação",left:n?"":`<button type="button" class="btn danger" id="npDel">Excluir</button>`,
+    body:`<div class="fgrid">${fld("np_c","Cliente *",`<select id="np_c" name="clienteId" required><option value="">Selecione…</option>${clis.map(c=>opt(c.id,c.nome,c.id===x.clienteId)).join("")}</select>`)}${fld("np_d","Data",`<input type="date" id="np_d" name="data" value="${esc(x.data)}">`)}</div>
+    <div class="field"><span class="flabel">De 0 a 10, quanto recomendaria a clínica? *</span><div class="nps-opts">${[...Array(11)].map((_,i)=>`<label class="nps-o ${npsClasse(i)}"><input type="radio" name="nota" value="${i}" ${x.nota===i?"checked":""}><span>${i}</span></label>`).join("")}</div></div>
+    ${fld("np_p","Aplicadora",`<select id="np_p" name="profissionalId"><option value="">—</option>${S.config.profissionais.filter(p=>funcaoOf(p)==="aplicadora"||p.id===x.profissionalId).map(p=>opt(p.id,p.nome,p.id===x.profissionalId)).join("")}</select>`)}
+    ${fld("np_o","Comentário da cliente",`<textarea id="np_o" name="comentario">${esc(x.comentario||"")}</textarea>`)}`,
+    onOpen:form=>{form.clienteId.addEventListener("change",()=>{if(form.profissionalId.value)return;const l=S.ags.filter(a=>a.clienteId===form.clienteId.value&&a.status==="realizado").sort(byHora).pop();if(l?.profissionalId)form.profissionalId.value=l.profissionalId});
+      const d=$("#npDel");if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure="1";d.textContent="Confirmar exclusão";return}if(await del("nps",x.id)){toast("Avaliação excluída");closeModal()}}},
+    onSubmit:async fd=>{if(fd.get("nota")===null){toast("Escolha a nota");return false}const d={...x};delete d.id;Object.assign(d,{clienteId:fd.get("clienteId"),nota:+fd.get("nota"),data:fd.get("data")||today(),profissionalId:fd.get("profissionalId")||"",comentario:String(fd.get("comentario")||"").trim()});
+      if(n)d.registradoPor=euMembro()?.nome||"";const id=await save("nps",n?null:x.id,d);if(id)toast("Avaliação registrada");return!!id}})}
+function campModal(){const seg0="inativas";
+  openModal({title:"Nova campanha",submit:"Criar campanha",wide:true,
+    body:`<div class="fgrid">${fld("cp_nome","Nome *",`<input type="text" id="cp_nome" name="nome" required value="Reativação ${esc(monthName(mesAtual()))}">`)}${fld("cp_seg","Público",`<select id="cp_seg" name="segmento">${SEGMENTOS.map(([k,l])=>opt(k,l,k===seg0)).join("")}</select>`)}</div>
+    <div class="note info" id="cp_cnt"></div>
+    ${fld("cp_msg","Mensagem *",`<textarea id="cp_msg" name="mensagem" required style="min-height:120px">${esc(MSG_SEG[seg0])}</textarea>`)}
+    <p style="margin:0;color:var(--muted);font-size:.82rem">Use {nome} para o primeiro nome da cliente e {clinica} para o nome da clínica. O público é congelado ao criar: quem entrar depois fica para a próxima campanha.</p>`,
+    onOpen:form=>{let touched=false;const nomes={inativas:"Reativação",aniversario:"Aniversariantes",acabando:"Renovação de pacote",semagenda:"Agendar sessões",prospects:"Avaliações sem venda",promotoras:"Indicações",todas:"Comunicado"};let nameTouched=false;
+      const up=()=>{const k=form.segmento.value;const l=segClientes(k);$("#cp_cnt").innerHTML=`<b>${l.length}</b> cliente${l.length===1?"":"s"} com telefone neste público${l.length?": "+esc(l.slice(0,5).map(c=>(c.nome||"").split(" ")[0]).join(", "))+(l.length>5?"…":""):""}`;
+        if(!touched)form.mensagem.value=MSG_SEG[k];if(!nameTouched)form.nome.value=`${nomes[k]} ${monthName(mesAtual())}`};up();
+      form.segmento.addEventListener("change",up);form.mensagem.addEventListener("input",()=>touched=true);form.nome.addEventListener("input",()=>nameTouched=true)},
+    onSubmit:async fd=>{const k=fd.get("segmento");const ids=segClientes(k).map(c=>c.id);if(!ids.length){toast("Ninguém neste público agora");return false}
+      const id=await save("campanhas",null,{nome:String(fd.get("nome")).trim(),segmento:k,mensagem:String(fd.get("mensagem")).trim(),ids,enviados:{},criadoEm:today(),criadoPor:euMembro()?.nome||""});if(!id)return false;S.campSel=id;toast("Campanha criada")}})}
+
+/* ---------- Nota fiscal (NFS-e Padrão Nacional, API do governo) ---------- */
+const nfOn=()=>{mpOn();return !!S._ativas.nfse};
+const nfAmb=()=>(S.config.nfse||{}).ambiente||"homologacao";
+const nfCampo=()=>nfAmb()==="producao"?"nf":"nfTeste";
+function nfseCard(){if(!S.nfse&&!S._carregNfse){S._carregNfse=true;SL.api("GET","/api/admin/nfse").then(r=>{S.nfse=r;render()}).catch(()=>{S.nfse={config:{}}})}
+  const n=S.nfse;if(!n)return`<div class="card"><div class="empty">Carregando…</div></div>`;const c=n.config||{};const ct=n.certificado;const prod=c.ambiente==="producao";
+  const sel=(id,nome,v,ops)=>`<select id="${id}" name="${nome}">${ops.map(([k,l])=>opt(k,l,String(v)===k)).join("")}</select>`;
+  return`<div class="card"><div class="card-head"><h2>Nota fiscal de serviço (NFS-e)</h2>${!ct?`<span class="pill pendente">Falta o certificado</span>`:!ct.ok?`<span class="pill vencido">Certificado com problema</span>`:prod?`<span class="pill realizado">Emitindo notas de verdade</span>`:`<span class="pill pendente">Modo de teste</span>`}</div>
+    <p style="margin:0 0 10px;color:var(--muted);max-width:75ch">A nota é emitida direto no Emissor Nacional do governo (gratuito), no padrão que o DF exige desde outubro de 2026. Em <b>Financeiro → Notas</b>, cada recebimento ganha o botão <b>Emitir nota</b>. Comece no <b>modo de teste</b>: as notas de teste não valem e não se misturam com as de verdade.</p>
+    <h3 class="det-h">1. Certificado digital A1</h3>
+    ${ct?ct.ok?`<div class="note ok">Certificado de <b>${esc(ct.titular)}</b>, válido até ${esc(new Date(ct.validoAte).toLocaleDateString("pt-BR"))}.${(new Date(ct.validoAte)-Date.now())/864e5<30?" <b>Vence em menos de 30 dias: renove.</b>":""}</div>`:`<div class="note bad">${esc(ct.erro)}</div>`:""}
+    <div class="fgrid">${fld("nf_pfx","Arquivo do certificado (.pfx ou .p12)",`<input type="file" id="nf_pfx" accept=".pfx,.p12,application/x-pkcs12">`)}${fld("nf_sen","Senha do certificado",`<input type="password" id="nf_sen" autocomplete="off">`)}</div>
+    <div class="row"><button class="btn primary" data-act="nfCert">${ct?"Trocar certificado":"Enviar certificado"}</button>${ct?`<button class="btn ghost" data-act="nfCertDel">Remover</button>`:""}<small style="color:var(--muted)">O arquivo e a senha ficam guardados cifrados no servidor e nunca aparecem na tela.</small></div>
+    <h3 class="det-h">2. Dados da clínica para a nota</h3>
+    <div id="nfCfgForm" class="fgrid">
+      ${fld("nf_amb","Ambiente",sel("nf_amb","ambiente",c.ambiente,[["homologacao","Teste (as notas não valem)"],["producao","Produção (notas de verdade)"]]))}
+      ${fld("nf_cnpj","CNPJ",`<input type="text" id="nf_cnpj" name="cnpj" inputmode="numeric" value="${esc(c.cnpj||"")}">`)}
+      ${fld("nf_im","Inscrição municipal / CF-DF (se houver)",`<input type="text" id="nf_im" name="im" inputmode="numeric" value="${esc(c.im||"")}">`)}
+      ${fld("nf_mun","Município (código IBGE)",`<input type="text" id="nf_mun" name="municipio" inputmode="numeric" value="${esc(c.municipio||"5300108")}"><small style="color:var(--muted)">Brasília: 5300108</small>`)}
+      ${fld("nf_sn","Regime",sel("nf_sn","opSimpNac",c.opSimpNac,[["3","Simples Nacional (ME/EPP)"],["2","MEI"],["1","Não optante do Simples"]]))}
+      ${fld("nf_ap","Apuração no Simples",sel("nf_ap","regApTribSN",c.regApTribSN,[["1","Tributos federais e municipal pelo Simples"],["2","Federais pelo Simples, ISS por fora"],["3","Federais e municipal por fora"]]))}
+      ${fld("nf_al","Alíquota efetiva do Simples (%)",`<input type="number" step="0.01" min="0" max="40" id="nf_al" name="pTotTribSN" value="${esc(c.pTotTribSN??6)}"><small style="color:var(--muted)">Peça à contabilidade (aparece na nota como tributos aproximados)</small>`)}
+      ${fld("nf_ct","Código de tributação nacional",`<input type="text" id="nf_ct" name="cTribNac" inputmode="numeric" value="${esc(c.cTribNac||"060201")}"><small style="color:var(--muted)">06.02.01: esteticistas, tratamento de pele, depilação. Confirme com a contabilidade.</small>`)}
+      ${fld("nf_nbs","Código NBS (opcional)",`<input type="text" id="nf_nbs" name="cNBS" inputmode="numeric" value="${esc(c.cNBS||"")}">`)}
+      ${fld("nf_se","Série da DPS",`<input type="text" id="nf_se" name="serie" inputmode="numeric" value="${esc(c.serie||"900")}">`)}
+      <div style="grid-column:1/-1">${fld("nf_ds","Descrição do serviço na nota",`<input type="text" id="nf_ds" name="descricao" value="${esc(c.descricao||"")}">`)}</div>
+    </div>
+    <div class="row"><button class="btn primary" data-act="nfCfgSalvar">Salvar dados da nota</button></div>
+    ${prod?"":`<div class="note info" style="margin-top:10px">Quando as notas de teste saírem certas, mude o ambiente para <b>Produção</b>. Antes disso, confira com a contabilidade o código de tributação e a alíquota.</div>`}</div>`}
+function nfCelula(p){const f=nfCampo(),x=p[f],m=p.nf&&!p.nf.automatica?p.nf:null;
+  if(m&&f==="nf")return`<span class="pill realizado">Nº ${esc(m.numero)}</span><br><small style="color:var(--muted)">${fmtDate(m.data)} · registrada à mão</small>`;
+  if(!x)return`<span class="pill pendente">A emitir</span>`;
+  if(x.status==="emitida")return`<span class="pill realizado">Nº ${esc(x.numero||"")}${f==="nfTeste"?" (teste)":""}</span><br><small style="color:var(--muted)">${fmtDate(x.data)}</small>`;
+  if(x.status==="cancelada")return`<span class="pill cancelado">Cancelada${f==="nfTeste"?" (teste)":""}</span>`;
+  if(x.status==="enviando")return`<span class="pill pendente">Envio interrompido</span>`;
+  return`<span class="pill vencido" title="${esc(x.erro||"")}">Recusada</span><br><small class="neg">${esc((x.erro||"").slice(0,90))}</small>`}
+function nfAcoes(p){const f=nfCampo(),x=p[f],m=p.nf&&!p.nf.automatica&&f==="nf";const on=nfOn()&&!!(S.config.nfse&&S.config.nfse.cnpj);
+  if(x?.status==="emitida")return`<a class="btn sm" href="/api/pagamentos/${encodeURIComponent(p.id)}/nfse/pdf${f==="nfTeste"?"?teste=1":""}" target="_blank" rel="noopener" title="DANFSe no leiaute oficial (NT 008/2026)">PDF</a><button class="btn sm ghost" data-act="nfPortal" data-id="${esc(p.id)}" title="Abre o portal do governo para baixar o PDF de lá">Portal do governo</button><button class="btn sm ghost" data-act="nfCancelar" data-id="${esc(p.id)}">Cancelar nota</button>`;
+  if(m)return`<button class="btn sm ghost" data-act="nfReg" data-id="${esc(p.id)}">Editar</button>`;
+  return`${on?`<button class="btn sm primary" data-act="nfEmitir" data-id="${esc(p.id)}">${x?.status==="erro"||x?.status==="enviando"?"Tentar de novo":"Emitir nota"}</button>`:""}<button class="btn sm ${on?"ghost":"primary"}" data-act="nfReg" data-id="${esc(p.id)}">Registrar à mão</button>`}
+function nfModal(p){const nf=p.nf||{};const c=cli(p.clienteId);
+  openModal({title:"Nota fiscal",left:p.nf?`<button type="button" class="btn danger" id="nfDel">Remover registro</button>`:"",
+    body:`<p style="margin:0"><b>${esc(c?.nome||"Cliente")}</b> · ${esc(p.descricao||"")} · ${BRL(p.valor)} · recebido em ${fmtDate(p.pagoEm)}</p>${c&&!c.cpf?`<div class="note warn">Cliente sem CPF no cadastro.</div>`:""}
+    <div class="fgrid">${fld("nf_n","Número da nota *",`<input type="text" id="nf_n" name="numero" required value="${esc(nf.numero||"")}">`)}${fld("nf_d","Data de emissão",`<input type="date" id="nf_d" name="data" value="${esc(nf.data||today())}">`)}</div>`,
+    onOpen:()=>{const d=$("#nfDel");if(d)d.onclick=async()=>{if(await patch("pagamentos",p.id,{nf:null})){toast("Registro removido");closeModal()}}},
+    onSubmit:async fd=>{const ok=await patch("pagamentos",p.id,{nf:{numero:String(fd.get("numero")).trim(),data:fd.get("data")||today()}});if(ok)toast("Nota registrada");return ok}})}
+function fornModal(f,pre={}){const n=!f;f=f?clone(f):{nome:pre.nome||"",doc:"",contato:"",tel:"",email:"",categoria:"",obs:""};
+  openModal({title:n?"Novo fornecedor":"Fornecedor",left:n?"":`<button type="button" class="btn danger" id="fnDel">Excluir</button>`,
+    body:`<div class="fgrid">${fld("f_nome","Nome *",`<input type="text" id="f_nome" name="nome" required value="${esc(f.nome)}">`)}${fld("f_doc","CNPJ / CPF",`<input type="text" id="f_doc" name="doc" value="${esc(f.doc||"")}" inputmode="numeric">`)}</div>
+    <div class="fgrid">${fld("f_cont","Pessoa de contato",`<input type="text" id="f_cont" name="contato" value="${esc(f.contato||"")}">`)}${fld("f_tel","Telefone / WhatsApp",`<input type="tel" id="f_tel" name="tel" value="${esc(f.tel||"")}">`)}${fld("f_email","E-mail",`<input type="email" id="f_email" name="email" value="${esc(f.email||"")}">`)}</div>
+    ${fld("f_cat","Categoria de despesa padrão",`<select id="f_cat" name="categoria"><option value="">—</option>${[...new Set([...categorias(),f.categoria].filter(Boolean))].map(c=>opt(c,c,f.categoria===c)).join("")}</select>`)}
+    ${fld("f_obs","Observações",`<textarea id="f_obs" name="obs" placeholder="Ex.: prazo de entrega, condições de pagamento">${esc(f.obs||"")}</textarea>`)}`,
+    onOpen:()=>{const d=$("#fnDel");if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure="1";d.textContent="Confirmar exclusão";return}if(await del("fornecedores",f.id)){toast("Fornecedor excluído");closeModal()}}},
+    onSubmit:async fd=>{const d={...f};delete d.id;["nome","doc","contato","tel","email","categoria","obs"].forEach(k=>d[k]=String(fd.get(k)||"").trim());
+      if(S.fornecedores.some(x=>x.id!==f.id&&(x.nome||"").trim().toLowerCase()===d.nome.toLowerCase())){toast("Já existe um fornecedor com esse nome");return false}
+      const id=await save("fornecedores",n?null:f.id,d);if(id)toast(n?"Fornecedor cadastrado":"Fornecedor salvo");return!!id}})}
+function comDetModal(m,mes){const f=S.comissoes.find(c=>c.id===`${mes}_${m.id}`);const r=f?{itens:f.itens||[],base:f.valorBase,pct:f.pct,valor:f.valor}:comissaoCalc(m,mes+"-01",fimMes(mes));
+  openModal({title:`Comissão de ${m.nome} · ${monthName(mes)}`,submit:"",wide:true,
+    body:`${f?`<div class="note info">Valores congelados no fechamento de ${fmtDate(f.fechadoEm)}.</div>`:`<div class="note info">Mês em aberto: o valor muda conforme novas vendas, recebimentos ou sessões.</div>`}${r.itens.length?`<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Item</th><th class="num">Valor</th></tr></thead><tbody>${r.itens.map(i=>`<tr><td class="num">${fmtDate(i.data)}</td><td>${esc(i.desc)}</td><td class="num">${BRL(i.valor)}</td></tr>`).join("")}<tr class="tot"><td></td><td>Base</td><td class="num">${BRL(r.base)}</td></tr><tr class="tot"><td></td><td>Comissão (${esc(r.pct)}%)</td><td class="num">${BRL(r.valor)}</td></tr></tbody></table></div>`:`<div class="empty">Nada no período.</div>`}`})}
+const vencComissao=mes=>addMonths(mes+"-05",1);
+const comStatus=f=>{if(!f)return"aberta";if(f.status==="pago")return"paga";const dp=f.despesaId&&S.despesas.find(x=>x.id===f.despesaId);if(dp)return dp.status==="pago"?"paga":"apagar";return"fechada"};
+async function contaComissao(f,venc){const cat=categorias().find(c=>c.toLowerCase().startsWith("comiss"))||"Comissões";return save("despesas",null,{descricao:`Comissão de ${monthName(f.periodo)}/${f.periodo.slice(0,4)} · ${f.membroNome||""}`,categoria:cat,fornecedor:f.membroNome||"",valor:+f.valor||0,vencimento:venc,status:"pendente",forma:"pix",contaId:"",obs:f.bonus?`Inclui bonificação de ${BRL(f.bonus)}${f.bonusObs?" ("+f.bonusObs+")":""}`:"",criadoEm:today(),comissaoId:f.id})}
+async function fecharComissao(m,mes,r,bonus,bobs,venc){const id=`${mes}_${m.id}`;const f={periodo:mes,membroId:m.id,membroNome:m.nome,funcao:funcaoOf(m),base:r.tipo,valorBase:r.base,pct:r.pct,valorCalc:r.valor,bonus:+bonus||0,bonusObs:bobs||"",valor:Math.round((r.valor+(+bonus||0))*100)/100,itens:r.itens.slice(0,300),status:"fechado",fechadoEm:today(),fechadoPor:euMembro()?.id||""};
+  if(!await save("comissoes",id,f))return false;if(venc){const did=await contaComissao({...f,id},venc);if(did)await patch("comissoes",id,{despesaId:did})}return true}
+function comFecharModal(m,mes){const r=comissaoCalc(m,mes+"-01",fimMes(mes));
+  openModal({title:`Fechar comissão · ${m.nome}`,submit:"Fechar comissão",
+    body:`<p style="margin:0">${esc(monthName(mes))}: ${esc(tipoBaseTxt(r.tipo,r.itens.length))}, base ${BRL(r.base)} × ${esc(r.pct)}% = <b>${BRL(r.valor)}</b>${r.perfil?` (perfil ${esc(r.perfil)})`:""}</p>
+      <div class="fgrid">${fld("cf_b","Bonificação (R$)",`<input type="number" id="cf_b" name="bonus" step="0.01" value="0">`)}${fld("cf_o","Motivo da bonificação",`<input type="text" id="cf_o" name="bobs" placeholder="Ex.: bateu a meta">`)}</div>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="conta" checked> Lançar em contas a pagar com vencimento em</label><input type="date" name="venc" value="${esc(vencComissao(mes))}" style="max-width:200px">
+      <p id="cf_t" style="margin:0"></p>`,
+    onOpen:form=>{const u=()=>{$("#cf_t").innerHTML=`Total a pagar: <b>${BRL(r.valor+(+form.bonus.value||0))}</b>`};form.addEventListener("input",u);u()},
+    onSubmit:async fd=>{const ok=await fecharComissao(m,mes,r,+fd.get("bonus")||0,String(fd.get("bobs")||"").trim(),fd.get("conta")==="on"?(fd.get("venc")||vencComissao(mes)):"");if(ok)toast("Comissão fechada");return ok}})}
+function pagarComModal(f){openModal({title:"Pagar comissão",submit:"Marcar como paga",
+  body:`<p style="margin:0"><b>${esc(f.membroNome||prof(f.membroId)?.nome||"")}</b> · ${esc(monthName(f.periodo))} · ${BRL(f.valor)}</p>
+  <div class="fgrid">${fld("pc_d","Pago em",`<input type="date" id="pc_d" name="pagoEm" value="${today()}">`)}${fld("pc_f","Forma",`<select id="pc_f" name="forma">${["pix","dinheiro","boleto","debito"].map(k=>opt(k,FORMAS[k],k==="pix")).join("")}</select>`)}${contas().length?fld("pc_c","Saiu de",`<select id="pc_c" name="contaId"><option value="">—</option>${contas().map(c=>opt(c.id,c.nome,c.id===contaPadrao("pix"))).join("")}</select>`):""}</div>
+  <p style="margin:0;color:var(--muted)">Uma despesa paga na categoria Comissões será lançada no Financeiro.</p>`,
+  onSubmit:async fd=>{const pg=fd.get("pagoEm")||today();const forma=fd.get("forma");const cat=categorias().find(c=>c.toLowerCase().startsWith("comiss"))||"Comissões";
+    const ex=f.despesaId&&S.despesas.find(x=>x.id===f.despesaId);let did;if(ex){did=ex.id;if(!await patch("despesas",ex.id,{status:"pago",pagoEm:pg,forma,contaId:fd.get("contaId")||contaPadrao(forma)}))return false}
+    else{did=await save("despesas",null,{descricao:`Comissão de ${monthName(f.periodo)}/${f.periodo.slice(0,4)}`,categoria:cat,fornecedor:f.membroNome||"",valor:+f.valor||0,vencimento:pg,status:"pago",pagoEm:pg,forma,contaId:fd.get("contaId")||contaPadrao(forma),obs:"",criadoEm:today(),comissaoId:f.id});if(!did)return false}
+    const ok=await patch("comissoes",f.id,{status:"pago",pagoEm:pg,despesaId:did});if(ok)toast("Comissão paga");return ok}})}
+function despModal(x){const n=!x;x=x?clone(x):{descricao:"",categoria:categorias()[0],fornecedor:"",valor:"",vencimento:today(),status:"pendente",forma:"pix",contaId:"",obs:""};
+  const forn=[...new Set([...S.fornecedores.map(f=>f.nome),...S.despesas.map(d=>d.fornecedor)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  openModal({title:n?"Nova despesa":"Despesa",left:n?"":`<button type="button" class="btn danger" id="dsDel">Excluir</button>`,
+    body:`<div class="fgrid">${fld("d_desc","Descrição *",`<input type="text" id="d_desc" name="descricao" required value="${esc(x.descricao)}" placeholder="Ex.: aluguel de dezembro">`)}${fld("d_cat","Categoria",`<select id="d_cat" name="categoria">${[...new Set([...categorias(),x.categoria].filter(Boolean))].map(c=>opt(c,c,x.categoria===c)).join("")}</select>`)}</div>
+    <div class="fgrid">${fld("d_forn","Fornecedor",`<input type="text" id="d_forn" name="fornecedor" list="dl_forn" value="${esc(x.fornecedor||"")}"><datalist id="dl_forn">${forn.map(f=>`<option value="${esc(f)}">`).join("")}</datalist>`)}${fld("d_val","Valor (R$) *",`<input type="number" id="d_val" name="valor" min="0" step="0.01" required value="${esc(x.valor)}">`)}${fld("d_venc","Vencimento *",`<input type="date" id="d_venc" name="vencimento" required value="${esc(x.vencimento)}">`)}</div>
+    ${n?`<div class="fgrid">${fld("d_rep","Repetir",`<select id="d_rep" name="repetir">${[1,2,3,6,12].map(i=>opt(i,i===1?"Não repetir":`Todo mês, ${i} vezes`,false)).join("")}</select>`)}</div>`:""}
+    <div class="fsec"><h3>Pagamento</h3><div class="fgrid">${fld("d_st","Status",`<select id="d_st" name="status">${opt("pendente","A pagar",x.status!=="pago")}${opt("pago","Pago",x.status==="pago")}</select>`)}${fld("d_pg","Pago em",`<input type="date" id="d_pg" name="pagoEm" value="${esc(x.pagoEm||"")}">`)}
+      ${fld("d_fm","Forma",`<select id="d_fm" name="forma">${Object.entries(FORMAS).filter(([k])=>k!=="recorrente").map(([k,l])=>opt(k,l,x.forma===k)).join("")}</select>`)}${contas().length?fld("d_ct","Saiu de",`<select id="d_ct" name="contaId"><option value="">—</option>${contas().map(c=>opt(c.id,c.nome,c.id===x.contaId)).join("")}</select>`):""}</div></div>
+    ${fld("d_obs","Observações",`<textarea id="d_obs" name="obs">${esc(x.obs||"")}</textarea>`)}`,
+    onOpen:form=>{form.fornecedor.addEventListener("change",()=>{const f=S.fornecedores.find(y=>(y.nome||"").trim().toLowerCase()===form.fornecedor.value.trim().toLowerCase());if(f?.categoria&&n)form.categoria.value=f.categoria});const d=$("#dsDel");if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure="1";d.textContent="Confirmar exclusão";return}await logExclusao("despesa",`${x.descricao} · ${BRL(x.valor)} · vencimento ${fmtDate(x.vencimento)}${x.status==="pago"?" · paga":""}`);if(await del("despesas",x.id)){if(x.comissaoId&&S.comissoes.some(c=>c.id===x.comissaoId))await patch("comissoes",x.comissaoId,{status:"fechado",pagoEm:"",despesaId:""});toast("Despesa excluída");closeModal()}}},
+    onSubmit:async fd=>{const d={...x};delete d.id;Object.assign(d,{descricao:String(fd.get("descricao")).trim(),categoria:fd.get("categoria"),fornecedor:String(fd.get("fornecedor")||"").trim(),valor:+fd.get("valor")||0,vencimento:fd.get("vencimento"),status:fd.get("status"),pagoEm:fd.get("status")==="pago"?(fd.get("pagoEm")||today()):"",forma:fd.get("forma"),contaId:fd.get("contaId")||"",obs:String(fd.get("obs")||"")});
+      if(d.status==="pago"&&!d.contaId)d.contaId=contaPadrao(d.forma);
+      if(!n){const id=await save("despesas",x.id,d);if(id)toast("Despesa salva");return!!id}
+      const rp=+fd.get("repetir")||1;d.criadoEm=today();const gid=rp>1?uid():"";
+      for(let i=0;i<rp;i++){const y={...d,vencimento:addMonths(d.vencimento,i)};if(rp>1){y.grupo=gid;y.descricao=`${d.descricao} (${i+1}/${rp})`}if(i>0){y.status="pendente";y.pagoEm=""}if(!await save("despesas",null,y))return false}
+      toast(rp>1?`${rp} despesas lançadas`:"Despesa lançada")}})}
+function pagarDespModal(x){openModal({title:"Pagar despesa",submit:"Marcar como paga",
+    body:`<p style="margin:0"><b>${esc(x.descricao)}</b> · ${BRL(x.valor)} · vence ${fmtDate(x.vencimento)}</p>
+    <div class="fgrid">${fld("pd_v","Valor pago (R$)",`<input type="number" id="pd_v" name="valor" step="0.01" min="0" value="${esc(x.valor)}">`)}${fld("pd_d","Data",`<input type="date" id="pd_d" name="pagoEm" value="${today()}">`)}
+    ${fld("pd_f","Forma",`<select id="pd_f" name="forma">${Object.entries(FORMAS).filter(([k])=>k!=="recorrente").map(([k,l])=>opt(k,l,(x.forma||"pix")===k)).join("")}</select>`)}${contas().length?fld("pd_c","Saiu de",`<select id="pd_c" name="contaId"><option value="">—</option>${contas().map(c=>opt(c.id,c.nome,c.id===(x.contaId||contaPadrao(x.forma||"pix")))).join("")}</select>`):""}</div>`,
+    onSubmit:async fd=>{const ok=await patch("despesas",x.id,{status:"pago",valor:+fd.get("valor")||x.valor,pagoEm:fd.get("pagoEm")||today(),forma:fd.get("forma"),contaId:fd.get("contaId")||contaPadrao(fd.get("forma"))});if(ok)toast("Despesa paga");return ok}})}
+
+/* ----- bloqueio ----- */
+function blqModal(b,preset={}){const n=!b;b=b?clone(b):{data:preset.date||S.agDate||today(),dataFim:"",diaInteiro:false,horaIni:"12:00",horaFim:"13:00",profissionalId:"",motivo:""};
+  openModal({title:n?"Bloquear horário":"Editar bloqueio",left:n?"":`<button type="button" class="btn danger" id="blDel">Excluir</button>`,
+    body:`<div class="fgrid">${fld("b_mot","Motivo *",`<input type="text" id="b_mot" name="motivo" required value="${esc(b.motivo)}" placeholder="Ex.: feriado, folga, manutenção do laser">`)}
+      ${fld("b_prof","Quem fica bloqueado",`<select id="b_prof" name="profissionalId"><option value="">Clínica toda</option>${profsAgenda().map(p=>opt(p.id,p.nome,p.id===b.profissionalId)).join("")}</select>`)}</div>
+    <div class="fgrid">${fld("b_d","Data *",`<input type="date" id="b_d" name="data" required value="${esc(b.data)}">`)}${fld("b_df","Até (opcional)",`<input type="date" id="b_df" name="dataFim" value="${esc(b.dataFim||"")}">`)}
+      ${fld("b_hi","Das",`<input type="time" id="b_hi" name="horaIni" step="900" value="${esc(b.horaIni)}">`)}${fld("b_hf","Até as",`<input type="time" id="b_hf" name="horaFim" step="900" value="${esc(b.horaFim)}">`)}</div>
+    <div class="row"><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="diaInteiro" id="b_di" ${b.diaInteiro?"checked":""}> Dia inteiro</label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="semanal" ${b.semanal?"checked":""}> Repetir toda semana neste dia</label></div>
+    <p style="margin:0;color:var(--muted);font-size:.82rem">Com "repetir toda semana", o campo "Até" vira a data final da repetição (vazio = sem fim).</p>
+    <div class="notes" id="b_warn"></div>`,
+    onOpen:form=>{const upd=()=>{const di=form.diaInteiro.checked;form.horaIni.disabled=di;form.horaFim.disabled=di;
+        const fd=new FormData(form);const ini=fd.get("data"),fim=fd.get("dataFim")||ini;
+        const hit=S.ags.filter(a=>a.data>=ini&&a.data<=fim&&a.status!=="cancelado"&&a.status!=="faltou"&&(!fd.get("profissionalId")||a.profissionalId===fd.get("profissionalId"))&&(di||(toMin(a.hora)<toMin(fd.get("horaFim"))&&toMin(a.hora)+(+a.duracao||30)>toMin(fd.get("horaIni")))));
+        $("#b_warn").innerHTML=hit.length?`<div class="note warn">${hit.length} agendamento${hit.length===1?"":"s"} já marcado${hit.length===1?"":"s"} nesse período. O bloqueio não os cancela; remarque se precisar.</div>`:""};
+      form.addEventListener("change",upd);upd();
+      const d=$("#blDel");if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure="1";d.textContent="Confirmar exclusão";return}if(await del("bloqueios",b.id)){toast("Bloqueio excluído");closeModal()}}},
+    onSubmit:async fd=>{const di=fd.get("diaInteiro")==="on";const x={motivo:String(fd.get("motivo")||"").trim(),profissionalId:fd.get("profissionalId")||"",data:fd.get("data"),dataFim:fd.get("dataFim")&&fd.get("dataFim")>fd.get("data")?fd.get("dataFim"):"",semanal:fd.get("semanal")==="on",diaInteiro:di,horaIni:di?"":fd.get("horaIni")||"",horaFim:di?"":fd.get("horaFim")||""};
+      if(!di&&(!x.horaIni||!x.horaFim||toMin(x.horaFim)<=toMin(x.horaIni))){toast("Confira o horário do bloqueio");return false}
+      if(n)x.criadoEm=today();const id=await save("bloqueios",n?null:b.id,x);if(id)toast(n?"Horário bloqueado":"Bloqueio salvo");return!!id}})}
+
+/* ---------- ações ---------- */
+const A={
+  newAg:d=>agModal(null,{date:d.date,hora:d.hora,prof:d.prof,sala:d.sala,cli:d.cli,pkg:d.pkg}),
+  openAg:d=>{const a=S.ags.find(x=>x.id===d.id);if(a)agModal(a)},
+  registro:d=>{const a=S.ags.find(x=>x.id===d.id);if(a)registroModal(a)},
+  confirmar:async d=>{if(await patch("agendamentos",d.id,{status:"confirmado"})){toast("Confirmado");const a=S.ags.find(x=>x.id===d.id);if(a?.tipo==="avaliacao")await syncLead(a.clienteId,"confirmado","Avaliação confirmada")}},
+  goDay:d=>{S.agDate=d.date;S.agMode="dia";location.hash="agenda"},
+  agNav:d=>{S.agDate=addDays(S.agDate,(S.agMode==="dia"?1:7)*Number(d.d));S._scrolled=false;render()},
+  agToday:()=>{S.agDate=today();S._scrolled=false;render()},
+  agMode:d=>{S.agMode=d.m;render()},agGroup:d=>{S.agGroup=d.g;render()},
+  newCli:()=>cliModal(null),editCli:d=>cliModal(cli(d.id)),editAnam:d=>anamModal(cli(d.id)),
+  openCli:(d,e)=>{e.preventDefault();S.selCli=d.id;S.cliTab="resumo";if(location.hash!=="#clientes")location.hash="clientes";else render();window.scrollTo(0,0)},
+  backCli:()=>{S.selCli=null;render()},cliTab:d=>{S.cliTab=d.t;render()},
+  newPkg:d=>pkgModal(null,d.cli),editPkg:d=>pkgModal(S.pacotes.find(x=>x.id===d.id)),pkgFilter:d=>{S.pkgFilter=d.f;render()},
+  newPag:d=>pagModal(null,d.cli),editPag:d=>pagModal(S.pags.find(x=>x.id===d.id)),
+  pagar:d=>receberModal(S.pags.find(x=>x.id===d.id)),validar:d=>validarModal(S.pags.find(x=>x.id===d.id)),
+  pagStatus:d=>{S.pagStatus=d.f;S.pagSel=[];render()},pagLimpa:()=>{S.pagDe="";S.pagAte="";render()},pagSelLimpa:()=>{S.pagSel=[];render()},pagLote:()=>loteModal(),
+  ldCsv:()=>{const l=leadsFiltrados();baixarCSV(`Leads ${today()}`,[["Cadastro","d"],["Nome","t"],["Telefone","t"],["E-mail","t"],["Mídia","t"],["Campanha","t"],["Temperatura","t"],["Etapa","t"],["Responsável","t"],["Cadastrado por","t"],["Próximo contato","d"],["Último contato","d"],["Motivo do descarte","t"]],l.map(x=>[x.criadoEm,x.nome,x.tel||"",x.email||"",x.origem||"",x.campanha||"",TEMPS[x.temperatura]||"",ETAPAS[ETAPA_IDX[x.etapa||"novo"]]?.[1]||"",prof(x.responsavelId)?.nome||"",x.cadastradoPor||"",x.proximoContato||"",x.ultimoContato||"",x.motivoDescarte||""]))},
+  pagCsv:()=>{const l=pagsFiltradas();baixarCSV(`Contas a receber ${today()}`,[["Vencimento","d"],["Cliente","t"],["CPF","t"],["Descrição","t"],["Parcela","t"],["Forma prevista","t"],["Forma","t"],["Valor","$"],["Status","t"],["Pago em","d"],["Dias de atraso","n"],["Comprovante","t"]],l.map(p=>[p.vencimento,cli(p.clienteId)?.nome||"",cli(p.clienteId)?.cpf||"",p.descricao||"",p.parcela||"",FORMAS[p.formaPrevista]||"",FORMAS[p.forma]||"",+p.valor||0,pagStatus(p)==="vencido"?"Vencido":ST_PG[p.status]||p.status,p.pagoEm||"",pagStatus(p)==="vencido"?diasAtraso(p.vencimento):"",p.comprovante||""]))},
+  cfgTab:d=>{S.cfgTab=d.t;render()},
+  cfgGo:d=>{S.cfgTab=d.t;location.hash="config"},
+  finTab:d=>{S.finTab=d.t;render()},finDesp:d=>{S.finDesp=d.f;render()},finConta:d=>{S.finConta=d.id;render()},
+  finDay:d=>{S.finDate=addDays(S.finDate,+d.d);render()},
+  newDesp:()=>despModal(null),openDesp:d=>{const x=S.despesas.find(y=>y.id===d.id);if(x)despModal(x)},pagarDesp:d=>{const x=S.despesas.find(y=>y.id===d.id);if(x)pagarDespModal(x)},
+  fecharCaixa:async()=>{const d=S.finDate;const ent=S.pags.filter(p=>recebido(p)&&p.pagoEm===d);const sai=S.despesas.filter(x=>x.status==="pago"&&x.pagoEm===d);
+    const troco=+($("#cxTroco")?.value||0);const esp=Math.round((troco+sumV(ent.filter(p=>p.forma==="dinheiro"))-sumV(sai.filter(x=>x.forma==="dinheiro")))*100)/100;const cont=+($("#cxCont")?.value||0);
+    const porForma={};Object.keys(FORMAS).forEach(k=>{const v=sumV(ent.filter(p=>p.forma===k));if(v)porForma[k]=v});
+    if(await save("fechamentos",d,{data:d,entradas:sumV(ent),saidas:sumV(sai),saldo:sumV(ent)-sumV(sai),porForma,troco,dinheiroEsperado:esp,contado:cont,diferenca:Math.round((cont-esp)*100)/100,obs:String($("#cxObs")?.value||""),fechadoEm:new Date().toISOString(),fechadoPor:euMembro()?.id||""}))toast(Math.abs(cont-esp)>.009?`Caixa fechado com diferença de ${BRL(cont-esp)}`:"Caixa fechado")},
+  reabrirCaixa:async()=>{if(await del("fechamentos",S.finDate))toast("Caixa reaberto")},
+  comDet:d=>{const m=prof(d.id);if(m)comDetModal(m,S.finMes||mesAtual())},
+  comFechar:d=>{const m=prof(d.id);if(m)comFecharModal(m,S.finMes||mesAtual())},
+  comFecharTodas:async()=>{const mes=S.finMes||mesAtual();let k=0;for(const m of comissionados()){if(S.comissoes.some(c=>c.id===`${mes}_${m.id}`))continue;const r=comissaoCalc(m,mes+"-01",fimMes(mes));if(!(r.valor>0))continue;if(await fecharComissao(m,mes,r,0,"",vencComissao(mes)))k++}toast(k?`${k} comissõe${k>1?"s":""} fechada${k>1?"s":""} e lançada${k>1?"s":""} em contas a pagar`.replace("comissõe fechada e lançada","comissão fechada e lançada"):"Nada para fechar")},
+  comConta:async d=>{const f=S.comissoes.find(c=>c.id===d.id);if(!f)return;const did=await contaComissao(f,vencComissao(f.periodo));if(did&&await patch("comissoes",f.id,{despesaId:did}))toast("Lançada em contas a pagar")},
+  comReabrir:async d=>{const f=S.comissoes.find(c=>c.id===d.id);const dp=f?.despesaId&&S.despesas.find(x=>x.id===f.despesaId);if(dp&&dp.status==="pago"){toast("A conta desta comissão já foi paga. Estorne a despesa antes de reabrir.");return}if(dp)await del("despesas",dp.id);if(await del("comissoes",d.id))toast("Comissão reaberta")},
+  comPagar:d=>{const f=S.comissoes.find(c=>c.id===d.id);if(f)pagarComModal(f)},
+  newForn:d=>fornModal(null,{nome:d.nome||""}),openForn:d=>{const f=S.fornecedores.find(x=>x.id===d.id);if(f)fornModal(f)},
+  newProd:()=>prodModal(null),editProd:d=>{const p=prodById(d.id);if(p)prodModal(p)},movProd:d=>{const p=prodById(d.id);if(p)movModal(p,d.t)},
+  delMov:async d=>{const b=document.querySelector(`[data-act=delMov][data-id="${CSS.escape(d.id)}"]`);if(b&&!b.dataset.sure){b.dataset.sure="1";b.textContent="Confirmar";return}if(await del("movEstoque",d.id))toast("Movimentação apagada")},
+  rcTab:d=>{S.rcTab=d.t;render()},npsPer:d=>{S.npsPer=+d.p;render()},
+  newNps:d=>npsModal(null,d.ag?S.ags.find(a=>a.id===d.ag):null),editNps:d=>{const x=S.nps.find(n=>n.id===d.id);if(x)npsModal(x)},
+  newCamp:()=>campModal(),campSel:d=>{S.campSel=d.id;render()},
+  campEnv:d=>{const c=S.campanhas.find(x=>x.id===d.c);if(c)patch("campanhas",c.id,{enviados:{...(c.enviados||{}),[d.id]:today()}})},
+  campDesm:d=>{const c=S.campanhas.find(x=>x.id===d.c);if(!c)return;const e={...(c.enviados||{})};delete e[d.id];patch("campanhas",c.id,{enviados:e})},
+  delCamp:async d=>{const b=$("#delCampB");if(b&&!b.dataset.sure){b.dataset.sure="1";b.textContent="Confirmar exclusão";return}if(await del("campanhas",d.id)){S.campSel="";toast("Campanha excluída")}},
+  nfReg:d=>{const p=S.pags.find(x=>x.id===d.id);if(p)nfModal(p)},
+  nfCsv:()=>{const mes=S.finMes||mesAtual();const R=relDados("notas",mes+"-01",fimMes(mes));baixarCSV(`Notas fiscais ${mes}`,R.cols,R.rows,R.tot)},
+  relPer:d=>{S.relDe=d.de;S.relAte=d.ate;render()},
+  relCsv:()=>{let de=S.relDe,ate=S.relAte;if(de>ate)[de,ate]=[ate,de];const k=REL.some(r=>r[0]===S.relTab)?S.relTab:"faturamento";const R=relDados(k,de,ate);baixarCSV(`${REL.find(r=>r[0]===k)[1]} ${de} a ${ate}`,R.cols,R.rows,R.tot)},
+  dreCsv:()=>{const mes=S.finMes||mesAtual();const d=dreDados(mes);baixarCSV(`DRE ${d.meses[0]} a ${mes}`,[["Linha","t"],...d.meses.map(m=>[`${monthName(m)}/${m.slice(0,4)}`,"$"]),["3 meses","$"]],d.linhas.map(l=>[(l.cls==="sub"?"   ":"")+l.nome+(l.pct?" (%)":""),...l.v]),null)},
+  comTab:d=>{S.comTab=d.t;if(d.go)location.hash="comercial";render()},comPer:d=>{S.comPer=d.p;render()},
+  newLead:()=>leadModal(null),openLead:d=>{const l=lead(d.id);if(l)leadModal(l)},
+  newOrc:()=>orcModal(null),openOrc:d=>{const o=S.orcs.find(x=>x.id===d.id);if(o)orcModal(o)},
+  newVenda:()=>vendaModal(),
+  vdTab:d=>{S.vdTab=d.t;if(d.go&&location.hash!=="#pacotes")location.hash="pacotes";else render()},vdTodos:()=>{S.vdMes=S.vdMes?"":today().slice(0,7);render()},
+  openVenda:d=>{const v=venda(d.id);if(v)vendaDetModal(v);else toast("Venda não encontrada")},
+  assinarVenda:d=>{const v=venda(d.id);if(v){closeModal();contratoModal(v)}},verContratoVenda:d=>{const v=venda(d.id);if(v){closeModal();verContratoModal(v)}},
+  cancVenda:d=>{const v=venda(d.id);if(v){closeModal();cancVendaModal(v)}},renegVenda:d=>{const v=venda(d.id);if(v){closeModal();renegModal(v)}},
+  extraSes:d=>{const p=S.pacotes.find(x=>x.id===d.id);if(p){closeModal();extraSesModal(p)}},
+  vdCsv:()=>{const q=S.vdQ.trim().toLowerCase();const l=vendasLista().filter(r=>(!S.vdMes||r.data.startsWith(S.vdMes))&&(!S.vdSt||r.st===S.vdSt)&&(!S.vdVend||r.vends.includes(S.vdVend))&&(!q||(cli(r.clienteId)?.nome||"").toLowerCase().includes(q)||r.desc.toLowerCase().includes(q)));
+    baixarCSV(`Vendas ${S.vdMes||"todas"}`,[["Data","t"],["Cliente","t"],["Itens","t"],["Tipo","t"],["Vendedora","t"],["Total","$"],["Status","t"],["Contrato","t"]],l.map(r=>[fmtDate(r.data),cli(r.clienteId)?.nome||"",r.desc,TIPO_VENDA[r.tipo]||"",r.vends.map(i=>prof(i)?.nome).filter(Boolean).join(", "),r.total,VST[r.st],!r.contrato?"":r.contrato.status==="assinado"?"Assinado":"Pendente"]))},
+  assinar:d=>{const p=S.pacotes.find(x=>x.id===d.id);if(p)contratoModal(p)},verContrato:d=>{const p=S.pacotes.find(x=>x.id===d.id);if(p)verContratoModal(p)},
+  compareceu:async d=>{const a=S.ags.find(x=>x.id===d.id);if(!a)return;if(await patch("agendamentos",a.id,{status:"realizado"})){toast("Comparecimento registrado");await syncLead(a.clienteId,"compareceu","Compareceu à avaliação")}},
+  ctReset:()=>{if(S.cfgDraft){S.cfgDraft.contratoTexto=CONTRATO_PADRAO;render()}},
+  verComo:d=>{S.verComo=d.r||"";render()},
+  buscaHor:()=>buscaHorModal(),agCli:()=>agCliModal(),multiAg:d=>{closeModal();multiAgModal({cli:d.cli})},
+  pickHor:d=>{closeModal();agModal(null,{date:d.date,hora:d.hora,prof:d.prof,cli:d.cli,pkg:d.cli?(S.pacotes.find(p=>p.clienteId===d.cli&&pacoteAtivo(p))?.id||""):""})},
+  horProf:d=>horProfModal(+d.i),dadosProf:d=>dadosProfModal(+d.i),
+  cliCsv:()=>{const l=cliFiltradas();baixarCSV(`Clientes ${today()}`,CLI_CSV_COLS,cliCsvRows(l))},impCli:()=>importCliModal(),
+  newBlk:d=>blqModal(null,{date:d.date}),openBlk:d=>{const b=S.bloqueios.find(x=>x.id===d.id);if(b)blqModal(b)},
+  ...ACOES_EXTRAS,
+  sendReq:async()=>{const nome=($("#reqNome")?.value||"").trim();if(!nome){toast("Informe seu nome");return}if(!S.me?.id)return;
+    if(await save("solicitacoes",S.me.id,{nome,criadoEm:today()}))toast("Pedido enviado")},
+  cancelReq:async()=>{if(S.me?.id&&await del("solicitacoes",S.me.id))toast("Pedido cancelado")},
+  linkReq:async d=>{const sel=document.getElementById("lk_"+d.id);const pid=sel?.value;if(!pid)return;
+    const list=clone(S.config.profissionais).map(p=>p.userId===d.id?{...p,userId:""}:p).map(p=>p.id===pid?{...p,userId:d.id}:p);
+    if(await patch("config","clinica",{profissionais:list})){if(S.cfgDraft)S.cfgDraft.profissionais.forEach(p=>{if(p.userId===d.id)p.userId="";if(p.id===pid)p.userId=d.id});await del("solicitacoes",d.id);toast("Acesso liberado");render()}},
+  rejectReq:async d=>{if(await del("solicitacoes",d.id))toast("Pedido recusado")},
+  unlink:async d=>{const list=clone(S.config.profissionais).map(p=>p.id===d.id?{...p,userId:""}:p);
+    if(await patch("config","clinica",{profissionais:list})){if(S.cfgDraft){const m=S.cfgDraft.profissionais.find(p=>p.id===d.id);if(m)m.userId=""}toast("Conta desvinculada");render()}},
+  cfgAdd:d=>{const x={id:uid()};if(d.k==="contas"){x.tipo="banco";x.saldoInicial=0;S.cfgDraft.contas=S.cfgDraft.contas||[]}if(d.k==="profissionais"){x.cor=["#0D7A72","#C23E69","#2A64A8","#A86B12","#6B4FB8"][S.cfgDraft.profissionais.length%5];x.funcao="aplicadora";x.ativo=true}if(d.k==="areas"){x.preco=0;x.duracao=15}
+    if(d.k==="pacotesModelo")Object.assign(x,{nome:"",areas:[],sessoes:10,precoVista:"",precoPrazo:"",maxParcelas:10});if(d.k==="perfisComissao"){x.nome="";x.faixasTxt="";S.cfgDraft.perfisComissao=S.cfgDraft.perfisComissao||[]}S.cfgDraft[d.k].push(x);render()},
+  cfgDel:d=>{const k=d.k,i=+d.i;const it=S.cfgDraft[k][i];const used=k==="profissionais"?S.ags.some(a=>a.profissionalId===it.id):k==="salas"?S.ags.some(a=>a.salaId===it.id):k==="pacotesModelo"||k==="perfisComissao"?false:k==="contas"?(S.pags.some(p=>p.contaId===it.id)||S.despesas.some(x=>x.contaId===it.id)):S.ags.some(a=>(a.areas||[]).includes(it.id))||S.pacotes.some(p=>(p.areas||[]).includes(it.id));
+    if(used)toast(k==="contas"?"Conta com movimentos. Eles passam para “sem conta”.":"Item usado em agendamentos. O histórico mostrará “removido”.");S.cfgDraft[k].splice(i,1);render()},
+  cfgReset:()=>{S.cfgDraft=null;render()},
+  cfgSave:async()=>{const d=clone(S.cfgDraft);["profissionais","salas","areas","pacotesModelo","contas","perfisComissao"].forEach(k=>d[k]=(d[k]||[]).filter(x=>String(x.nome||"").trim()));
+    if(typeof d.origensTxt==="string"){d.origens=d.origensTxt.split("\n").map(x=>x.trim()).filter(Boolean)}delete d.origensTxt;if(typeof d.campanhasTxt==="string"){d.campanhasMkt=d.campanhasTxt.split("\n").map(x=>x.trim()).filter(Boolean)}delete d.campanhasTxt;
+    d.contas.forEach(c=>{c.saldoInicial=+c.saldoInicial||0;c.tipo=c.tipo||"banco"});d.metaMensal=+d.metaMensal||0;d.trocoInicial=+d.trocoInicial||0;d.intervaloSessoes=+d.intervaloSessoes||30;
+    if(typeof d.categoriasTxt==="string"){d.categoriasDespesa=d.categoriasTxt.split("\n").map(x=>x.trim()).filter(Boolean)}delete d.categoriasTxt;d.areas.forEach(a=>{a.preco=+a.preco||0;a.duracao=+a.duracao||15});
+    d.profissionais.forEach(p=>{p.funcao=funcaoOf(p);p.comissao=p.comissao===""||p.comissao==null?null:+p.comissao;p.ativo=p.ativo!==false;p.userId=S.config.profissionais.find(o=>o.id===p.id)?.userId||p.userId||""});
+    d.pacotesModelo.forEach(m=>{m.sessoes=+m.sessoes||1;m.precoVista=+m.precoVista||0;m.precoPrazo=+m.precoPrazo||0;m.maxParcelas=+m.maxParcelas||1});
+    if(d.site){["antecedenciaHoras","diasAgenda","reservaMinutos","intervaloMinDias","passoMinutos"].forEach(k=>{const v=Number(d.site[k]);d.site[k]=d.site[k]!==""&&Number.isFinite(v)?Math.max(0,v):SITE_PADRAO[k]});d.site.diasAgenda=Math.min(120,d.site.diasAgenda);d.site.reservaMinutos=Math.max(10,d.site.reservaMinutos);d.site.passoMinutos=Math.max(10,d.site.passoMinutos)}
+    for(let i=0;i<7;i++){const h=d.horarios[i];if(h.aberto&&toMin(h.fim)<=toMin(h.ini)){toast(`Confira o horário de ${DIAS[i]}`);return}}
+    if(S.verComo){toast("Volte para a visão de administração para salvar");return}
+    if(await save("config","clinica",d)){S.cfgDraft=null;toast("Configurações salvas");render()}}
+};
+document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b||b.closest("#modalRoot form")&&!b.dataset.act)return;const f=A[b.dataset.act];if(f){f({...b.dataset},e)}});
+document.addEventListener("input",e=>{const t=e.target;
+  if(t.id==="cliSearch"){S.cliSearch=t.value;render()}
+  else if(t.id==="pagQ"){S.pagQ=t.value;render()}
+  else if(t.id==="comQ"){S.comQ=t.value;render()}
+  else if(t.id==="estQ"){S.estQ=t.value;render()}
+  else if(t.id==="vdQ"){S.vdQ=t.value;render()}
+  else if(t.dataset.cfg&&S.cfgDraft&&t.type!=="checkbox"){const path=t.dataset.cfg.split(".");let o=S.cfgDraft;for(let i=0;i<path.length-1;i++)o=o[path[i]];o[path[path.length-1]]=t.value}});
+document.addEventListener("change",e=>{const t=e.target;
+  if(t.id==="agDatePick"&&t.value){S.agDate=t.value;render()}
+  else if(t.id==="agProfSel"){S.agProf=t.value;render()}
+  else if(t.id==="pagForma"){S.pagForma=t.value;render()}
+  else if(t.id==="verComoSel"){S.verComo=t.value;render()}
+  else if(t.id==="comResp"){S.comResp=t.value;render()}
+  else if(t.id==="finDate"&&t.value){S.finDate=t.value;S.cxTroco=null;render()}
+  else if(t.id==="cxTroco"){S.cxTroco=+t.value||0;render()}
+  else if(t.id==="finMes"&&t.value){S.finMes=t.value;render()}
+  else if(t.id==="relSel"){S.relTab=t.value;render()}
+  else if(t.id==="cliFil"){S.cliFil=t.value;render()}
+  else if(t.id==="vdMes"){S.vdMes=t.value;render()}
+  else if(t.id==="pagDt"){S.pagDt=t.value;render()}else if(t.id==="pagDe"){S.pagDe=t.value;render()}else if(t.id==="pagAte"){S.pagAte=t.value;render()}
+  else if(t.classList.contains("pagSel")){const id=t.dataset.id;S.pagSel=t.checked?[...new Set([...S.pagSel,id])]:S.pagSel.filter(x=>x!==id);render()}
+  else if(t.id==="pagSelAll"){S.pagSel=t.checked?pagsFiltradas().filter(p=>p.status==="pendente").map(p=>p.id):[];render()}
+  else if(t.id==="ldEt"){S.ldEt=t.value;render()}else if(t.id==="ldTemp"){S.ldTemp=t.value;render()}else if(t.id==="ldOri"){S.ldOri=t.value;render()}else if(t.id==="ldPer"){S.ldPer=t.value;render()}
+  else if(t.id==="vdSt"){S.vdSt=t.value;render()}
+  else if(t.id==="vdVend"){S.vdVend=t.value;render()}
+  else if(t.id==="cliOri"){S.cliOri=t.value;render()}
+  else if(t.id==="relDe"&&t.value){S.relDe=t.value;render()}
+  else if(t.id==="relAte"&&t.value){S.relAte=t.value;render()}
+  else if(t.id==="comBase"){if(S.verComo){toast("Volte para a visão de administração para alterar");render();return}patch("config","clinica",{comissaoBase:t.value}).then(ok=>{if(ok){if(S.cfgDraft)S.cfgDraft.comissaoBase=t.value;toast("Base da comissão salva")}})}
+  else if(t.dataset.cfgbool&&S.cfgDraft){const path=t.dataset.cfgbool.split(".");let o=S.cfgDraft;for(let i=0;i<path.length-1;i++){o[path[i]]=o[path[i]]||{};o=o[path[i]]}o[path[path.length-1]]=t.checked;if(path[0]==="horarios"||path[0]==="profissionais")render()}
+  else if(t.dataset.siteoculta&&S.cfgDraft){const k=t.dataset.siteoculta;const arr=new Set(S.cfgDraft.site[k]||[]);t.checked?arr.delete(t.value):arr.add(t.value);S.cfgDraft.site[k]=[...arr]}
+  else if(t.dataset.cfgarr&&S.cfgDraft){const path=t.dataset.cfgarr.split(".");let o=S.cfgDraft;for(let i=0;i<path.length-1;i++)o=o[path[i]];const k=path[path.length-1];const arr=new Set(o[k]||[]);t.checked?arr.add(t.value):arr.delete(t.value);o[k]=[...arr];render()}
+  else if(t.dataset.cfg&&S.cfgDraft&&t.tagName==="SELECT"){render()}});
+function route(){const h=location.hash.slice(1);const v=VIEWS.some(x=>x[0]===h)?h:"painel";if(v!==S.view){if(v!=="config")S.cfgDraft=null;if(v==="agenda")S._scrolled=false}S.view=v;render()}
+window.addEventListener("hashchange",route);
+
+/* ---------- início ---------- */
+route();
+(async()=>{
+  let me;try{me=await SL.eu()}catch(e){S.dbState="error";render();return}
+  if(!me)return;
+  if(me.trocarSenha){location.href="/entrar?trocar=1";return}
+  S.userNs={};S.me=me;S.db=SL.db;S.dl=SL.downloads;S.dbState="ok";
+  SL.aoMudarConexao(on=>{S.offline=!on;render()});
+  subscribe();
+})();
+setInterval(()=>{if(S.view==="agenda"||S.view==="painel")render()},5*60*1000);
+})();
