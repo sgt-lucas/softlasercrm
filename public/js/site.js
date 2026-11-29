@@ -432,6 +432,7 @@
       <h2>Com quem compartilhamos</h2><p>Com o Mercado Pago, para processar o pagamento (a clínica não recebe os dados do cartão), e com a Receita/Prefeitura na emissão da nota fiscal.</p>
       <h2>Por quanto tempo guardamos</h2><p>Pelo tempo do tratamento e pelos prazos exigidos em lei (por exemplo, registros de saúde e fiscais).</p>
       <h2>Seus direitos</h2><p>Você pode pedir acesso, correção, cópia ou exclusão dos seus dados (quando a lei permitir) por ${contato}.</p>
+      <h2>Cookies e armazenamento no navegador</h2><p>Este site não usa cookies de publicidade nem de rastreamento. O carrinho fica guardado apenas no seu próprio navegador para você não perder o que escolheu. A área da equipe usa um cookie de login, necessário para o funcionamento do sistema.</p>
       <h2>Segurança</h2><p>Os dados ficam em sistema próprio com acesso por login individual da equipe, conexão segura (HTTPS) e registro de todas as alterações.</p>
       <p style="margin-top:20px"><a class="btn" href="/">Voltar ao site</a></p></article>`;
   }
@@ -486,7 +487,10 @@
     if (caminho.startsWith("/pedido/")) return paginaPedido(caminho.split("/").pop());
     if (caminho === "/termos") return paginaTexto("termos");
     if (caminho === "/privacidade") return paginaTexto("privacidade");
-    document.title = `${C.clinica} · Clínica de Depilação e Estética`;
+    if (caminho !== "/") {
+      $("#conteudo").innerHTML = `<div class="pagina"><div class="status-pedido"><h1>Página não encontrada</h1><p>O endereço pode ter mudado ou ter sido digitado errado.</p><div class="acoes-janela"><a class="btn primario" href="/">Ir para o início</a><a class="btn" href="/#pacotes">Ver pacotes</a></div></div></div>`;
+      return;
+    }
     if (!C.ativo) { $("#conteudo").innerHTML = `<div class="pausado"><h1>${esc(C.clinica)}</h1><p class="parcela" style="margin-top:12px">As vendas pelo site estão pausadas no momento.${C.contato.whatsapp ? ` <a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">Fale com a gente no WhatsApp</a>.` : ""}</p></div>`; return; }
     inicio();
   })();

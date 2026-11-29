@@ -191,3 +191,29 @@ test('já sou cliente: entra com CPF e nascimento e marca a próxima sessão res
   assert.equal(ok.json().pacotes[0].disponiveis, 8);
   assert.equal((await pub('POST', '/api/publico/site/cliente/agendar', { token: 'x'.repeat(32), pacoteId, data: longe, hora: '11:00' })).statusCode, 401);
 });
+
+test('site seguro e pronto para o Google: cabeçalhos, robots, sitemap, 404 e dados da clínica', async () => {
+  const r = await app.inject({ method: 'GET', url: '/' });
+  assert.match(r.headers['strict-transport-security'], /max-age=31536000; includeSubDomains; preload/);
+  assert.match(r.headers['content-security-policy'], /default-src 'self'/);
+  assert.match(r.headers['content-security-policy'], /frame-ancestors 'none'/);
+  assert.equal(r.headers['x-content-type-options'], 'nosniff');
+  assert.equal(r.headers['referrer-policy'], 'strict-origin-when-cross-origin');
+  assert.match(r.headers['permissions-policy'], /camera=\(\)/);
+  assert.match(r.body, /<link rel="canonical" href="https:\/\/softlaser\.exemplo\.com\.br\/">/);
+  assert.match(r.body, /application\/ld\+json/);
+  assert.equal((r.body.match(/<title>/g) || []).length, 1, 'um título só');
+  assert.equal(r.headers['x-robots-tag'], undefined);
+  assert.equal((await app.inject({ method: 'GET', url: '/sistema' })).headers['x-robots-tag'], 'noindex, nofollow');
+  const robots = (await app.inject({ method: 'GET', url: '/robots.txt' })).body;
+  assert.match(robots, /Disallow: \/sistema/);
+  assert.match(robots, /Sitemap: https:\/\/softlaser\.exemplo\.com\.br\/sitemap\.xml/);
+  const sm = (await app.inject({ method: 'GET', url: '/sitemap.xml' })).body;
+  assert.match(sm, /<loc>https:\/\/softlaser\.exemplo\.com\.br\/termos<\/loc>/);
+  const nf = await app.inject({ method: 'GET', url: '/pagina-que-nao-existe' });
+  assert.equal(nf.statusCode, 404);
+  assert.match(nf.body, /noindex/);
+  assert.equal((await req('GET', '/api/nao-existe', admin)).statusCode, 404, 'API desconhecida responde 404 em JSON');
+  assert.match((await app.inject({ method: 'GET', url: '/.well-known/security.txt' })).body, /Contact:/);
+  assert.match((await app.inject({ method: 'GET', url: '/marca/favicon.png' })).headers['cache-control'], /max-age=2592000/);
+});

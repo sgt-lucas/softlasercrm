@@ -18,6 +18,7 @@ import rotasIntegracoes from './routes/integracoes.js';
 import rotasMercadoPago from './routes/mercadopago.js';
 import rotasNotas from './routes/notas.js';
 import rotasSite from './routes/site.js';
+import rotasPaginas, { NAO_INDEXAR } from './paginas.js';
 import { criarSegredos } from './segredos.js';
 
 // Rotas da API que não exigem login.
@@ -75,11 +76,20 @@ export async function criarApp(cfg) {
         frameAncestors: ["'none'"],
         formAction: ["'self'"],
         objectSrc: ["'none'"],
+        baseUri: ["'self'"],
         upgradeInsecureRequests: cfg.cookieSecure ? [] : null,
       },
     },
-    strictTransportSecurity: cfg.cookieSecure,
+    // HTTPS obrigatório por 1 ano no navegador (só quando o sistema está na internet com HTTPS).
+    strictTransportSecurity: cfg.cookieSecure ? { maxAge: 31536000, includeSubDomains: true, preload: true } : false,
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     crossOriginEmbedderPolicy: false,
+  });
+  // Recursos do aparelho que o site não usa ficam bloqueados.
+  app.addHook('onRequest', async (req, reply) => {
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
+    const url = req.url.split('?')[0];
+    if (NAO_INDEXAR.some((p) => url === p.replace(/\/$/, '') || url.startsWith(p))) reply.header('X-Robots-Tag', 'noindex, nofollow');
   });
 
   // Login obrigatório na API e proteção contra requisições forjadas de outros sites (CSRF).
@@ -132,17 +142,17 @@ export async function criarApp(cfg) {
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.
   app.addHook('onSend', async (req, reply, payload) => {
+    // Imagens da marca mudam pouco: o navegador guarda por 30 dias (site mais rápido).
+    if (req.url.startsWith('/marca/') && reply.statusCode === 200) reply.header('Cache-Control', 'public, max-age=2592000');
     if (!reply.getHeader('cache-control')) reply.header('Cache-Control', 'no-cache');
     return payload;
   });
   // Endereço principal (/) = site da clínica; sistema da equipe em /sistema.
   await app.register(estatico, { root: path.join(ROOT, 'public'), index: false, cacheControl: false });
-  app.get('/', (req, reply) => reply.sendFile('site.html'));
+  await rotasPaginas(app, ctx);
+  app.get('/site.html', (req, reply) => reply.redirect('/', 301));
   app.get('/sistema', (req, reply) => reply.sendFile('index.html'));
   app.get('/index.html', (req, reply) => reply.redirect('/sistema'));
-  app.get('/pedido/:token', (req, reply) => reply.sendFile('site.html'));
-  app.get('/privacidade', (req, reply) => reply.sendFile('site.html'));
-  app.get('/termos', (req, reply) => reply.sendFile('site.html'));
   app.get('/assinar/:token', (req, reply) => reply.sendFile('assinar.html'));
   app.get('/entrar', (req, reply) => reply.sendFile('entrar.html'));
 
