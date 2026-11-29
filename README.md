@@ -15,7 +15,7 @@ Você só precisa instalar **uma coisa** (o Node.js) uma única vez.
 3. **Abra o sistema**: dentro da pasta extraída, dê dois cliques em **`iniciar.bat`**.
    - Na primeira vez ele baixa os componentes (1 a 2 minutos, precisa de internet).
    - Se o Windows perguntar sobre o Firewall, clique em **Permitir acesso** (isso deixa celulares do mesmo Wi-Fi abrirem o sistema e assinarem contratos).
-   - O navegador abre sozinho em **http://localhost:3000**.
+   - O navegador abre sozinho em **http://localhost:3000/sistema** (o site da clínica fica em http://localhost:3000).
 4. **Primeiro acesso**: crie o login da administração (seu nome, usuário e senha). Esse login vê e configura tudo.
 5. Para **fechar** o sistema, feche a janela preta. Para abrir de novo, dois cliques em `iniciar.bat`.
 

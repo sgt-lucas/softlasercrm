@@ -17,6 +17,7 @@ import rotasAdmin from './routes/admin.js';
 import rotasIntegracoes from './routes/integracoes.js';
 import rotasMercadoPago from './routes/mercadopago.js';
 import rotasNotas from './routes/notas.js';
+import rotasSite from './routes/site.js';
 import { criarSegredos } from './segredos.js';
 
 // Rotas da API que não exigem login.
@@ -119,11 +120,13 @@ export async function criarApp(cfg) {
 
   const segredos = criarSegredos(db, cfg);
   app.decorate('segredos', segredos);
-  const ctx = { db, cfg, store, segredos };
+  const ctx = { db, cfg, store, segredos, site: {} };
   await app.register(rotasAuth, ctx);
   await app.register(rotasDados, ctx);
   await app.register(rotasIntegracoes, ctx);
   await app.register(async (sub) => rotasMercadoPago(sub, ctx));
+  await app.register(async (sub) => rotasSite(sub, ctx));
+  app.decorate('rodadaPedidosSite', () => ctx.site.rodada());
   await app.register(async (sub) => rotasNotas(sub, ctx));
   await app.register(async (sub) => rotasAdmin(sub, ctx));
 
@@ -132,7 +135,14 @@ export async function criarApp(cfg) {
     if (!reply.getHeader('cache-control')) reply.header('Cache-Control', 'no-cache');
     return payload;
   });
-  await app.register(estatico, { root: path.join(ROOT, 'public'), index: ['index.html'], cacheControl: false });
+  // Endereço principal (/) = site da clínica; sistema da equipe em /sistema.
+  await app.register(estatico, { root: path.join(ROOT, 'public'), index: false, cacheControl: false });
+  app.get('/', (req, reply) => reply.sendFile('site.html'));
+  app.get('/sistema', (req, reply) => reply.sendFile('index.html'));
+  app.get('/index.html', (req, reply) => reply.redirect('/sistema'));
+  app.get('/pedido/:token', (req, reply) => reply.sendFile('site.html'));
+  app.get('/privacidade', (req, reply) => reply.sendFile('site.html'));
+  app.get('/termos', (req, reply) => reply.sendFile('site.html'));
   app.get('/assinar/:token', (req, reply) => reply.sendFile('assinar.html'));
   app.get('/entrar', (req, reply) => reply.sendFile('entrar.html'));
 

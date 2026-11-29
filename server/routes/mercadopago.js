@@ -10,7 +10,8 @@ const hojeLocal = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Amer
 const dia = (iso) => (iso ? new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }) : hojeLocal());
 const arred = (n) => Math.round(Number(n || 0) * 100) / 100;
 
-export default async function rotasMercadoPago(app, { db, cfg, store, segredos }) {
+export default async function rotasMercadoPago(app, ctx) {
+  const { db, cfg, store, segredos } = ctx;
   const mp = async () => {
     const token = await segredos.ler('mp_token');
     if (!token) throw Object.assign(new ErroMP('O Mercado Pago ainda não está ligado. A administração cola o Access Token em Configurações > Integrações.'), { codigo: 'mp_desligado' });
@@ -88,6 +89,7 @@ export default async function rotasMercadoPago(app, { db, cfg, store, segredos }
   async function processarPagamento(pay, origem) {
     if (pay.status !== 'approved') return { resultado: `ignorado (situação "${pay.status}")` };
     const ref = String(pay.external_reference || '');
+    if (ref.startsWith('site:')) return ctx.site.confirmar(ref.slice(5), pay, origem);
     if (ref.startsWith('venda:')) return baixaRecorrente(ref.slice(6), pay, origem);
     if (ref.startsWith('pag:') || idValido(ref)) {
       const id = ref.replace(/^pag:/, '');
