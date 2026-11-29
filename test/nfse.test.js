@@ -96,9 +96,13 @@ test('DPS segue o leiaute nacional e a assinatura confere', () => {
   assert.match(xml, /<opSimpNac>3<\/opSimpNac><regApTribSN>1<\/regApTribSN>/);
   assert.match(xml, /<CPF>52998224725<\/CPF>/);
   assert.match(xml, /<cTribNac>060201<\/cTribNac>/);
-  // Leiaute RTC 1.01 oficial (bundle 20260727): finNFSe só existe dentro de IBSCBS; cNBS vem antes de xDescServ.
-  assert.match(xml, /<tpEmit>1<\/tpEmit><cLocEmi>/);
-  assert.doesNotMatch(xml, /finNFSe/);
+  // Produção restrita já usa o leiaute NT 009: finNFSe após tpEmit e indDest após toma.
+  assert.match(xml, /<tpEmit>1<\/tpEmit><finNFSe>0<\/finNFSe><cLocEmi>/);
+  assert.match(xml, /<\/toma><indDest>0<\/indDest><serv>/);
+  // Produção ainda no leiaute anterior (bundle 20260727): sem esses campos no infDPS.
+  const prod = montarDps({ ...cfg, ambiente: 'producao' }, { numero: 1, valor: 1, descricao: 'x', tomador: { nome: 'J', cpf: '52998224725' } }).xml;
+  assert.match(prod, /<tpEmit>1<\/tpEmit><cLocEmi>/);
+  assert.doesNotMatch(prod, /finNFSe|indDest/);
   assert.match(montarDps({ ...cfg, cNBS: '123456789' }, { numero: 1, valor: 1, descricao: 'x', tomador: {} }).xml, /<\/cTribNac><cNBS>123456789<\/cNBS><xDescServ>/);
   assert.match(xml, /<vServ>350.00<\/vServ>/);
   assert.match(xml, /&lt;axila&gt; &amp; virilha/);
