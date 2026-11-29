@@ -88,7 +88,7 @@ export function montarDps(cfg, nota) {
   const xml = `<DPS xmlns="${NS}" versao="1.01"><infDPS Id="${id}">`
     + `<tpAmb>${amb.tpAmb}</tpAmb><dhEmi>${dh}</dhEmi><verAplic>softlasercrm-1</verAplic>`
     + `<serie>${esc(String(cfg.serie || '1'))}</serie><nDPS>${Number(nota.numero)}</nDPS><dCompet>${dh.slice(0, 10)}</dCompet>`
-    + `<tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>${cfg.municipio}</cLocEmi>`
+    + `<tpEmit>1</tpEmit><cLocEmi>${cfg.municipio}</cLocEmi>`
     + `<prest><CNPJ>${soDig(cfg.cnpj)}</CNPJ>${im ? `<IM>${im}</IM>` : ''}`
     + `<regTrib><opSimpNac>${op}</opSimpNac>${op === '3' ? `<regApTribSN>${cfg.regApTribSN || 1}</regApTribSN>` : ''}<regEspTrib>0</regEspTrib></regTrib></prest>`
     + toma
