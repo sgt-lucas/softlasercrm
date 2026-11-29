@@ -160,6 +160,17 @@ test('cobrança recorrente: cria assinatura e cada cobrança cai na parcela em a
   assert.equal(c.statusCode, 200);
 });
 
+test('parcela ou venda de outro canal (Afinz) não é cobrada pelo Mercado Pago', async () => {
+  await req('PUT', '/api/dados/vendas/v2', admin, { clienteId: 'c1', total: 300, canal: 'afinz' });
+  await req('PUT', '/api/dados/pagamentos/pa1', admin, { clienteId: 'c1', vendaId: 'v2', valor: 300, status: 'pendente', vencimento: '2026-12-20', canal: 'afinz' });
+  const r = await req('POST', '/api/pagamentos/pa1/cobrar', vendas, { tipo: 'link' });
+  assert.equal(r.statusCode, 409);
+  assert.match(r.json().erro, /outro canal/);
+  assert.equal((await req('POST', '/api/vendas/v2/recorrente', vendas, {})).statusCode, 409);
+  // A baixa manual continua normal.
+  assert.equal((await req('PATCH', '/api/dados/pagamentos/pa1', vendas, { status: 'pago', pagoEm: '2026-12-20', comprovante: 'AFZ-123' })).statusCode, 200);
+});
+
 test('validação da assinatura do aviso segue o modelo do Mercado Pago', () => {
   const v1 = crypto.createHmac('sha256', 's').update('id:abc123;request-id:req;ts:10;').digest('hex');
   assert.equal(avisoAutentico('s', { 'x-signature': `ts=10,v1=${v1}`, 'x-request-id': 'req' }, 'ABC123'), true);

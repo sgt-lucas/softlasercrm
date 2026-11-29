@@ -15,6 +15,19 @@ Guia para a administração da clínica. Tudo é feito na tela do sistema, em **
 - Na **venda**, o botão **Gerar cobrança recorrente** cria uma assinatura mensal no cartão: a cliente cadastra o cartão uma vez e as parcelas são cobradas todo mês.
 - Quando a cliente paga, a parcela muda sozinha para **Pago, a validar**, com a data, a forma e a taxa do Mercado Pago anotadas. A conferência final continua com a administração (botão **Validar**).
 
+**Canal de pagamento da venda**
+
+Ao fechar a venda, escolha o **Canal de pagamento**:
+
+| Canal | Como baixa |
+|---|---|
+| Mercado Pago | Sozinha, quando a cliente paga pelo link, Pix ou recorrente |
+| Afinz | À mão: confira no painel da Afinz e use **Receber** em Contas a receber, anotando o código da transação |
+| PagoLivre | À mão, igual à Afinz |
+| Na clínica (dinheiro, maquininha, Pix na conta) | À mão, pelo **Receber** |
+
+As parcelas da venda herdam o canal. O botão **Cobrar online** só aparece nas parcelas do Mercado Pago. Dá para trocar o canal de uma parcela em **Editar**.
+
 **Como ligar (uns 10 minutos)**
 
 1. Entre em <https://www.mercadopago.com.br/developers/panel/app> com a conta Mercado Pago da clínica.

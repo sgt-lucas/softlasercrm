@@ -185,6 +185,7 @@ export default async function rotasMercadoPago(app, { db, cfg, store, segredos }
     const p = await store.obter('pagamentos', id);
     if (!p) return reply.code(404).send({ erro: 'Parcela não encontrada.' });
     if (p.status !== 'pendente') return reply.code(409).send({ erro: 'Esta parcela não está em aberto.' });
+    if (p.canal && p.canal !== 'mercadopago') return reply.code(409).send({ erro: 'Esta parcela é cobrada por outro canal (baixa manual). Para cobrar pelo Mercado Pago, mude o canal em Editar.' });
     const valor = arred(p.valor);
     if (!(valor >= 1)) return reply.code(400).send({ erro: 'Valor da parcela inválido.' });
     const cliente = (p.clienteId && await store.obter('clientes', p.clienteId)) || {};
@@ -246,9 +247,10 @@ export default async function rotasMercadoPago(app, { db, cfg, store, segredos }
     if (!idValido(id)) return reply.code(400).send({ erro: 'Venda inválida.' });
     const v = await store.obter('vendas', id);
     if (!v) return reply.code(404).send({ erro: 'Venda não encontrada.' });
+    if (v.canal && v.canal !== 'mercadopago') return reply.code(409).send({ erro: 'Esta venda foi fechada em outro canal de pagamento (baixa manual).' });
     if (v.recorrente?.id && ['pending', 'authorized'].includes(v.recorrente.status)) return reply.code(409).send({ erro: 'Esta venda já tem cobrança recorrente. Cancele a atual para gerar outra.' });
     const { rows } = await db.query(
-      "select data from docs where col = 'pagamentos' and data->>'vendaId' = $1 and data->>'status' = 'pendente' order by data->>'vencimento'",
+      "select data from docs where col = 'pagamentos' and data->>'vendaId' = $1 and data->>'status' = 'pendente' and coalesce(data->>'canal', 'mercadopago') = 'mercadopago' order by data->>'vencimento'",
       [id],
     );
     if (!rows.length) return reply.code(409).send({ erro: 'A venda não tem parcelas em aberto.' });
