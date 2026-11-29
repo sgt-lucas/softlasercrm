@@ -8,6 +8,7 @@ import { criarApp } from '../server/app.js';
 import { avisoAutentico } from '../server/mercadopago.js';
 
 const H = { 'x-sl': '1' };
+let apelidoMP = 'TESTCLINICA';
 const TOKEN = 'TEST-1234567890123456789012345678901234';
 let app, mock, admin, vendas, aplicadora;
 const pagamentosMP = {};
@@ -29,7 +30,7 @@ before(async () => {
       const ok = (o, s = 200) => { rs.writeHead(s, { 'content-type': 'application/json' }); rs.end(JSON.stringify(o)); };
       if (rq.headers.authorization !== `Bearer ${TOKEN}`) return ok({ message: 'invalid token' }, 401);
       const u = new URL(rq.url, 'http://x');
-      if (u.pathname === '/users/me') return ok({ id: 1, nickname: 'TESTCLINICA' });
+      if (u.pathname === '/users/me') return ok({ id: 1, nickname: apelidoMP });
       if (u.pathname === '/checkout/preferences') return ok({ id: 'pref-1', init_point: 'https://www.mercadopago.com.br/checkout/v1/redirect?pref_id=pref-1' }, 201);
       if (u.pathname === '/v1/payments' && rq.method === 'POST') return ok({ id: 555, status: 'pending', point_of_interaction: { transaction_data: { qr_code: '000201PIX', qr_code_base64: 'iVBOR', ticket_url: 'https://mp/pix/555' } } }, 201);
       if (u.pathname === '/v1/payments/search') {
@@ -90,6 +91,7 @@ test('só a administração salva a credencial, que nunca volta para a tela', as
 });
 
 test('gera link de pagamento e Pix; aplicadora não pode', async () => {
+  apelidoMP = 'CLINICA'; // conta real: manda os dados da cliente ao MP
   assert.equal((await req('POST', '/api/pagamentos/p1/cobrar', aplicadora, { tipo: 'link' })).statusCode, 403);
   const l = await req('POST', '/api/pagamentos/p1/cobrar', vendas, { tipo: 'link' });
   assert.equal(l.statusCode, 200);
@@ -103,6 +105,17 @@ test('gera link de pagamento e Pix; aplicadora não pode', async () => {
   assert.equal(p.json().cobranca.pixCopiaCola, '000201PIX');
   const pix = chamadas.find((c) => c.u === '/v1/payments' && c.m === 'POST').j;
   assert.equal(pix.payer.identification.number, '52998224725');
+});
+
+test('conta de teste do MP: link sai sem os dados reais da cliente', async () => {
+  apelidoMP = 'TESTUSER123';
+  chamadas.length = 0;
+  await req('PUT', '/api/admin/mercadopago', admin, { token: TOKEN }); // novo token zera o cache
+  const l = await req('POST', '/api/pagamentos/p2/cobrar', vendas, { tipo: 'link' });
+  assert.equal(l.statusCode, 200);
+  const pref = chamadas.find((c) => c.u === '/checkout/preferences').j;
+  assert.equal(pref.payer, undefined);
+  apelidoMP = 'TESTCLINICA';
 });
 
 test('aviso com assinatura errada é recusado; aviso válido dá baixa consultando o MP', async () => {

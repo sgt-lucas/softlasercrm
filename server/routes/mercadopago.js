@@ -16,6 +16,17 @@ export default async function rotasMercadoPago(app, { db, cfg, store, segredos }
     if (!token) throw Object.assign(new ErroMP('O Mercado Pago ainda não está ligado. A administração cola o Access Token em Configurações > Integrações.'), { codigo: 'mp_desligado' });
     return criarMP({ token, base: cfg.mpBase });
   };
+  // Conta de teste do Mercado Pago: o pagador não pode ser uma pessoa real (e-mail/CPF da cliente),
+  // senão o checkout recusa com "uma das partes é de teste". Guardado por token.
+  const testeCache = new Map();
+  const ehContaTeste = async (api) => {
+    const token = await segredos.ler('mp_token');
+    if (!testeCache.has(token)) {
+      try { const u = await api.eu(); testeCache.set(token, /^TEST/i.test(u.nickname || '') || (u.tags || []).includes('test_user')); }
+      catch { return false; }
+    }
+    return testeCache.get(token);
+  };
   const responderErro = (reply, e) => {
     if (e instanceof ErroMP) return reply.code(e.codigo === 'mp_desligado' ? 409 : 502).send({ erro: e.message });
     throw e;
@@ -162,6 +173,7 @@ export default async function rotasMercadoPago(app, { db, cfg, store, segredos }
         try { await criarMP({ token: t, base: cfg.mpBase }).eu(); } catch (e) { return responderErro(reply, e); }
       }
       await segredos.gravar('mp_token', t, req.usuario);
+      testeCache.clear();
     }
     if (webhookSegredo !== undefined) await segredos.gravar('mp_webhook_segredo', String(webhookSegredo || '').trim(), req.usuario);
     await store.registrar({ usuario: req.usuario, acao: 'alterou as credenciais do Mercado Pago', ip: req.ip });
@@ -195,9 +207,10 @@ export default async function rotasMercadoPago(app, { db, cfg, store, segredos }
     const aviso = avisoUrl(req);
     try {
       const api = await mp();
+      const teste = await ehContaTeste(api);
       let cobranca;
       if (tipo === 'pix') {
-        const pg = pagador(cliente);
+        const pg = teste ? { email: `test_user_${Date.now()}@testuser.com` } : pagador(cliente);
         if (!pg.email) return reply.code(400).send({ erro: 'Para gerar Pix direto, o Mercado Pago exige o e-mail da cliente. Cadastre o e-mail na ficha ou use o link de pagamento.' });
         const expira = new Date(Date.now() + 3 * 24 * 3600e3);
         const r = await api.criarPagamento({
@@ -208,11 +221,11 @@ export default async function rotasMercadoPago(app, { db, cfg, store, segredos }
         const t = r.point_of_interaction?.transaction_data || {};
         cobranca = { provedor: 'mercadopago', tipo: 'pix', id: String(r.id), url: t.ticket_url || '', pixCopiaCola: t.qr_code || '', qr: t.qr_code_base64 || '', criadaEm: new Date().toISOString(), expiraEm: expira.toISOString() };
       } else {
-        const pg = pagador(cliente);
+        const pg = teste ? {} : pagador(cliente);
         const r = await api.criarPreferencia({
           items: [{ id, title: descricao, quantity: 1, unit_price: valor, currency_id: 'BRL' }],
           external_reference: `pag:${id}`,
-          payer: { name: pg.first_name, surname: pg.last_name, ...(pg.email ? { email: pg.email } : {}), ...(pg.identification ? { identification: pg.identification } : {}) },
+          ...(teste ? {} : { payer: { name: pg.first_name, surname: pg.last_name, ...(pg.email ? { email: pg.email } : {}), ...(pg.identification ? { identification: pg.identification } : {}) } }),
           statement_descriptor: clinica.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 13) || undefined,
           ...(avisoAceito(aviso) ? { notification_url: aviso } : {}),
           expires: true, expiration_date_to: new Date(Date.now() + 15 * 24 * 3600e3).toISOString().replace('Z', '-00:00'),
