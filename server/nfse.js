@@ -8,7 +8,7 @@ import forge from 'node-forge';
 import { SignedXml } from 'xml-crypto';
 
 export const AMBIENTES = {
-  homologacao: { sefin: 'https://sefin.producaorestrita.nfse.gov.br/SefinNacional', adn: 'https://adn.producaorestrita.nfse.gov.br', tpAmb: '2', nome: 'Teste (produção restrita)' },
+  homologacao: { sefin: 'https://sefin.producaorestrita.nfse.gov.br/SefinNacional', adn: 'https://adn.producaorestrita.nfse.gov.br', tpAmb: '2', nome: 'Teste (produção restrita)', nt009: true },
   producao: { sefin: 'https://sefin.nfse.gov.br/SefinNacional', adn: 'https://adn.nfse.gov.br', tpAmb: '1', nome: 'Produção' },
 };
 const NS = 'http://www.sped.fazenda.gov.br/nfse';
@@ -85,13 +85,16 @@ export function montarDps(cfg, nota) {
   const totTrib = op === '3'
     ? `<pTotTribSN>${dec(cfg.pTotTribSN || 6)}</pTotTribSN>`
     : '<pTotTrib><pTotTribFed>0.00</pTotTribFed><pTotTribEst>0.00</pTotTribEst><pTotTribMun>0.00</pTotTribMun></pTotTrib>';
+  // Leiaute NT 009 (Reforma Tributária): já ativo na produção restrita; a produção ainda usa o anterior.
+  // Nele, finNFSe vem logo após tpEmit e indDest (0 = o destinatário é o próprio tomador) logo após toma.
+  const nt009 = cfg.leiaute ? cfg.leiaute === 'nt009' : !!amb.nt009;
   const xml = `<DPS xmlns="${NS}" versao="1.01"><infDPS Id="${id}">`
     + `<tpAmb>${amb.tpAmb}</tpAmb><dhEmi>${dh}</dhEmi><verAplic>softlasercrm-1</verAplic>`
     + `<serie>${esc(String(cfg.serie || '1'))}</serie><nDPS>${Number(nota.numero)}</nDPS><dCompet>${dh.slice(0, 10)}</dCompet>`
-    + `<tpEmit>1</tpEmit><finNFSe>0</finNFSe><cLocEmi>${cfg.municipio}</cLocEmi>`
+    + `<tpEmit>1</tpEmit>${nt009 ? '<finNFSe>0</finNFSe>' : ''}<cLocEmi>${cfg.municipio}</cLocEmi>`
     + `<prest><CNPJ>${soDig(cfg.cnpj)}</CNPJ>${im ? `<IM>${im}</IM>` : ''}`
     + `<regTrib><opSimpNac>${op}</opSimpNac>${op === '3' ? `<regApTribSN>${cfg.regApTribSN || 1}</regApTribSN>` : ''}<regEspTrib>0</regEspTrib></regTrib></prest>`
-    + toma
+    + toma + (nt009 ? '<indDest>0</indDest>' : '')
     + `<serv><locPrest><cLocPrestacao>${cfg.municipio}</cLocPrestacao></locPrest>`
     + `<cServ><cTribNac>${soDig(cfg.cTribNac).padStart(6, '0')}</cTribNac>${cfg.cNBS ? `<cNBS>${soDig(cfg.cNBS)}</cNBS>` : ''}<xDescServ>${txt(nota.descricao, 2000)}</xDescServ></cServ></serv>`
     + `<valores><vServPrest><vServ>${dec(nota.valor)}</vServ></vServPrest>`
