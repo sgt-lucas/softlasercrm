@@ -73,6 +73,13 @@ test('aplicadora não vê nem grava financeiro e configurações', async () => {
   assert.equal((await req('PUT', '/api/dados/agendamentos/a1', aplicadora, { data: '2026-12-01', hora: '10:00' })).statusCode, 200);
 });
 
+test('lista de espera: quem trabalha na agenda ou no comercial usa; confirmação fica no agendamento', async () => {
+  assert.equal((await req('PUT', '/api/dados/espera/e1', aplicadora, { clienteId: 'c1', dias: [1], periodos: ['m'], status: 'aguardando' })).statusCode, 200);
+  assert.equal((await req('PUT', '/api/dados/espera/e2', vendas, { clienteId: 'c2', status: 'aguardando' })).statusCode, 200);
+  assert.equal((await req('GET', '/api/dados', vendas)).json().colecoes.espera.length, 2);
+  assert.equal((await req('PATCH', '/api/dados/agendamentos/a1', aplicadora, { status: 'confirmado', confirmacaoEnviada: new Date().toISOString() })).statusCode, 200);
+});
+
 test('vendas não recebe dados de saúde e não os apaga ao salvar o cadastro', async () => {
   await req('PUT', '/api/dados/clientes/c1', admin, { nome: 'Maria', anamnese: { gestante: true }, medicamentos: 'X' });
   const d = (await req('GET', '/api/dados', vendas)).json();
@@ -195,6 +202,37 @@ test('cópias guardadas no servidor: fazer, baixar e restaurar', async () => {
   const st = (await req('GET', '/api/admin/status', admin)).json();
   assert.equal(st.https, true);
   assert.ok(st.ultimaCopia);
+});
+
+test('fotos de antes e depois: só com acesso à anamnese, imagem conferida e apagada na anonimização', async () => {
+  await req('PUT', '/api/dados/clientes/ft1', admin, { nome: 'Foto Teste', tel: '61988887777' });
+  const jpg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9]).toString('base64');
+  assert.equal((await req('POST', '/api/fotos', vendas, { clienteId: 'ft1', imagem: jpg })).statusCode, 403, 'vendas não tem anamnese');
+  assert.equal((await req('POST', '/api/fotos', admin, { clienteId: 'ft1', imagem: 'data:image/jpeg;base64,' + Buffer.from('<svg>').toString('base64') })).statusCode, 400, 'conteúdo que não é imagem');
+  const r = await req('POST', '/api/fotos', aplicadora, { clienteId: 'ft1', imagem: jpg, data: '2026-11-29', momento: 'antes', legenda: 'axila direita' });
+  assert.equal(r.statusCode, 200, r.body);
+  const id = r.json().id;
+  const g = await req('GET', `/api/fotos/${id}`, aplicadora);
+  assert.equal(g.statusCode, 200);
+  assert.equal(g.headers['content-type'], 'image/jpeg');
+  assert.equal((await req('GET', `/api/fotos/${id}`, vendas)).statusCode, 403);
+  const dv = (await req('GET', '/api/dados', vendas)).json();
+  assert.equal(dv.colecoes.fotos.length, 0, 'vendas não recebe nem os dados das fotos');
+  const da = (await req('GET', '/api/dados', admin)).json();
+  assert.equal(da.colecoes.fotos.find((f) => f.id === id).momento, 'antes');
+  assert.equal(da.colecoes.fotosArquivos, undefined, 'imagens não vêm no carregamento');
+  assert.equal((await req('PUT', `/api/dados/fotosArquivos/${id}`, vendas, { dados: 'x' })).statusCode, 403);
+  const cp = (await req('GET', '/api/admin/backup', admin)).json();
+  assert.ok(cp.colecoes.fotosArquivos.some((f) => f.id === id), 'a imagem entra na cópia de segurança');
+  await req('POST', '/api/admin/lgpd/clientes/ft1/anonimizar', admin, { confirmar: 'ANONIMIZAR' });
+  assert.equal((await req('GET', `/api/fotos/${id}`, admin)).statusCode, 404);
+  assert.ok(!(await req('GET', '/api/dados', admin)).json().colecoes.fotos.some((f) => f.id === id));
+});
+
+test('créditos da cliente: vendas lança e usa; aplicadora não mexe', async () => {
+  assert.equal((await req('PUT', '/api/dados/creditos/cr1', vendas, { clienteId: 'c1', valor: 50, tipo: 'indicacao', indicadaId: 'c2' })).statusCode, 200);
+  assert.equal((await req('PUT', '/api/dados/creditos/cr2', aplicadora, { clienteId: 'c1', valor: 999, tipo: 'manual' })).statusCode, 403);
+  assert.equal((await req('GET', '/api/dados', aplicadora)).json().colecoes.creditos.length, 1, 'aplicadora vê o saldo na ficha (módulo clientes)');
 });
 
 test('LGPD: exportar e anonimizar cliente', async () => {

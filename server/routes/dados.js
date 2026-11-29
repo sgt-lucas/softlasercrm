@@ -25,7 +25,7 @@ export default async function rotasDados(app, { store }) {
     const config = store.config();
     const colecoes = {};
     for (const col of Object.keys(COLECOES)) {
-      if (col === 'config') continue;
+      if (col === 'config' || col === 'fotosArquivos') continue; // imagens vêm uma a uma por /api/fotos
       if (!podeLer(col, papel, config)) { colecoes[col] = []; continue; }
       colecoes[col] = (await store.listar(col)).map((r) => ({ id: r.id, ...mascarar(col, r.data, papel, config) }));
     }
