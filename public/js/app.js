@@ -513,6 +513,7 @@ function contaModal(){openModal({title:"Minha conta",submit:"",body:`<p style="m
   <div class="row"><button type="button" class="btn" data-act="trocarSenha">Trocar senha</button><button type="button" class="btn" data-act="sair">Sair</button></div>`})}
 const ACOES_EXTRAS={
   sair:async()=>{await SL.sair()},
+  orcCli:(d,e)=>{closeModal();A.openCli(d,e)},
   trocarSenha:()=>{closeModal();trocarSenhaModal()},
   conta:()=>contaModal(),
   histRecarregar:()=>{S.hist=null;S._carregHist=false;render()},
@@ -1005,7 +1006,7 @@ V.comercial=function(){const t=today();const per=S.comPer;const mes=mesAtual();
   else if(S.comTab==="orcamentos"){const os=[...S.orcs].sort((a,b)=>(b.criadoEm||"").localeCompare(a.criadoEm||""));
     const nomeP=v=>v?.startsWith("l:")?lead(v.slice(2))?.nome:cli(v?.slice(2))?.nome;
     body=os.length?`<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Para</th><th>Pacote</th><th class="num">À vista</th><th>Validade</th><th>Vendedora</th><th>Status</th></tr></thead><tbody>
-      ${os.map(o=>{const st=o.status==="aberto"&&o.validade&&o.validade<t?"vencido":o.status;return `<tr class="click" data-act="openOrc" data-id="${esc(o.id)}"><td class="num">${fmtDate(o.criadoEm)}</td><td>${esc(nomeP(o.pessoa)||"Removido")}</td><td>${esc(areasTxt(o.areas))} · ${esc(o.sessoes)}x</td><td class="num">${BRL(o.precoVista)}</td><td class="num">${fmtDate(o.validade)}</td><td>${esc(prof(o.vendedorId)?.nome||"—")}</td>
+      ${os.map(o=>{const st=o.status==="aberto"&&o.validade&&o.validade<t?"vencido":o.status;return `<tr class="click" data-act="openOrc" data-id="${esc(o.id)}"><td class="num">${fmtDate(o.criadoEm)}</td><td>${esc(o.nome||nomeP(o.pessoa)||"—")}</td><td>${esc(areasTxt(o.areas))} · ${esc(o.sessoes)}x</td><td class="num">${BRL(o.precoVista)}</td><td class="num">${fmtDate(o.validade)}</td><td>${esc(prof(o.vendedorId)?.nome||"—")}</td>
       <td><span class="pill ${st==="aceito"?"realizado":st==="recusado"?"cancelado":st==="vencido"?"vencido":"confirmado"}">${{aberto:"Aberto",aceito:"Aceito",recusado:"Recusado",vencido:"Vencido"}[st]}</span></td></tr>`}).join("")}</tbody></table></div>`:`<div class="card empty"><b>Nenhum orçamento</b>Crie um orçamento e envie por WhatsApp; ao ser aceito, ele vira venda.</div>`}
   else{const vs=vendasDe(per);const ls=per==="tudo"?S.leads:S.leads.filter(l=>(l.criadoEm||"").startsWith(mes));
     const bars=(rows,fmt)=>{const mx=Math.max(1,...rows.map(r=>r[1]));return rows.length?rows.map(([l,v,x])=>`<div class="hbar"><span>${esc(l)}</span><div class="bar"><i style="width:${v/mx*100}%"></i></div><span>${fmt(v,x)}</span></div>`).join(""):`<div class="empty">Sem dados no período.</div>`};
@@ -1108,7 +1109,7 @@ const fld=(id,label,inner)=>`<div class="field"><label for="${id}">${label}</lab
 const needSetup=()=>{if(!S.config.areas.length){toast("Cadastre as áreas em Configurações primeiro");location.hash="config";return true}return false};
 
 /* ----- cliente ----- */
-function cliModal(c){const n=!c;c=c||{};const r=c.resp||{};const tg=c.tags||{};const en=c.end||{};
+function cliModal(c,pre,aposSalvar){const n=!c;c=c||clone(pre)||{};const r=c.resp||{};const tg=c.tags||{};const en=c.end||{};
   const ori=[...new Set(["",...origens(),c.origem].filter(x=>x!==undefined))];const cps=[...new Set(["",...campanhasMkt(),c.campanha||""])];
   openModal({title:n?"Nova cliente":"Editar cliente",wide:true,
     body:`<div class="cli-top"><div class="foto-box"><span class="avatar lg" id="c_fprev">${safeImg(c.foto)?`<img src="${safeImg(c.foto)}" alt="Foto">`:esc(initials(c.nome||"?"))}</span><label class="btn sm">Foto<input type="file" id="c_foto" accept="image/*" hidden></label><button type="button" class="btn sm ghost" id="c_frm" ${c.foto?"":"hidden"}>Remover</button></div>
@@ -1142,6 +1143,7 @@ function cliModal(c){const n=!c;c=c||{};const r=c.resp||{};const tg=c.tags||{};c
       if(d.cpf&&!d.estrangeiro&&digits(d.cpf).length!==11){toast("CPF deve ter 11 dígitos");return false}
       const dup=S.clientes.find(x=>x.id!==c.id&&((digits(d.cpf).length===11&&digits(x.cpf)===digits(d.cpf))));if(dup){toast(`Já existe cliente com este CPF: ${dup.nome}`);return false}
       if(n)d.criadoEm=today();const id=await save("clientes",n?null:c.id,d);if(!id)return false;toast(n?"Cliente cadastrada":"Cliente atualizada");
+      if(n&&aposSalvar&&await aposSalvar(id))return;
       if(n){S.selCli=id;S.cliTab="anamnese";location.hash="clientes";render();setTimeout(()=>{const nc=cli(id)||{id,...d};anamModal(nc)},50)}}})}
 function anamModal(c){const an=c.anamnese||{};
   openModal({title:`Anamnese de ${c.nome}`,wide:true,
@@ -1424,12 +1426,15 @@ function leadModal(l){const n=!l;l=l?clone(l):{nome:"",tel:"",email:"",origem:"I
 /* ----- orçamento ----- */
 function orcModal(o,pre={}){if(needSetup())return;const n=!o;o=o?clone(o):{pessoa:pre.pessoa||"",modeloId:"",areas:[],sessoes:10,precoVista:"",precoPrazo:"",maxParcelas:10,validade:addDays(today(),7),obs:"",status:"aberto",vendedorId:euMembro()?.id||""};
   if(n&&o.pessoa.startsWith("l:")){const l=lead(o.pessoa.slice(2));if(l){o.areas=[...(l.interesse||[])];if(l.clienteId&&cli(l.clienteId))o.pessoa="c:"+l.clienteId}}
-  const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));const lds=S.leads.filter(l=>!l.clienteId&&!["convertido","descartado"].includes(l.etapa));
-  const nomeP=v=>v.startsWith("l:")?lead(v.slice(2))?.nome:cli(v.slice(2))?.nome;const telP=v=>v.startsWith("l:")?lead(v.slice(2))?.tel:cli(v.slice(2))?.tel;
-  const left=n?"":`<button type="button" class="btn danger" id="orDel">Excluir</button><a class="btn" id="orWa" target="_blank" rel="noopener" href="#">Enviar por WhatsApp</a>${o.status==="aberto"?`<button type="button" class="btn" id="orRec">Recusado</button><button type="button" class="btn primary" id="orOk">Aceito: registrar venda</button>`:""}`;
+  const vinc=v=>!v?null:v.startsWith("l:")?lead(v.slice(2)):cli(v.slice(2));
+  if(!o.nome&&vinc(o.pessoa))o.nome=vinc(o.pessoa).nome||"";if(!o.tel&&vinc(o.pessoa))o.tel=vinc(o.pessoa).tel||"";
+  const ehCliente=String(o.pessoa||"").startsWith("c:")&&!!cli(o.pessoa.slice(2));
+  const left=n?"":`<button type="button" class="btn danger" id="orDel">Excluir</button><a class="btn" id="orWa" target="_blank" rel="noopener" href="#">Enviar por WhatsApp</a>${o.status==="aberto"?`<button type="button" class="btn" id="orRec">Recusado</button><button type="button" class="btn primary" id="orOk">Aceito: registrar venda</button>`:""}${!ehCliente?`<button type="button" class="btn" id="orConv">Converter em cliente</button>`:""}`;
   openModal({title:n?"Novo orçamento":"Orçamento",wide:true,left,
     body:`${o.status!=="aberto"?`<div class="note ${o.status==="aceito"?"ok":"warn"}">Orçamento ${o.status}.</div>`:""}
-    <div class="fgrid">${fld("o_p","Para *",`<select id="o_p" name="pessoa" required><option value="">Selecione…</option><optgroup label="Clientes">${clis.map(c=>opt("c:"+c.id,c.nome,o.pessoa==="c:"+c.id)).join("")}</optgroup>${lds.length?`<optgroup label="Leads">${lds.map(l=>opt("l:"+l.id,l.nome,o.pessoa==="l:"+l.id)).join("")}</optgroup>`:""}</select>`)}
+    <div class="fgrid">${fld("o_nome","Nome *",`<input type="text" id="o_nome" name="nome" required value="${esc(o.nome||"")}">`)}${fld("o_tel","WhatsApp",`<input type="tel" id="o_tel" name="tel" value="${esc(o.tel||"")}" placeholder="(61) 98888-7777">`)}</div>
+    ${ehCliente?`<p style="margin:-4px 0 0;font-size:.85rem;color:var(--muted)">Cliente cadastrada: <a href="#clientes" data-act="orcCli" data-id="${esc(o.pessoa.slice(2))}">${esc(cli(o.pessoa.slice(2))?.nome||"")}</a></p>`:""}
+    <div class="fgrid">
       ${(S.config.pacotesModelo||[]).length?fld("o_m","Pacote da tabela",`<select id="o_m" name="modeloId"><option value="">Personalizado</option>${S.config.pacotesModelo.map(m=>opt(m.id,m.nome,o.modeloId===m.id)).join("")}</select>`):""}</div>
     <div class="field"><span class="flabel">Áreas *</span><div class="chips">${S.config.areas.map(a=>`<label class="chip"><input type="checkbox" name="areas" value="${esc(a.id)}" ${(o.areas||[]).includes(a.id)?"checked":""}><span>${esc(a.nome)}</span></label>`).join("")}</div></div>
     <div class="fgrid">${fld("o_s","Sessões",`<input type="number" id="o_s" name="sessoes" min="1" value="${esc(o.sessoes)}">`)}${fld("o_v","À vista (R$) *",`<input type="number" id="o_v" name="precoVista" min="0" step="0.01" required value="${esc(o.precoVista)}">`)}
@@ -1438,22 +1443,32 @@ function orcModal(o,pre={}){if(needSetup())return;const n=!o;o=o?clone(o):{pesso
     ${fld("o_obs","Observações (vão na mensagem)",`<textarea id="o_obs" name="obs">${esc(o.obs||"")}</textarea>`)}
     <div class="note info" id="o_prev" style="white-space:pre-wrap"></div>`,
     onOpen:form=>{const modelo=()=>(S.config.pacotesModelo||[]).find(m=>m.id===form.modeloId?.value);
-      const msg=()=>{const fd=new FormData(form);const nm=(nomeP(fd.get("pessoa")||"")||"").split(" ")[0];const ar=fd.getAll("areas");const v=+fd.get("precoVista")||0,pz=+fd.get("precoPrazo")||0,x=+fd.get("maxParcelas")||1;
+      const msg=()=>{const fd=new FormData(form);const nm=String(fd.get("nome")||"").trim().split(" ")[0];const ar=fd.getAll("areas");const v=+fd.get("precoVista")||0,pz=+fd.get("precoPrazo")||0,x=+fd.get("maxParcelas")||1;
         return `Olá${nm?", "+nm:""}! Segue seu orçamento de depilação a laser na ${S.config.nome||"clínica"}:\n\n${areasTxt(ar)}, ${fd.get("sessoes")} sessões\nÀ vista: ${BRL(v)}${pz?`\nParcelado: ${x}x de ${BRL(pz/x)} (total ${BRL(pz)})`:""}\nVálido até ${fmtDate(fd.get("validade"))}.${fd.get("obs")?`\n\n${fd.get("obs")}`:""}`};
-      const upd=()=>{const t=msg();$("#o_prev").textContent=t;const w=$("#orWa");if(w){const u=waTo(telP(new FormData(form).get("pessoa")||""),t);w.href=u||"#";w.toggleAttribute("hidden",!u)}};
+      const upd=()=>{const t=msg();$("#o_prev").textContent=t;const w=$("#orWa");if(w){const u=waTo(new FormData(form).get("tel")||"",t);w.href=u||"#";w.toggleAttribute("hidden",!u)}};
       form.addEventListener("change",e=>{if(e.target.name==="modeloId"){const m=modelo();if(m){form.querySelectorAll('input[name=areas]').forEach(i=>i.checked=(m.areas||[]).includes(i.value));form.sessoes.value=m.sessoes;form.precoVista.value=m.precoVista;form.precoPrazo.value=m.precoPrazo||"";form.maxParcelas.value=m.maxParcelas||1}}
         if(e.target.name==="areas"&&!form.modeloId?.value){const ar=new FormData(form).getAll("areas");const base=priceOf(ar)*(+form.sessoes.value||1);if(!o.id&&base){form.precoVista.value=(base*.75).toFixed(2);form.precoPrazo.value=(base*.85).toFixed(2)}}upd()});
       form.addEventListener("input",upd);upd();
       const d=$("#orDel");if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure="1";d.textContent="Confirmar exclusão";return}if(await del("orcamentos",o.id)){toast("Orçamento excluído");closeModal()}};
       const r=$("#orRec");if(r)r.onclick=async()=>{if(await patch("orcamentos",o.id,{status:"recusado"})){toast("Marcado como recusado");closeModal()}};
-      const ok=$("#orOk");if(ok)ok.onclick=async()=>{const cur=S.orcs.find(x=>x.id===o.id)||o;let cid=cur.pessoa.startsWith("c:")?cur.pessoa.slice(2):null;
-        if(!cid){const l=lead(cur.pessoa.slice(2));if(l)cid=await clienteDoLead(l);if(cid)await patch("orcamentos",o.id,{pessoa:"c:"+cid})}if(!cid)return;closeModal();
-        setTimeout(()=>pkgModal(null,cid,{areas:cur.areas,sessoes:cur.sessoes,valor:cur.precoVista,valorPrazo:cur.precoPrazo,nome:(S.config.pacotesModelo||[]).find(m=>m.id===cur.modeloId)?.nome||"",modeloId:cur.modeloId,vendedorId:cur.vendedorId,orcamentoId:o.id}),100)}},
+      const venda=(cur,cid)=>pkgModal(null,cid,{areas:cur.areas,sessoes:cur.sessoes,valor:cur.precoVista,valorPrazo:cur.precoPrazo,nome:(S.config.pacotesModelo||[]).find(m=>m.id===cur.modeloId)?.nome||"",modeloId:cur.modeloId,vendedorId:cur.vendedorId,orcamentoId:o.id});
+      const conv=$("#orConv");if(conv)conv.onclick=()=>{const cur=S.orcs.find(x=>x.id===o.id)||o;closeModal();setTimeout(()=>converterOrc(cur),60)};
+      const ok=$("#orOk");if(ok)ok.onclick=()=>{const cur=S.orcs.find(x=>x.id===o.id)||o;const cid=String(cur.pessoa||"").startsWith("c:")&&cli(cur.pessoa.slice(2))?cur.pessoa.slice(2):null;closeModal();
+        if(cid)setTimeout(()=>venda(cur,cid),100);else{toast("Antes da venda, complete o cadastro da cliente");setTimeout(()=>converterOrc(cur,id=>{setTimeout(()=>venda({...cur,pessoa:"c:"+id},id),100);return true}),60)}}},
     onSubmit:async fd=>{const areas=fd.getAll("areas");if(!areas.length){toast("Escolha pelo menos uma área");return false}
-      const d={...o};delete d.id;Object.assign(d,{pessoa:fd.get("pessoa"),modeloId:fd.get("modeloId")||"",areas,sessoes:+fd.get("sessoes")||1,precoVista:+fd.get("precoVista")||0,precoPrazo:+fd.get("precoPrazo")||0,maxParcelas:+fd.get("maxParcelas")||1,validade:fd.get("validade")||"",vendedorId:fd.get("vendedorId")||"",obs:String(fd.get("obs")||"")});
+      const nome=String(fd.get("nome")||"").trim();if(!nome){toast("Informe o nome");return false}
+      const d={...o};delete d.id;Object.assign(d,{nome,tel:String(fd.get("tel")||"").trim(),pessoa:o.pessoa||"",modeloId:fd.get("modeloId")||"",areas,sessoes:+fd.get("sessoes")||1,precoVista:+fd.get("precoVista")||0,precoPrazo:+fd.get("precoPrazo")||0,maxParcelas:+fd.get("maxParcelas")||1,validade:fd.get("validade")||"",vendedorId:fd.get("vendedorId")||"",obs:String(fd.get("obs")||"")});
       if(n)d.criadoEm=today();const id=await save("orcamentos",n?null:o.id,d);if(!id)return false;toast(n?"Orçamento criado":"Orçamento salvo");
-      if(n&&d.pessoa.startsWith("l:")){const l=lead(d.pessoa.slice(2));if(l&&ETAPA_IDX[l.etapa||"novo"]<1)await patch("leads",l.id,{etapa:"andamento",historico:[...(l.historico||[]),{em:new Date().toISOString(),texto:`Orçamento enviado: ${BRL(d.precoVista)} à vista`}]})}
+      if(n&&String(d.pessoa||"").startsWith("l:")){const l=lead(d.pessoa.slice(2));if(l&&ETAPA_IDX[l.etapa||"novo"]<1)await patch("leads",l.id,{etapa:"andamento",historico:[...(l.historico||[]),{em:new Date().toISOString(),texto:`Orçamento enviado: ${BRL(d.precoVista)} à vista`}]})}
       if(n)setTimeout(()=>{const no=S.orcs.find(x=>x.id===id);if(no)orcModal(no)},120)}})}
+
+/* converte o orçamento em cliente: abre o cadastro já preenchido e liga o orçamento (e o lead) à cliente */
+function converterOrc(o,depois){const l=String(o.pessoa||"").startsWith("l:")?lead(o.pessoa.slice(2)):null;
+  const dup=S.clientes.find(c=>digits(o.tel).length>=10&&digits(c.tel)===digits(o.tel));
+  if(dup&&!l){toast(`Já existe cliente com este WhatsApp: ${dup.nome}. O orçamento foi ligado a ela.`);patch("orcamentos",o.id,{pessoa:"c:"+dup.id});if(depois)depois(dup.id);return}
+  const pre={nome:o.nome||l?.nome||"",tel:o.tel||l?.tel||"",email:l?.email||"",origem:l?.origem||"",campanha:l?.campanha||"",obs:l?.obs||""};
+  cliModal(null,pre,async id=>{await patch("orcamentos",o.id,{pessoa:"c:"+id});if(l){await patch("leads",l.id,{clienteId:id});await patch("clientes",id,{leadId:l.id})}
+    return depois?depois(id):false})}
 
 /* ----- pagamentos ----- */
 function pagModal(p,preCli){const n=!p;p=p?clone(p):{clienteId:preCli||"",descricao:"",valor:"",vencimento:today(),forma:"pix",status:"pendente"};
