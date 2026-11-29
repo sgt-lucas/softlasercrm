@@ -62,33 +62,24 @@
   // ---------- Página inicial ----------
   function inicio() {
     const c = C.contato;
-    const destaque = [...C.pacotes].slice(0, 4);
     const menorPreco = C.areas.length ? Math.min(...C.areas.map((a) => a.preco)) : 0;
     const hoje = new Date().getDay();
-    const cidade = (c.endereco || "").split(/[-,]/).map((s) => s.trim()).filter(Boolean).pop() || "";
     $("#conteudo").innerHTML = `
-    <section class="hero"><div class="secao">
-      <div>
-        <span class="selo">Compre online e agende sua sessão</span>
-        <h1>Depilação a laser <em>sem complicação</em>${cidade && cidade.length < 30 ? ` em ${esc(cidade)}` : ""}.</h1>
+    <section class="hero"><div class="foto" role="img" aria-label="Mulher com a pele lisa e luminosa"></div><div class="secao"><div class="texto">
+        <span class="selo">Clínica de Depilação e Estética</span>
+        <h1>Depilação a laser com a <em>delicadeza</em> que a sua pele merece.</h1>
         <p class="sub">${esc(C.frase)}</p>
         <div class="acoes">
-          <a class="btn primario" href="#pacotes">Ver pacotes e preços</a>
+          <a class="btn dourado" href="#${C.pacotes.length ? "pacotes" : "areas"}">Ver pacotes e preços</a>
           ${C.agendamentoClientes ? `<a class="btn" href="#cliente">Já sou cliente: agendar</a>` : ""}
         </div>
         <div class="garantias">
           <span>${ICONE_OK} Pagamento seguro pelo Mercado Pago</span>
           <span>${ICONE_OK} Pix ou cartão${C.pacotes.some((p) => p.maxParcelas > 1) ? ` em até ${Math.max(...C.pacotes.map((p) => p.maxParcelas))}x` : ""}</span>
-          <span>${ICONE_OK} Escolha o seu horário</span>
+          <span>${ICONE_OK} Você escolhe o horário</span>
         </div>
-      </div>
-      <div class="hero-cartao">
-        <h2>${destaque.length ? "Pacotes mais procurados" : "Áreas"}</h2>
-        <ul>${(destaque.length ? destaque.map((p) => `<li><span>${esc(p.nome)}</span><b>${BRL(p.precoVista)}</b></li>`) : C.areas.slice(0, 5).map((a) => `<li><span>${esc(a.nome)}</span><b>${BRL(a.preco)}</b></li>`)).join("")}</ul>
-        ${menorPreco ? `<p class="parcela" style="margin-top:12px">Sessões avulsas a partir de ${BRL(menorPreco)}.</p>` : ""}
-        <a class="btn primario largo" href="#${destaque.length ? "pacotes" : "areas"}">Escolher</a>
-      </div>
-    </div></section>
+        ${menorPreco ? `<p class="parcela" style="margin-top:14px">Sessões avulsas a partir de ${BRL(menorPreco)}.</p>` : ""}
+    </div></div></section>
 
     ${C.pacotes.length ? `<section class="bloco alt" id="pacotes"><div class="secao">
       <div class="cabeca"><div><h2>Pacotes</h2><p>Para o laser funcionar bem são necessárias várias sessões. Nos pacotes cada sessão sai mais barata.</p></div></div>
@@ -111,13 +102,14 @@
         <button type="button" class="btn pequeno" data-add="area" data-id="${esc(a.id)}">Adicionar</button></div>`).join("") || `<div class="vazio">Em breve.</div>`}</div>
     </div></section>
 
-    <section class="bloco alt" id="como"><div class="secao">
-      <div class="cabeca"><div><h2>Como funciona</h2></div></div>
+    <section class="bloco azul" id="como"><div class="secao como">
+      <div class="foto" role="img" aria-label="Pele delicada e cuidada"></div>
+      <div><div class="cabeca"><div><h2>Como funciona</h2><p>Tudo pelo site, no seu tempo, com a segurança do Mercado Pago.</p></div></div>
       <div class="etapas">
         <div class="etapa"><h3>Escolha</h3><p>Monte o carrinho com o pacote ou as áreas que deseja e veja o valor na hora.</p></div>
         <div class="etapa"><h3>Marque o horário e pague</h3><p>Escolha um dia e horário livres na nossa agenda e pague com Pix ou cartão pelo Mercado Pago.</p></div>
         <div class="etapa"><h3>Venha para a sessão</h3><p>Seu horário fica confirmado assim que o pagamento é aprovado. As próximas sessões você marca aqui mesmo.</p></div>
-      </div>
+      </div></div>
     </div></section>
 
     ${C.agendamentoClientes ? `<section class="bloco" id="cliente"><div class="secao">
@@ -179,7 +171,7 @@
       </div>` : ""}
       <div class="total"><span>Total</span><span>${BRL(total())}</span></div>
       ${C.pagamentoOnline
-        ? `<button type="button" class="btn primario largo" id="finalizar">Continuar</button><p class="parcela" style="text-align:center">Na próxima etapa você escolhe o horário da sessão.</p>`
+        ? `<button type="button" class="btn dourado largo" id="finalizar">Continuar</button><p class="parcela" style="text-align:center">Na próxima etapa você escolhe o horário da sessão.</p>`
         : `<div class="msg info">O pagamento online estará disponível em breve. Envie seu pedido pelo WhatsApp e a equipe confirma com você.</div>${C.contato.whatsapp ? `<a class="btn primario largo" target="_blank" rel="noopener" href="${esc(zapLink(`Olá! Quero comprar pelo site:\n${ls.map((x) => `• ${x.nome} (${BRL(x.valor)})`).join("\n")}\nTotal: ${BRL(total())}`))}">Enviar pedido pelo WhatsApp</a>` : ""}`}`;
   }
   function abrirGaveta() { $("#gaveta").hidden = false; desenharGaveta(); document.body.style.overflow = "hidden"; setTimeout(() => $("#gaveta .fechar").focus(), 30); }
@@ -260,7 +252,7 @@
       </div>
       <label class="chk"><input type="checkbox" id="aceite"> <span>Li e aceito os <a href="/termos" target="_blank">termos de compra e cancelamento</a> e a <a href="/privacidade" target="_blank">política de privacidade</a>.</span></label>
       <div id="ePag" class="msg erro" hidden></div>
-      <div class="acoes-janela"><button type="button" class="btn" id="voltar2">Voltar</button><button type="button" class="btn primario" id="pagar">Ir para o pagamento</button></div>
+      <div class="acoes-janela"><button type="button" class="btn" id="voltar2">Voltar</button><button type="button" class="btn dourado" id="pagar">Ir para o pagamento</button></div>
       <p class="parcela" style="text-align:center">Você será levada ao ambiente seguro do Mercado Pago.</p>`;
     $("#voltar2").onclick = passoHorario;
     $("#pagar").onclick = async (e) => {
@@ -448,7 +440,7 @@
   function rodape() {
     const c = C.contato;
     $("#rodape").innerHTML = `<div class="secao">
-      <div><h3>${esc(C.clinica)}</h3><p>${esc(C.frase)}</p></div>
+      <div><img class="logo-rodape" src="/marca/logo-dourado.png" alt="${esc(C.clinica)}" width="228" height="64"><p>${esc(C.frase)}</p></div>
       <div><h3>Site</h3><ul><li><a href="/#pacotes">Pacotes</a></li><li><a href="/#areas">Áreas</a></li>${C.agendamentoClientes ? `<li><a href="/#cliente">Já sou cliente</a></li>` : ""}<li><a href="/termos">Termos de compra</a></li><li><a href="/privacidade">Privacidade</a></li></ul></div>
       <div><h3>Contato</h3><ul>${c.whatsapp ? `<li><a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">WhatsApp ${esc(c.whatsapp)}</a></li>` : ""}${c.email ? `<li><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></li>` : ""}${c.instagram ? `<li><a href="https://instagram.com/${esc(c.instagram.replace(/^@/, ""))}" target="_blank" rel="noopener">Instagram</a></li>` : ""}<li><a href="/entrar">Área da equipe</a></li></ul></div>
       <div class="legal">${esc(c.razaoSocial || C.clinica)}${c.cnpj ? ` · CNPJ ${esc(c.cnpj)}` : ""}${c.endereco ? ` · ${esc(c.endereco)}` : ""} · Pagamentos processados pelo Mercado Pago.</div>
@@ -494,7 +486,7 @@
     if (caminho.startsWith("/pedido/")) return paginaPedido(caminho.split("/").pop());
     if (caminho === "/termos") return paginaTexto("termos");
     if (caminho === "/privacidade") return paginaTexto("privacidade");
-    document.title = `${C.clinica} · Depilação a laser`;
+    document.title = `${C.clinica} · Clínica de Depilação e Estética`;
     if (!C.ativo) { $("#conteudo").innerHTML = `<div class="pausado"><h1>${esc(C.clinica)}</h1><p class="parcela" style="margin-top:12px">As vendas pelo site estão pausadas no momento.${C.contato.whatsapp ? ` <a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">Fale com a gente no WhatsApp</a>.` : ""}</p></div>`; return; }
     inicio();
   })();

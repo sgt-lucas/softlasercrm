@@ -1,15 +1,14 @@
 /* Telas sem o menu: entrar no sistema e assinar contrato. */
-:root{--bg:#F3F5F8;--surface:#fff;--surface-2:#EDF1F5;--fg:#16202B;--muted:#5A6676;--line:#DCE2E9;--accent:#0D7A72;--accent-fg:#fff;--accent-weak:#DCF1EE;--beam:#C23E69;--bad:#C22F2F;--bad-weak:#FBE3E3;--ok:#1E8549;--ok-weak:#DEF3E6;--info:#2A64A8;--info-weak:#E0ECFA;
-  --f-display:"Outfit",ui-sans-serif,system-ui,sans-serif;--f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0E1319;--surface:#151C24;--surface-2:#1C2530;--fg:#E5EAF0;--muted:#95A1AF;--line:#29333F;--accent:#3EC1B3;--accent-fg:#06211E;--accent-weak:#123834;--beam:#EC7FA2;--bad:#F27575;--bad-weak:#3D1818;--ok:#53C784;--ok-weak:#143322;--info:#71AEF2;--info-weak:#15283F;color-scheme:dark}}
+:root{--bg:#F6F4EF;--surface:#fff;--surface-2:#EFEBE2;--fg:#101B39;--muted:#5C6276;--line:#E2DCCF;--accent:#101B39;--accent-fg:#E7D3A0;--accent-weak:#E9E5DA;--beam:#AF9767;--bad:#C22F2F;--bad-weak:#FBE3E3;--ok:#1E8549;--ok-weak:#DEF3E6;--info:#2A64A8;--info-weak:#E0ECFA;
+  --f-display:"Montserrat",ui-sans-serif,system-ui,sans-serif;--f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0B1226;--surface:#121B36;--surface-2:#1A2547;--fg:#E8E6E0;--muted:#A0A6B8;--line:#28335A;--accent:#D9C38F;--accent-fg:#101B39;--accent-weak:#2C2A22;--beam:#E7D3A0;--bad:#F27575;--bad-weak:#3D1818;--ok:#53C784;--ok-weak:#143322;--info:#71AEF2;--info-weak:#15283F;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font:15px/1.5 var(--f-body);display:flex;justify-content:center;align-items:flex-start;padding:48px 16px}
 h1,h2{font-family:var(--f-display);margin:0;letter-spacing:-.01em}
 .box{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:28px;width:100%;max-width:400px;display:flex;flex-direction:column;gap:14px}
 .box.wide{max-width:760px}
 .brand{display:flex;align-items:center;gap:10px}
-.brand-mark{width:38px;height:38px;border-radius:10px;background:var(--accent);position:relative;overflow:hidden;flex:none}
-.brand-mark::after{content:"";position:absolute;left:-6px;right:-6px;top:50%;height:3px;background:var(--beam);transform:rotate(-28deg);box-shadow:0 0 10px var(--beam)}
+.brand-mark{width:40px;height:40px;border-radius:10px;flex:none;display:block}
 .brand b{font-family:var(--f-display);font-size:1.2rem;display:block;line-height:1.1}
 .brand small{color:var(--muted)}
 label{display:flex;flex-direction:column;gap:4px;font-size:.82rem;font-weight:600;color:var(--muted)}
