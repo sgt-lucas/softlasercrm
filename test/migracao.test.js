@@ -208,3 +208,16 @@ test('leads: importa e marca como convertido quem já é cliente', async () => {
   assert.equal(leila.criadoEm, '2026-11-03');
   assert.equal(ls.find((l) => l.nome === 'Ana Teste').etapa, 'convertido');
 });
+
+test('vários arquivos da mesma lista são juntados, mesmo com colunas em outra ordem', async () => {
+  const p1 = xlsx([['Relatório'], ['Nome', 'Celular', 'CPF'], ['Parte Um', '11 93333-1111', '']]);
+  const p2 = csv('Celular;Nome\n11 93333-2222;Parte Dois\n11 93333-1111;Parte Um Repetida\n');
+  const r = await req('POST', '/api/admin/migracao', { arquivos: [{ arquivo: p1, nome: 'pag1.xlsx' }, { arquivo: p2, nome: 'pag2.csv' }], tipo: 'clientes' });
+  assert.equal(r.statusCode, 200, r.body);
+  const rel = r.json().relatorio;
+  assert.equal(rel.total, 3);
+  assert.equal(rel.novos, 2);
+  assert.ok(rel.avisos.some((a) => a.linha === 'pag2.csv, linha 3' && /Repetida/.test(a.motivo)));
+  const ruim = await req('POST', '/api/admin/migracao', { arquivos: [{ arquivo: p1, nome: 'a.xlsx' }, { arquivo: csv('X;Y\n1;2\n'), nome: 'b.csv' }], tipo: 'clientes' });
+  assert.equal(ruim.statusCode, 400);
+});

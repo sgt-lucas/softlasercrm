@@ -366,7 +366,7 @@ function acharMembro(cfg, nome) {
 
 // ---------- processamento ----------
 // Monta os documentos a gravar. Nada é escrito aqui.
-export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote }) {
+export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, rotulos = null }) {
   const campos = TIPOS[tipo].campos;
   const pegar = (linha) => {
     const o = {};
@@ -397,7 +397,7 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote }) 
     // Linhas de total/rodapé do relatório.
     const primeira = texto(linha.find((x) => texto(x)));
     if (/^(total|totais|soma|subtotal)\b/i.test(semAcento(primeira)) && !texto(r.nome || r.clienteNome)) continue;
-    dados.push({ n: i + 1, r });
+    dados.push({ n: rotulos ? rotulos[i] : i + 1, r });
   }
   rel.total = dados.length;
 
@@ -606,11 +606,14 @@ export default async function rotasMigracao(app, { db, store }) {
   // Recebe o arquivo em base64. Sem "aplicar", só simula.
   app.post('/api/admin/migracao', { bodyLimit: 40 * 1024 * 1024 }, async (req, reply) => {
     const b = req.body || {};
-    if (!b.arquivo || typeof b.arquivo !== 'string') return reply.code(400).send({ erro: 'Escolha o arquivo exportado do sistema antigo.' });
-    const buf = Buffer.from(b.arquivo, 'base64');
-    if (!buf.length || buf.length > MAX_ARQUIVO) return reply.code(400).send({ erro: 'Arquivo vazio ou maior que 25 MB.' });
+    // Um arquivo (arquivo + nome) ou vários do mesmo tipo (arquivos: [{arquivo, nome}]), ex.: a lista exportada em partes.
+    const lista = Array.isArray(b.arquivos) && b.arquivos.length ? b.arquivos : b.arquivo ? [{ arquivo: b.arquivo, nome: b.nome }] : [];
+    if (!lista.length || lista.some((a) => !a || typeof a.arquivo !== 'string')) return reply.code(400).send({ erro: 'Escolha o arquivo exportado do sistema antigo.' });
+    if (lista.length > 500) return reply.code(400).send({ erro: 'Escolha no máximo 500 arquivos de uma vez.' });
+    const bufs = lista.map((a) => Buffer.from(a.arquivo, 'base64'));
+    if (bufs.some((x) => !x.length) || bufs.reduce((s, x) => s + x.length, 0) > MAX_ARQUIVO) return reply.code(400).send({ erro: 'Arquivo vazio, ou arquivos somando mais de 25 MB.' });
     let lido;
-    try { lido = lerArquivo(buf, b.nome, b.planilha); } catch (e) { return reply.code(400).send({ erro: e.message }); }
+    try { lido = lerArquivo(bufs[0], lista[0].nome, b.planilha); } catch (e) { return reply.code(400).send({ erro: `${lista[0].nome || 'Arquivo'}: ${e.message}` }); }
     const { linhas } = lido;
     if (!linhas.length) return reply.code(400).send({ erro: 'Não achei linhas nesse arquivo.' });
     const cab0 = acharCabecalho(linhas, TIPOS[b.tipo] ? b.tipo : null);
@@ -624,9 +627,26 @@ export default async function rotasMigracao(app, { db, store }) {
       const v = pedido ? pedido[f.k] : sug[f.k];
       if (v !== '' && v != null && Number.isInteger(+v) && +v >= 0 && +v < cabecalhos.length) mapa[f.k] = +v;
     }
+    // Junta os demais arquivos: acha o cabeçalho de cada um e põe as colunas na ordem do primeiro.
+    const rotulos = lista.length > 1 ? linhas.map((_, i) => `${lista[0].nome || 'arquivo 1'}, linha ${i + 1}`) : null;
+    const chaveCab = cabecalhos.map(norm);
+    for (let a = 1; a < lista.length; a++) {
+      let l2;
+      try { l2 = lerArquivo(bufs[a], lista[a].nome, b.planilha).linhas; } catch (e) { return reply.code(400).send({ erro: `${lista[a].nome || 'Arquivo ' + (a + 1)}: ${e.message}` }); }
+      if (!l2.length) continue;
+      const c2 = acharCabecalho(l2, tipo);
+      const ordem = (l2[c2] || []).map((h) => chaveCab.indexOf(norm(h)));
+      if (!ordem.some((x) => x >= 0)) return reply.code(400).send({ erro: `${lista[a].nome}: as colunas não batem com as do primeiro arquivo. Use arquivos da mesma lista.` });
+      for (let i = c2 + 1; i < l2.length; i++) {
+        const nova = new Array(cabecalhos.length).fill('');
+        ordem.forEach((dest, src) => { if (dest >= 0) nova[dest] = l2[i][src] ?? ''; });
+        linhas.push(nova);
+        rotulos.push(`${lista[a].nome || 'arquivo ' + (a + 1)}, linha ${i + 1}`);
+      }
+    }
     const exemplos = cabecalhos.map((_, ci) => linhas.slice(cab + 1).map((l) => texto(l[ci])).filter(Boolean).slice(0, 3));
     const resposta = {
-      arquivo: texto(b.nome), planilhas: lido.planilhas, planilha: lido.planilha, linhaCabecalho: cab, tipo,
+      arquivo: lista.length > 1 ? `${lista.length} arquivos` : texto(lista[0].nome), arquivos: lista.length, planilhas: lido.planilhas, planilha: lido.planilha, linhaCabecalho: cab, tipo,
       tipos: Object.fromEntries(Object.entries(TIPOS).map(([k, t]) => [k, { nome: t.nome, campos: t.campos.map((f) => ({ k: f.k, rotulo: f.rotulo, obrig: f.obrig })) }])),
       cabecalhos, exemplos, mapa,
     };
@@ -638,7 +658,7 @@ export default async function rotasMigracao(app, { db, store }) {
 
     const lote = b.aplicar ? 'L' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex') : 'simulacao';
     const base = await carregarBase(db);
-    const { rel, escritas } = processar({ tipo, linhas, cab, mapa, opcoes: { criarClientes: !!b.criarClientes }, base, lote });
+    const { rel, escritas } = processar({ tipo, linhas, cab, mapa, opcoes: { criarClientes: !!b.criarClientes }, base, lote, rotulos });
     const resumoCol = {};
     for (const e of escritas) resumoCol[e.col] = (resumoCol[e.col] || 0) + 1;
     if (!b.aplicar) return { ...resposta, relatorio: rel, gravaria: resumoCol };
@@ -654,7 +674,7 @@ export default async function rotasMigracao(app, { db, store }) {
       }
       await q.query(
         'insert into importacoes (id, usuario_id, usuario_nome, tipo, arquivo, resumo, itens) values ($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)',
-        [lote, req.usuario.id, req.usuario.nome, tipo, texto(b.nome).slice(0, 200),
+        [lote, req.usuario.id, req.usuario.nome, tipo, (lista.length > 1 ? `${lista.length} arquivos (${texto(lista[0].nome)} e outros)` : texto(lista[0].nome)).slice(0, 200),
           JSON.stringify({ ...resumoCol, novos: rel.novos, juntados: rel.juntados, atualizados: rel.atualizados, erros: rel.erros.length, linhas: rel.total }),
           JSON.stringify(escritas.map((e) => ({ col: e.col, id: e.id, antes: e.antes })))],
       );

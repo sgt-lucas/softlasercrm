@@ -11,9 +11,9 @@ const MIG_ACAO={novo:["Novo","realizado"],juntar:["Completa cadastro","pendente"
 function migEstado(){return S.mig||(S.mig={tipo:"clientes",criarClientes:false})}
 function migCarregarLotes(forcar){const m=migEstado();if(m._lotes&&!forcar)return;m._lotes=true;
   SL.api("GET","/api/admin/migracao/lotes").then(l=>{m.lotes=l;render()}).catch(()=>{m.lotes=[]})}
-async function migEnviar(extra={}){const m=migEstado();if(!m.arquivo){toast("Escolha o arquivo");return null}
+async function migEnviar(extra={}){const m=migEstado();if(!m.arquivos?.length){toast("Escolha o arquivo");return null}
   m.carregando=true;render();
-  try{const r=await SL.api("POST","/api/admin/migracao",{arquivo:m.arquivo,nome:m.nome,tipo:m.tipo,planilha:m.planilha||"",linhaCabecalho:m.linhaCabecalho,mapa:m.mapa||null,criarClientes:!!m.criarClientes,...extra});
+  try{const r=await SL.api("POST","/api/admin/migracao",{arquivos:m.arquivos,tipo:m.tipo,planilha:m.planilha||"",linhaCabecalho:m.linhaCabecalho,mapa:m.mapa||null,criarClientes:!!m.criarClientes,...extra});
     m.leitura=r;m.tipo=r.tipo;m.planilha=r.planilha;m.linhaCabecalho=r.linhaCabecalho;m.mapa={...r.mapa};m.faltam=r.faltam||null;return r}
   catch(e){toast(e.userMessage||"Não foi possível ler o arquivo");return null}
   finally{m.carregando=false;render()}}
@@ -22,8 +22,8 @@ function migracaoTab(){const m=migEstado();migCarregarLotes();const L=m.leitura;
   let h=`<div class="card"><div class="card-head"><h2>Trazer dados do sistema antigo</h2></div>
     <p style="margin:0 0 10px;color:var(--muted);max-width:78ch">No sistema antigo, abra cada lista e use o botão de exportar para Excel. Depois importe aqui <b>nesta ordem</b>. Antes de gravar, o sistema faz um <b>teste</b> e mostra o que vai entrar, o que já existe e o que tem erro. Cada importação pode ser <b>desfeita</b>.</p>
     <div class="tabs" role="tablist" style="margin:6px 0 10px">${MIG_TIPOS.map(([k,l])=>`<button role="tab" class="${m.tipo===k?"on":""}" data-act="migTipo" data-t="${k}">${esc(l)}</button>`).join("")}</div>
-    <p style="margin:0 0 10px">${esc(tipoInfo[2])}</p>
-    <div class="row"><label class="btn primary">${m.nome?"Trocar arquivo":"Escolher arquivo (.xlsx, .xls ou .csv)"}<input type="file" id="migArq" accept=".xlsx,.xls,.csv,.txt,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden></label>
+    <p style="margin:0 0 10px">${esc(tipoInfo[2])}</p><p style="margin:0 0 10px;color:var(--muted);font-size:.85rem">Se a lista foi exportada em partes (várias páginas), selecione todos os arquivos de uma vez: eles são juntados num só.</p>
+    <div class="row"><label class="btn primary">${m.nome?"Trocar arquivos":"Escolher arquivo(s) (.xlsx, .xls ou .csv)"}<input type="file" id="migArq" multiple accept=".xlsx,.xls,.csv,.txt,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden></label>
       ${m.nome?`<span><b>${esc(m.nome)}</b></span><button class="btn ghost sm" data-act="migLimpar">Limpar</button>`:""}${m.carregando?`<span class="pill">Lendo…</span>`:""}</div>
     ${m.tipo==="vendas"||m.tipo==="receber"?`<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="migCriar" ${m.criarClientes?"checked":""} style="width:auto"> Cadastrar as clientes que não forem encontradas (só com nome, CPF e celular da linha)</label>`:""}
   </div>`;
@@ -58,8 +58,8 @@ function migracaoTab(){const m=migEstado();migCarregarLotes();const L=m.leitura;
 function migTabela(l){return`<div class="tbl-wrap" style="max-height:240px;overflow:auto"><table><thead><tr><th>Linha</th><th>Nome</th><th>O que houve</th></tr></thead><tbody>${l.slice(0,500).map(e=>`<tr><td class="num">${e.linha}</td><td>${esc(e.nome||"—")}</td><td>${esc(e.motivo)}</td></tr>`).join("")}</tbody></table></div>${l.length>500?`<p style="margin:6px 0 0;color:var(--muted);font-size:.85rem">Mostrando 500 de ${l.length}. Baixe a lista para ver todos.</p>`:""}`}
 
 Object.assign(A,{
-  migTipo:d=>{const m=migEstado();if(m.tipo===d.t)return;m.tipo=d.t;m.mapa=null;m.leitura=null;m.faltam=null;m.linhaCabecalho=undefined;if(m.arquivo)migEnviar();else render()},
-  migLimpar:()=>{const m=migEstado();Object.assign(m,{arquivo:null,nome:"",leitura:null,mapa:null,faltam:null,planilha:"",linhaCabecalho:undefined});render()},
+  migTipo:d=>{const m=migEstado();if(m.tipo===d.t)return;m.tipo=d.t;m.mapa=null;m.leitura=null;m.faltam=null;m.linhaCabecalho=undefined;if(m.arquivos?.length)migEnviar();else render()},
+  migLimpar:()=>{const m=migEstado();Object.assign(m,{arquivos:null,nome:"",leitura:null,mapa:null,faltam:null,planilha:"",linhaCabecalho:undefined});render()},
   migTestar:()=>migEnviar(),
   migAplicar:()=>{const m=migEstado();const R=m.leitura?.relatorio;if(!R)return;
     openModal({title:"Importar de verdade?",submit:"Importar",body:`<p style="margin:0">Vão entrar <b>${R.novos}</b> registro(s) novo(s) e <b>${R.juntados+R.atualizados}</b> existente(s) serão completados ou atualizados.${R.erros.length?` ${R.erros.length} linha(s) com erro ficam de fora.`:""}</p><p style="margin:10px 0 0;color:var(--muted)">Se precisar, dá para desfazer depois em "Importações feitas".</p>`,
@@ -68,12 +68,15 @@ Object.assign(A,{
     openModal({title:"Desfazer importação",submit:"Desfazer",body:`<p style="margin:0">Desfazer a importação <b>${esc(l.arquivo||"")}</b> de ${new Date(l.em).toLocaleString("pt-BR")}? O que ela criou será apagado e os cadastros que ela completou voltam a ser como eram antes.</p>`,
       onSubmit:async()=>{try{const r=await SL.api("POST",`/api/admin/migracao/lotes/${encodeURIComponent(l.id)}/desfazer`,{});toast(`Desfeita: ${r.apagados} apagado(s), ${r.restaurados} restaurado(s)`);migCarregarLotes(true);return true}catch(e){toast(e.userMessage||"Não foi possível desfazer");return false}}})},
   migCsv:()=>{const R=migEstado().leitura?.relatorio;if(!R)return;
-    baixarCSV(`Migracao ${migEstado().tipo} erros e avisos ${today()}`,[["Linha da planilha","n"],["Tipo","t"],["Nome","t"],["O que houve","t"]],[...R.erros.map(e=>[e.linha,"Erro (não entrou)",e.nome,e.motivo]),...R.avisos.map(e=>[e.linha,"Aviso",e.nome,e.motivo])])},
+    baixarCSV(`Migracao ${migEstado().tipo} erros e avisos ${today()}`,[["Linha da planilha","t"],["Tipo","t"],["Nome","t"],["O que houve","t"]],[...R.erros.map(e=>[e.linha,"Erro (não entrou)",e.nome,e.motivo]),...R.avisos.map(e=>[e.linha,"Aviso",e.nome,e.motivo])])},
 });
 document.addEventListener("change",e=>{const m=migEstado();
-  if(e.target.id==="migArq"){const f=e.target.files[0];e.target.value="";if(!f)return;
-    if(f.size>25*1024*1024){toast("Arquivo maior que 25 MB");return}
-    const fr=new FileReader();fr.onload=()=>{m.arquivo=String(fr.result).split(",")[1]||"";m.nome=f.name;m.mapa=null;m.leitura=null;m.planilha="";m.linhaCabecalho=undefined;migEnviar()};fr.readAsDataURL(f);return}
+  if(e.target.id==="migArq"){const fs=[...e.target.files];e.target.value="";if(!fs.length)return;
+    if(fs.reduce((t,f)=>t+f.size,0)>25*1024*1024){toast("Os arquivos somam mais de 25 MB");return}
+    fs.sort((a,b)=>a.name.localeCompare(b.name,"pt-BR",{numeric:true}));
+    Promise.all(fs.map(f=>new Promise((ok,erro)=>{const fr=new FileReader();fr.onload=()=>ok({arquivo:String(fr.result).split(",")[1]||"",nome:f.name});fr.onerror=erro;fr.readAsDataURL(f)})))
+      .then(arqs=>{m.arquivos=arqs;m.nome=arqs.length>1?`${arqs.length} arquivos (${arqs[0].nome} … ${arqs[arqs.length-1].nome})`:arqs[0].nome;m.mapa=null;m.leitura=null;m.planilha="";m.linhaCabecalho=undefined;migEnviar()})
+      .catch(()=>toast("Não consegui ler um dos arquivos"));return}
   if(e.target.id==="migCriar"){m.criarClientes=e.target.checked;if(m.leitura?.relatorio){m.leitura.relatorio=null;render()}return}
   if(e.target.id==="migPlan"){m.planilha=e.target.value;m.mapa=null;m.linhaCabecalho=undefined;migEnviar();return}
   if(e.target.id==="migCab"){const n=parseInt(e.target.value,10);if(n>=1){m.linhaCabecalho=n-1;m.mapa=null;migEnviar()}return}
