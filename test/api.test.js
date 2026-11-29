@@ -73,6 +73,13 @@ test('aplicadora não vê nem grava financeiro e configurações', async () => {
   assert.equal((await req('PUT', '/api/dados/agendamentos/a1', aplicadora, { data: '2026-12-01', hora: '10:00' })).statusCode, 200);
 });
 
+test('lista de espera: quem trabalha na agenda ou no comercial usa; confirmação fica no agendamento', async () => {
+  assert.equal((await req('PUT', '/api/dados/espera/e1', aplicadora, { clienteId: 'c1', dias: [1], periodos: ['m'], status: 'aguardando' })).statusCode, 200);
+  assert.equal((await req('PUT', '/api/dados/espera/e2', vendas, { clienteId: 'c2', status: 'aguardando' })).statusCode, 200);
+  assert.equal((await req('GET', '/api/dados', vendas)).json().colecoes.espera.length, 2);
+  assert.equal((await req('PATCH', '/api/dados/agendamentos/a1', aplicadora, { status: 'confirmado', confirmacaoEnviada: new Date().toISOString() })).statusCode, 200);
+});
+
 test('vendas não recebe dados de saúde e não os apaga ao salvar o cadastro', async () => {
   await req('PUT', '/api/dados/clientes/c1', admin, { nome: 'Maria', anamnese: { gestante: true }, medicamentos: 'X' });
   const d = (await req('GET', '/api/dados', vendas)).json();

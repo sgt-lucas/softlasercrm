@@ -93,7 +93,7 @@ const DAY_START=7*60,DAY_END=21*60,PX=1.6,PASSO_AG=5; // a agenda trabalha de 5 
 /* ---------- estado ---------- */
 const S={db:null,dbState:"loading",readOnly:false,
   config:{nome:"Soft Laser",profissionais:[],salas:[],areas:[],pacotesModelo:[]},configLoaded:false,
-  clientes:[],ags:[],pacotes:[],pags:[],bloqueios:[],solicitacoes:[],leads:[],orcs:[],despesas:[],fechamentos:[],comissoes:[],fornecedores:[],exclusoes:[],produtos:[],movs:[],nps:[],campanhas:[],vendas:[],loaded:{vendas:false,produtos:false,movs:false,nps:false,campanhas:false,comissoes:false,fornecedores:false,exclusoes:false,despesas:false,fechamentos:false,clientes:false,ags:false,pacotes:false,pags:false,bloqueios:false,solicitacoes:false,leads:false,orcs:false},
+  clientes:[],ags:[],pacotes:[],pags:[],bloqueios:[],solicitacoes:[],leads:[],orcs:[],despesas:[],fechamentos:[],comissoes:[],fornecedores:[],exclusoes:[],produtos:[],movs:[],nps:[],campanhas:[],vendas:[],espera:[],loaded:{espera:false,vendas:false,produtos:false,movs:false,nps:false,campanhas:false,comissoes:false,fornecedores:false,exclusoes:false,despesas:false,fechamentos:false,clientes:false,ags:false,pacotes:false,pags:false,bloqueios:false,solicitacoes:false,leads:false,orcs:false},
   comTab:"funil",finTab:"resumo",finDate:today(),finDesp:"abertas",finConta:"",finMes:today().slice(0,7),comResp:"",comQ:"",comPer:"mes",relTab:"faturamento",rcTab:"campanhas",campSel:"",npsPer:90,estQ:"",relDe:today().slice(0,8)+"01",relAte:today(),dl:null,
   me:null,userNs:null,verComo:"",cfgTab:"clinica",
   view:"painel",agDate:today(),agMode:"dia",agGroup:"prof",agProf:"",
@@ -444,7 +444,7 @@ function subscribe(){
   const done=()=>{if(S.configLoaded&&Object.values(S.loaded).every(Boolean)){clearTimeout(timer);S.slow=false}};
   S.db.doc("config/clinica").onSnapshot(s=>{if(s.exists){const d=clone(s.data());S.config={nome:"Soft Laser",profissionais:[],salas:[],areas:[],pacotesModelo:[],...d}}
     if(!s.metadata.fromCache)S.configLoaded=true;done();render()},err);
-  [["clientes","clientes"],["agendamentos","ags"],["pacotes","pacotes"],["pagamentos","pags"],["bloqueios","bloqueios"],["solicitacoes","solicitacoes"],["leads","leads"],["orcamentos","orcs"],["despesas","despesas"],["fechamentos","fechamentos"],["comissoes","comissoes"],["fornecedores","fornecedores"],["exclusoes","exclusoes"],["produtos","produtos"],["movEstoque","movs"],["nps","nps"],["campanhas","campanhas"],["vendas","vendas"]].forEach(([col,key])=>{
+  [["clientes","clientes"],["agendamentos","ags"],["pacotes","pacotes"],["pagamentos","pags"],["bloqueios","bloqueios"],["solicitacoes","solicitacoes"],["leads","leads"],["orcamentos","orcs"],["despesas","despesas"],["fechamentos","fechamentos"],["comissoes","comissoes"],["fornecedores","fornecedores"],["exclusoes","exclusoes"],["produtos","produtos"],["movEstoque","movs"],["nps","nps"],["campanhas","campanhas"],["vendas","vendas"],["espera","espera"]].forEach(([col,key])=>{
     S.db.collection(col).onSnapshot(s=>{S[key]=s.docs.map(d=>({id:d.id,...clone(d.data())}));if(!s.metadata.fromCache)S.loaded[key]=true;done();render()},err)});
   function err(e){clearTimeout(timer);S.dbState=e?.code==="revoked"?"revoked":"error";render()}
 }
@@ -653,7 +653,7 @@ function renderNav(){const aval=S.pags.filter(p=>p.status==="pago").length;
   $("#brandName").textContent=S.config.nome||"Soft Laser";
   const real=papelReal();const foot=$("#sideFoot");
   const conta=`<div class="row acct-row"><button class="btn sm ghost" data-act="trocarSenha">Trocar senha</button><button class="btn sm ghost" data-act="sair">Sair</button></div>`;
-  const mini=$("#acctMini");if(mini&&S.me){mini.hidden=false;mini.textContent=initials(S.me.nome)}
+  const mini=$("#acctMini");if(mini&&S.me){mini.hidden=false;mini.textContent=initials(S.me.nome)};const sb=$(".side-search");if(sb)sb.hidden=!S.me
   if(real==="admin"&&S.userNs){foot.innerHTML=`<div class="role-chip"><span><b>${esc(S.me?.nome||"")}</b> · Administração</span><label for="verComoSel" style="font-size:.75rem">Ver o sistema como</label><select id="verComoSel" aria-label="Ver o sistema como"><option value="">Administração</option><option value="gerente" ${S.verComo==="gerente"?"selected":""}>Gerência</option><option value="vendas" ${S.verComo==="vendas"?"selected":""}>Vendas</option><option value="aplicadora" ${S.verComo==="aplicadora"?"selected":""}>Aplicadora</option></select>${conta}</div>`}
   else if(real!=="sem"&&S.userNs){const m=membroDe(S.me?.id);foot.innerHTML=`<div class="role-chip"><span><b>${esc(m?.nome||S.me?.nome||"")}</b></span><span>${esc(FUNCOES[real]||"")}</span>${conta}</div>`}
   else foot.innerHTML=S.me?`<div class="role-chip">${conta}</div>`:""}
@@ -688,7 +688,7 @@ V.painel=function(){
   const sum=a=>a.reduce((s,p)=>s+(Number(p.valor)||0),0);
   const acabando=S.pacotes.filter(p=>p.status!=="cancelado"&&saldo(p)<=1&&saldo(p)>=0).filter(p=>saldo(p)===1||(saldo(p)===0&&!S.pacotes.some(o=>o.clienteId===p.clienteId&&o.id!==p.id&&pacoteAtivo(o))));
   const amanha=addDays(t,1);const amanhaN=S.ags.filter(a=>a.data===amanha&&a.status==="agendado");
-  return `<div class="page-head"><div><h1>Bom trabalho hoje</h1><p>${esc(fmtDateLong(t))}</p></div>
+  return `<div class="page-head"><div><h1>${(h=>h<12?"Bom dia":h<18?"Boa tarde":"Boa noite")(new Date().getHours())}${S.me?.nome?`, ${esc(S.me.nome.split(" ")[0])}`:""}</h1><p>${esc(fmtDateLong(t))}</p></div>
     <div class="row"><button class="btn" data-act="newCli">Nova cliente</button><button class="btn primary" data-act="newAg">Novo agendamento</button></div></div>
   ${pode("pagamentos")?"":`<div class="kpis"><div class="kpi"><label>Sessões hoje</label><b>${hoje.length}</b><small>${feitas} realizada${feitas===1?"":"s"}</small></div><div class="kpi"><label>Amanhã</label><b>${S.ags.filter(a=>a.data===amanha&&a.status!=="cancelado").length}</b><small>${amanhaN.length} a confirmar</small></div></div>`}
   <div class="kpis" ${pode("pagamentos")?"":"hidden"}>
@@ -697,6 +697,8 @@ V.painel=function(){
     <div class="kpi"><label>Aguardando validação</label><b>${BRL(sum(aval))}</b><small>${aval.length} pagamento${aval.length===1?"":"s"} para conferir</small></div>
     <div class="kpi"><label>Recebido em ${esc(monthName(mes))}</label><b>${BRL(sum(receb))}</b><small>${(n=>`${n} de ${receb.length} validado${n===1?"":"s"}`)(receb.filter(p=>p.status==="validado").length)}</small></div>
   </div>
+  ${pode("agenda")?(()=>{const d=proxDiaAtend();const ls=paraConfirmar(d);const ok=ls.filter(a=>a.status==="confirmado").length;const esp=esperaAtivas().filter(e=>!jaAgendada(e)).length;
+    return ls.length||esp?`<div class="faixa-acao">${ls.length?`<div class="grow"><b>${d===addDays(t,1)?"Amanhã":esc(fmtDateLong(d))}: ${ok} de ${ls.length} agendamento${ls.length===1?"":"s"} confirmado${ok===1?"":"s"}</b><div class="meta-bar ${ok>=ls.length?"ok":""}"><i style="width:${ls.length?ok/ls.length*100:0}%"></i></div></div><button class="btn ${ok<ls.length?"primary":""}" data-act="confirmar" data-date="${esc(d)}">${ok<ls.length?"Confirmar agora":"Ver confirmações"}</button>`:`<div class="grow"></div>`}${esp?`<button class="btn" data-act="espera">Lista de espera <span class="badge">${esp}</span></button>`:""}</div>`:""})():""}
   <div class="grid2">
     <div class="card"><div class="card-head"><h2>Sessões de hoje</h2><a href="#agenda" class="btn sm ghost">Abrir agenda</a></div>
       ${loading("ags")?`<div class="empty">Carregando…</div>`:hoje.length?`<div class="list">${hoje.map(liSessao).join("")}</div>`:`<div class="empty"><b>Nenhuma sessão hoje</b>Use “Novo agendamento” para marcar a primeira.</div>`}
@@ -768,7 +770,7 @@ V.agenda=function(){
     return `<div class="ag-col" style="height:${H}px">${off}${slots}${blks}${evs}${now}</div>`}).join("");
   const canc=dayAgs.filter(a=>a.status==="cancelado").length;
   const colMin=mode==="dia"?170:120;
-  return `<div class="page-head"><div><h1>Agenda</h1><p>Clique num horário livre para agendar. Áreas listradas estão fora do horário de atendimento.</p></div><div class="row"><button class="btn" data-act="buscaHor">Buscar horário livre</button><button class="btn" data-act="agCli">Agenda da cliente</button><button class="btn" data-act="newBlk" data-date="${esc(d)}">Bloquear</button><button class="btn primary" data-act="newAg">Novo agendamento</button></div></div>
+  return `<div class="page-head"><div><h1>Agenda</h1><p>Clique num horário livre para agendar. Áreas listradas estão fora do horário de atendimento.</p></div><div class="row"><button class="btn" data-act="confirmar">Confirmar agendamentos${(n=>n?` <span class="badge">${n}</span>`:"")(paraConfirmar(proxDiaAtend()).filter(a=>a.status==="agendado").length)}</button><button class="btn" data-act="espera">Lista de espera${(n=>n?` <span class="badge">${n}</span>`:"")(esperaAtivas().filter(e=>!jaAgendada(e)).length)}</button><button class="btn" data-act="buscaHor">Buscar horário livre</button><button class="btn" data-act="agCli">Agenda da cliente</button><button class="btn" data-act="newBlk" data-date="${esc(d)}">Bloquear</button><button class="btn primary" data-act="newAg">Novo agendamento</button></div></div>
   <div class="ag-bar">
     <div class="row"><button class="btn sm" data-act="agNav" data-d="-1" aria-label="Anterior">‹</button><button class="btn sm" data-act="agToday">Hoje</button><button class="btn sm" data-act="agNav" data-d="1" aria-label="Próximo">›</button></div>
     <input type="date" id="agDatePick" value="${d}" style="width:auto" aria-label="Escolher data">
@@ -1327,7 +1329,7 @@ function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag)
       form.addEventListener("change",e=>{if(e.target.name==="clienteId"){form.pacoteId.value="";fillPkg()}
         if(e.target.name==="pacoteId"&&form.pacoteId.value){const p=S.pacotes.find(x=>x.id===form.pacoteId.value);if(p){form.querySelectorAll('input[name=areas]').forEach(i=>i.checked=(p.areas||[]).includes(i.value));valTouched=false}}
         if(e.target.name==="areas")durTouched=durTouched&&!n?durTouched:false;recalc()});
-      const delB=$("#agDel");if(delB)delB.onclick=async()=>{if(delB.dataset.sure){await logExclusao("agendamento",`${cli(ag.clienteId)?.nome||"Cliente"} · ${fmtDate(ag.data)} ${ag.hora} · ${agDesc(ag)} · ${prof(ag.profissionalId)?.nome||"sem profissional"} · ${ST_AG[ag.status]||ag.status}`,{clienteId:ag.clienteId||"",data:ag.data||""});if(await del("agendamentos",ag.id)){toast("Agendamento excluído");closeModal()}}else{delB.dataset.sure="1";delB.textContent="Confirmar exclusão"}};
+      const delB=$("#agDel");if(delB)delB.onclick=async()=>{if(delB.dataset.sure){await logExclusao("agendamento",`${cli(ag.clienteId)?.nome||"Cliente"} · ${fmtDate(ag.data)} ${ag.hora} · ${agDesc(ag)} · ${prof(ag.profissionalId)?.nome||"sem profissional"} · ${ST_AG[ag.status]||ag.status}`,{clienteId:ag.clienteId||"",data:ag.data||""});if(await del("agendamentos",ag.id)){toast("Agendamento excluído");closeModal();if(ABERTO(ag.status))avisarEspera(ag)}}else{delB.dataset.sure="1";delB.textContent="Confirmar exclusão"}};
       const chB=$("#agChegou");if(chB)chB.onclick=async()=>{if(await patch("agendamentos",ag.id,{status:"compareceu",chegouEm:new Date().toISOString()})){toast("Chegada registrada");closeModal()}};
       const inB=$("#agIni");if(inB)inB.onclick=async()=>{if(await patch("agendamentos",ag.id,{status:"andamento",inicioEm:new Date().toISOString()})){toast("Atendimento iniciado");closeModal()}};
       const mB=$("#agMulti");if(mB)mB.onclick=()=>{const fd=new FormData(form);closeModal();multiAgModal({cli:fd.get("clienteId"),date:fd.get("data"),hora:fd.get("hora"),prof:fd.get("profissionalId"),sala:fd.get("salaId")})};
@@ -1339,6 +1341,7 @@ function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag)
       if(d.pacoteId){const p=S.pacotes.find(x=>x.id===d.pacoteId);if(p&&n&&saldo(p)-reservadas(p)<=0)toast("Atenção: todas as sessões deste pacote já estão agendadas ou feitas")}
       if(n)d.criadoEm=new Date().toISOString();
       const id=await save("agendamentos",n?null:ag.id,d);if(!id)return false;toast(n?(tipo==="avaliacao"?"Avaliação agendada":"Sessão agendada"):"Agendamento salvo");
+      if(!n&&(d.status==="cancelado"||d.status==="faltou")&&ABERTO(ag.status))avisarEspera(d);
       if(tipo==="avaliacao"){const et={agendado:"agendado",confirmado:"confirmado",compareceu:"compareceu",andamento:"compareceu",realizado:"compareceu"}[d.status];if(et)await syncLead(d.clienteId,et,`Avaliação ${ST_AG[d.status].toLowerCase()} para ${fmtDate(d.data)} ${d.hora}`);return}
       if(d.status==="realizado"&&ag.status!=="realizado"&&!d.registro){setTimeout(()=>{const cur=S.ags.find(x=>x.id===id)||{id,...d};registroModal(cur)},60)}}})}
 const durOf=areas=>Math.max(15,areas.reduce((s,i)=>s+(Number(area(i)?.duracao)||15),0));
@@ -1910,6 +1913,96 @@ const A={
     if(S.verComo){toast("Volte para a visão de administração para salvar");return}
     if(await save("config","clinica",d)){S.cfgDraft=null;toast("Configurações salvas");render()}}
 };
+/* ---------- confirmações, lista de espera e busca rápida ---------- */
+const PERIODOS=[["m","Manhã"],["t","Tarde"],["n","Noite"]];
+const periodoDe=h=>{const m=toMin(h);return m<12*60?"m":m<18*60?"t":"n"};
+const waNum=c=>{let d=digits(c?.tel);if(!d)return null;if(d.length<=11)d="55"+d;return d};
+const waMsg=(c,msg)=>{const d=waNum(c);return d?`https://wa.me/${d}?text=${encodeURIComponent(msg)}`:null};
+const MSG_CONFIRMACAO="Olá, {nome}! Aqui é da {clinica}. Passando para confirmar {servico} {quando}, às {hora}{com}. Lembre de raspar a área de 1 a 2 dias antes e de evitar sol e cremes no dia. Podemos confirmar? Se precisar remarcar, é só nos avisar por aqui.";
+function quandoTxt(data){if(data===today())return"hoje";if(data===addDays(today(),1))return`amanhã (${fmtDateLong(data)})`;return`em ${fmtDateLong(data)}`}
+function msgConfirmacao(ag){const c=cli(ag.clienteId);const p=prof(ag.profissionalId);
+  return String(S.config.msgConfirmacao||MSG_CONFIRMACAO).replace(/\{nome\}/g,(c?.nomeSocial||c?.nome||"").split(" ")[0]).replace(/\{clinica\}/g,S.config.nome||"clínica")
+    .replace(/\{servico\}/g,ag.tipo==="avaliacao"?"sua avaliação":`sua sessão de depilação a laser (${areasTxt(ag.areas)})`).replace(/\{quando\}/g,quandoTxt(ag.data)).replace(/\{hora\}/g,ag.hora||"")
+    .replace(/\{com\}/g,p?.nome&&!/exemplo/i.test(p.nome)?` com ${p.nome.split(" ")[0]}`:"")}
+// Próximo dia com atendimento (pula domingo e dias fechados).
+function proxDiaAtend(){let d=addDays(today(),1);for(let i=0;i<8;i++){if(intervalos(d,"").length)return d;d=addDays(d,1)}return addDays(today(),1)}
+const paraConfirmar=data=>S.ags.filter(a=>a.data===data&&(a.status==="agendado"||a.status==="confirmado")).sort(byHora);
+
+function confirmModal(data){data=data||proxDiaAtend();
+  openModal({title:"Confirmar agendamentos",wide:true,submit:"",
+    body:`<div class="row" style="align-items:flex-end;margin-bottom:6px">${fld("cf_d","Dia",`<input type="date" id="cf_d" value="${esc(data)}">`)}<div class="grow" id="cf_res" style="color:var(--muted);padding-bottom:10px"></div></div>
+      <p style="margin:0 0 10px;color:var(--muted)">Envie a mensagem pelo WhatsApp e marque “Confirmou” quando a cliente responder. Quem não responder até a véspera merece uma ligação.</p>
+      <div class="list" id="cf_list"></div>
+      ${pode("config")?`<details class="cf-msg"><summary>Editar a mensagem de confirmação</summary><textarea id="cf_tpl" style="min-height:96px;margin-top:8px">${esc(S.config.msgConfirmacao||MSG_CONFIRMACAO)}</textarea><p style="margin:6px 0;color:var(--muted)">Use {nome}, {clinica}, {servico}, {quando}, {hora} e {com}.</p><div class="row"><button type="button" class="btn sm" id="cf_tplPad">Voltar ao texto padrão</button><button type="button" class="btn sm primary" id="cf_tplOk">Salvar mensagem</button></div></details>`:""}`,
+    onOpen:()=>{const desenhar=()=>{const d=$("#cf_d").value||data;const ls=paraConfirmar(d);const ok=ls.filter(a=>a.status==="confirmado").length;const env=ls.filter(a=>a.status!=="confirmado"&&a.confirmacaoEnviada).length;
+        $("#cf_res").innerHTML=ls.length?`<b style="color:var(--fg)">${ok} de ${ls.length}</b> confirmados · ${env} aguardando resposta · ${ls.length-ok-env} sem mensagem`:"";
+        $("#cf_list").innerHTML=ls.length?ls.map(a=>{const c=cli(a.clienteId);const w=waMsg(c,msgConfirmacao(a));const enviado=a.confirmacaoEnviada?new Date(a.confirmacaoEnviada):null;
+          return `<div class="li cf-li"><span class="t">${esc(a.hora)}</span><div class="who"><b>${esc(c?.nome||"Cliente removida")}</b><small>${a.tipo==="avaliacao"?"Avaliação":esc(areasTxt(a.areas))}${prof(a.profissionalId)?` · ${esc(prof(a.profissionalId).nome)}`:""}${c?.tel?` · ${esc(c.tel)}`:" · sem telefone"}</small></div>
+            <span class="pill ${a.status==="confirmado"?"confirmado":enviado?"pendente":"agendado"}">${a.status==="confirmado"?"Confirmado":enviado?`Mensagem às ${enviado.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}`:"Sem mensagem"}</span>
+            <div class="row cf-acts">${w&&a.status!=="confirmado"?`<a class="btn sm" href="${esc(w)}" target="_blank" rel="noopener" data-act="cfEnviou" data-id="${esc(a.id)}">WhatsApp</a>`:""}${a.status!=="confirmado"?`<button type="button" class="btn sm primary" data-act="cfOk" data-id="${esc(a.id)}">Confirmou</button>`:`<button type="button" class="btn sm ghost" data-act="cfDesf" data-id="${esc(a.id)}">Desfazer</button>`}<button type="button" class="btn sm ghost" data-act="cfAbrir" data-id="${esc(a.id)}">Abrir</button></div></div>`}).join(""):`<div class="empty">Nenhum agendamento para confirmar neste dia.</div>`};
+      S._cfDesenhar=desenhar;desenhar();$("#cf_d").onchange=desenhar;
+      const tOk=$("#cf_tplOk");if(tOk)tOk.onclick=async()=>{if(await patch("config","clinica",{msgConfirmacao:$("#cf_tpl").value.trim()}))toast("Mensagem salva");S.config.msgConfirmacao=$("#cf_tpl").value.trim();desenhar()};
+      const tPad=$("#cf_tplPad");if(tPad)tPad.onclick=()=>{$("#cf_tpl").value=MSG_CONFIRMACAO}}})}
+
+/* Lista de espera: clientes que querem um horário antes do que havia livre. */
+const esperaAtivas=()=>S.espera.filter(e=>e.status!=="resolvido").sort((a,b)=>(a.desde||"").localeCompare(b.desde||""));
+const jaAgendada=e=>S.ags.filter(a=>a.clienteId===e.clienteId&&ABERTO(a.status)&&a.data>=today()&&(a.criadoEm||"")>=(e.criadoEm||"")).sort(byHora)[0];
+function combina(e,data,hora){const dw=parseYmd(data).getDay();if((e.dias||[]).length&&!e.dias.includes(dw))return false;if((e.periodos||[]).length&&!e.periodos.includes(periodoDe(hora)))return false;if(e.ate&&data>e.ate)return false;return!jaAgendada(e)}
+const prefTxt=e=>[(e.dias||[]).length?e.dias.map(d=>DIAS[d].slice(0,3)).join(", "):"Qualquer dia",(e.periodos||[]).length?e.periodos.map(p=>PERIODOS.find(x=>x[0]===p)[1].toLowerCase()).join(", "):"qualquer horário",e.profissionalId&&prof(e.profissionalId)?`com ${prof(e.profissionalId).nome}`:""].filter(Boolean).join(" · ");
+function esperaModal(livre){
+  const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));
+  openModal({title:"Lista de espera",wide:true,submit:"Adicionar à lista",
+    body:`${livre?`<div class="note info" style="margin-bottom:10px">Horário liberado: <b>${esc(fmtDateLong(livre.data))}, às ${esc(livre.hora)}</b>. As clientes destacadas combinam com ele. Mande uma mensagem e ofereça o horário.</div>`:""}
+      <div class="list" id="es_list"></div>
+      <div class="fsec" style="margin-top:14px"><h3>Adicionar cliente à lista</h3>
+      <div class="fgrid">${fld("es_c","Cliente *",`<select id="es_c" name="clienteId" required><option value="">Escolha…</option>${clis.map(c=>opt(c.id,c.nome,false)).join("")}</select>`)}${fld("es_p","Profissional",`<select id="es_p" name="profissionalId">${opt("","Qualquer uma",true)}${profsAgenda().map(p=>opt(p.id,p.nome,false)).join("")}</select>`)}${fld("es_a","Aceita até",`<input type="date" id="es_a" name="ate">`)}</div>
+      <div class="field"><span class="flabel">Dias que pode vir</span><div class="chips">${[1,2,3,4,5,6].map(d=>`<label class="chip"><input type="checkbox" name="dias" value="${d}"><span>${DIAS[d].slice(0,3)}</span></label>`).join("")}</div></div>
+      <div class="field"><span class="flabel">Períodos</span><div class="chips">${PERIODOS.map(([k,l])=>`<label class="chip"><input type="checkbox" name="periodos" value="${k}"><span>${l}</span></label>`).join("")}</div></div>
+      ${fld("es_o","Observação",`<input type="text" id="es_o" name="obs" placeholder="Ex.: quer adiantar a sessão de axilas">`)}</div>`,
+    onOpen:()=>{const desenhar=()=>{const ls=esperaAtivas();
+        $("#es_list").innerHTML=ls.length?ls.map(e=>{const c=cli(e.clienteId);const ag=jaAgendada(e);const hit=livre&&combina(e,livre.data,livre.hora);const dias=Math.max(0,Math.round((parseYmd(today())-parseYmd(e.desde||today()))/864e5));
+          const w=waMsg(c,`Olá, ${(c?.nome||"").split(" ")[0]}! Aqui é da ${S.config.nome||"clínica"}. Abriu um horário${livre?` ${quandoTxt(livre.data)}, às ${livre.hora}`:""} e lembramos de você. Quer que eu reserve?`);
+          return `<div class="li ${hit?"es-hit":""}"><div class="who"><b>${esc(c?.nome||"Cliente removida")}</b><small>${esc(prefTxt(e))}${e.ate?` · até ${esc(fmtDate(e.ate))}`:""} · ${dias?`na lista há ${dias} dia${dias===1?"":"s"}`:"entrou hoje"}${e.obs?` · ${esc(e.obs)}`:""}</small>${ag?`<small style="color:var(--ok)">Já agendada para ${esc(fmtDate(ag.data))} às ${esc(ag.hora)}</small>`:""}</div>
+            <div class="row cf-acts">${w&&!ag?`<a class="btn sm" href="${esc(w)}" target="_blank" rel="noopener">WhatsApp</a>`:""}${!ag?`<button type="button" class="btn sm primary" data-act="esAgendar" data-id="${esc(e.id)}"${livre?` data-date="${esc(livre.data)}" data-hora="${esc(livre.hora)}"`:""}>Agendar</button>`:""}<button type="button" class="btn sm ghost" data-act="esTirar" data-id="${esc(e.id)}">Tirar da lista</button></div></div>`}).join(""):`<div class="empty">Ninguém na lista de espera.</div>`};
+      S._esDesenhar=desenhar;desenhar()},
+    onSubmit:async(fd,form)=>{const id=await save("espera",null,{clienteId:fd.get("clienteId"),profissionalId:fd.get("profissionalId")||"",ate:fd.get("ate")||"",dias:fd.getAll("dias").map(Number),periodos:fd.getAll("periodos"),obs:String(fd.get("obs")||"").trim(),status:"aguardando",desde:today(),criadoEm:new Date().toISOString(),criadoPor:S.me?.nome||""});
+      if(!id)return false;toast("Cliente na lista de espera");form.reset();S.espera.push({id,clienteId:fd.get("clienteId"),dias:fd.getAll("dias").map(Number),periodos:fd.getAll("periodos"),desde:today(),criadoEm:new Date().toISOString(),status:"aguardando"});S._esDesenhar&&S._esDesenhar();return false}})}
+// Quando um horário é liberado (cancelamento, falta ou exclusão), mostra quem da lista de espera combina.
+function avisarEspera(ag){if(!ag||ag.data<today())return;const hits=esperaAtivas().filter(e=>combina(e,ag.data,ag.hora)&&(!e.profissionalId||e.profissionalId===ag.profissionalId));if(hits.length)setTimeout(()=>esperaModal({data:ag.data,hora:ag.hora}),80)}
+
+/* Busca rápida (tecla / ou Ctrl+K): encontra cliente ou lead por nome, telefone ou CPF. */
+function buscaRapida(){const ov=document.createElement("div");ov.className="ovl";ov.id="brOvl";
+  ov.innerHTML=`<div class="modal br-box" role="dialog" aria-modal="true" aria-label="Busca rápida"><div class="br-in"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input type="search" id="brQ" placeholder="Buscar cliente ou lead por nome, telefone ou CPF" autocomplete="off" aria-label="Buscar"><kbd>Esc</kbd></div><div class="br-res" id="brRes"></div></div>`;
+  document.body.appendChild(ov);const q=$("#brQ");let sel=0,res=[];
+  const fechar=()=>ov.remove();ov.addEventListener("mousedown",e=>{if(e.target===ov)fechar()});
+  const norm=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+  const abrir=r=>{fechar();if(r.tipo==="cli"){S.view="clientes";S.selCli=r.id;S.cliTab="resumo";location.hash="clientes";render()}else{S.view="comercial";location.hash="comercial";render();const l=S.leads.find(x=>x.id===r.id);if(l&&typeof leadModal==="function")leadModal(l)}};
+  const desenhar=()=>{const t=norm(q.value.trim());const dg=digits(q.value);
+    if(!t){res=[];$("#brRes").innerHTML=`<div class="br-dica">Digite pelo menos 2 letras. Atalhos: <kbd>/</kbd> ou <kbd>Ctrl</kbd>+<kbd>K</kbd> abrem esta busca de qualquer tela.</div>`;return}
+    const ok=x=>norm(x.nome).includes(t)||norm(x.nomeSocial).includes(t)||(dg.length>=4&&(digits(x.tel).includes(dg)||digits(x.cpf).includes(dg)));
+    res=[...(pode("clientes")||pode("agenda")?S.clientes.filter(ok).map(c=>({tipo:"cli",id:c.id,nome:c.nome,sub:[c.tel,proxSessao(c.id)?`próxima sessão ${fmtDate(proxSessao(c.id).data)}`:""].filter(Boolean).join(" · ")})):[]),
+      ...(pode("comercial")?S.leads.filter(l=>!l.clienteId&&ok(l)).map(l=>({tipo:"lead",id:l.id,nome:l.nome,sub:["Lead",l.tel,(ETAPAS.find(x=>x[0]===l.etapa)||[,""])[1]].filter(Boolean).join(" · ")})):[])].slice(0,12);
+    sel=Math.min(sel,Math.max(0,res.length-1));
+    $("#brRes").innerHTML=res.length?res.map((r,i)=>`<button type="button" class="br-item ${i===sel?"on":""}" data-i="${i}"><span class="avatar">${esc(initials(r.nome||"?"))}</span><span><b>${esc(r.nome)}</b><small>${esc(r.sub)}</small></span>${r.tipo==="lead"?`<span class="pill">Lead</span>`:""}</button>`).join(""):`<div class="br-dica">Nada encontrado para “${esc(q.value)}”.</div>`;
+    $("#brRes").querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>abrir(res[+b.dataset.i]))};
+  q.oninput=()=>{sel=0;desenhar()};
+  q.onkeydown=e=>{if(e.key==="Escape"){fechar();return}if(e.key==="ArrowDown"){sel=Math.min(res.length-1,sel+1);desenhar();e.preventDefault()}if(e.key==="ArrowUp"){sel=Math.max(0,sel-1);desenhar();e.preventDefault()}if(e.key==="Enter"&&res[sel]){abrir(res[sel]);e.preventDefault()}};
+  desenhar();q.focus()}
+document.addEventListener("keydown",e=>{if(!S.me||$("#brOvl")||$("#ovl"))return;const t=e.target;const digitando=t&&(t.isContentEditable||/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+  if((e.key==="k"||e.key==="K")&&(e.ctrlKey||e.metaKey)||(e.key==="/"&&!digitando)){e.preventDefault();buscaRapida()}});
+
+Object.assign(A,{
+  confirmar:d=>confirmModal(d.date),
+  espera:()=>esperaModal(),
+  buscaRapida:()=>buscaRapida(),
+  cfEnviou:async d=>{const a=S.ags.find(x=>x.id===d.id);if(!a)return;a.confirmacaoEnviada=new Date().toISOString();S._cfDesenhar&&S._cfDesenhar();await patch("agendamentos",a.id,{confirmacaoEnviada:a.confirmacaoEnviada})},
+  cfOk:async d=>{const a=S.ags.find(x=>x.id===d.id);if(!a)return;if(await patch("agendamentos",a.id,{status:"confirmado",confirmadoEm:new Date().toISOString()})){a.status="confirmado";S._cfDesenhar&&S._cfDesenhar();if(a.tipo==="avaliacao")await syncLead(a.clienteId,"confirmado",`Avaliação confirmada para ${fmtDate(a.data)} ${a.hora}`)}},
+  cfDesf:async d=>{const a=S.ags.find(x=>x.id===d.id);if(!a)return;if(await patch("agendamentos",a.id,{status:"agendado"})){a.status="agendado";S._cfDesenhar&&S._cfDesenhar()}},
+  cfAbrir:d=>{const a=S.ags.find(x=>x.id===d.id);if(a){closeModal();agModal(a)}},
+  esAgendar:d=>{const e=S.espera.find(x=>x.id===d.id);if(!e)return;closeModal();agModal(null,{cli:e.clienteId,prof:e.profissionalId||"",date:d.date||"",hora:d.hora||""})},
+  esTirar:async d=>{const e=S.espera.find(x=>x.id===d.id);if(!e)return;if(await patch("espera",e.id,{status:"resolvido",resolvidoEm:new Date().toISOString()})){e.status="resolvido";S._esDesenhar&&S._esDesenhar();toast("Tirada da lista de espera")}},
+});
+
 document.addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b||b.closest("#modalRoot form")&&!b.dataset.act)return;const f=A[b.dataset.act];if(f){f({...b.dataset},e)}});
 document.addEventListener("input",e=>{const t=e.target;
   if(t.id==="cliSearch"){S.cliSearch=t.value;render()}
