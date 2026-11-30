@@ -352,3 +352,15 @@ td.var-up{color:var(--ok);font-weight:600}
 td.var-down{color:var(--bad);font-weight:600}
 .kpis-ind{margin-bottom:14px}
 .rank .rank-pos{width:34px;flex:none;text-align:center;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums}
+.bcol-mais{display:block;color:var(--muted);font-size:.78rem;padding:6px 4px}
+/* lista de escolha com busca (áreas, pacotes) */
+.apick{border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--surface)}
+.apick-top{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.apick-q{flex:1;min-width:0}
+.apick-n{color:var(--muted);font-size:.8rem;white-space:nowrap}
+.apick-list{display:flex;flex-wrap:wrap;gap:6px;max-height:160px;overflow-y:auto;align-content:flex-start;padding:2px}
+.apick-list label[hidden]{display:none}
+.cat-tbl td{vertical-align:middle}
+.cat-tbl input{width:100%}
+.cat-tbl small.sub{display:block;color:var(--muted);font-size:.8rem;margin-top:2px}
+.lista-mais{justify-content:center;gap:10px;margin:10px 0;color:var(--muted);font-size:.85rem}
