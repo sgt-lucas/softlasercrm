@@ -36,10 +36,13 @@ export function senhaTemporaria() {
   return s;
 }
 
+// Senhas muito usadas (e variações com números no fim) que caem em segundos num ataque.
+const COMUNS = /^(12345678|87654321|senha|password|qwerty|abc123|softlaser|laser|clinica|depilacao|admin|mudar|trocar|brasil|iloveyou)[\d!@#.]*$/i;
+
 export function senhaFraca(s) {
   s = String(s || '');
   if (s.length < 8) return 'A senha precisa ter pelo menos 8 caracteres.';
-  if (/^(.)\1+$/.test(s) || /^(12345678|87654321|senha123|password)/i.test(s)) return 'Escolha uma senha menos óbvia.';
+  if (/^(.)\1+$/.test(s) || COMUNS.test(s) || /^\d+$/.test(s)) return 'Escolha uma senha menos óbvia (não use só números nem senhas comuns).';
   return null;
 }
 

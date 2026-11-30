@@ -2,7 +2,13 @@
 import {
   gerarHash, conferirSenha, criarSessao, gravarCookie, COOKIE, sha256, novoId, senhaFraca,
 } from '../seguranca.js';
+import crypto from 'node:crypto';
 import { papelDoUsuario } from '../permissions.js';
+
+const iguais = (a, b) => {
+  const x = Buffer.from(sha256(a)); const y = Buffer.from(sha256(b));
+  return crypto.timingSafeEqual(x, y);
+};
 
 const LOGIN_OK = /^[a-z0-9._-]{3,40}$/;
 export const normalizarLogin = (s) => String(s || '').trim().toLowerCase();
@@ -19,12 +25,16 @@ export default async function rotasAuth(app, { db, cfg, store }) {
 
   app.get('/api/estado', async () => {
     const { rows } = await db.query('select count(*)::int as n from usuarios');
-    return { precisaConfigurar: rows[0].n === 0, clinica: store.config().nome || 'Soft Laser' };
+    const precisaConfigurar = rows[0].n === 0;
+    return { precisaConfigurar, pedeCodigo: precisaConfigurar && !!cfg.codigoInstalacao, clinica: store.config().nome || 'Soft Laser' };
   });
 
   // Só funciona enquanto não existe nenhum login: cria a conta de administração.
   app.post('/api/configurar', limiteLogin, async (req, reply) => {
-    const { nome, login, senha } = req.body || {};
+    const { nome, login, senha, codigo } = req.body || {};
+    if (cfg.codigoInstalacao && !iguais(String(codigo || '').trim(), cfg.codigoInstalacao)) {
+      return reply.code(403).send({ erro: 'Código de instalação incorreto. Ele está no painel da hospedagem (variável CODIGO_INSTALACAO).' });
+    }
     const l = normalizarLogin(login);
     if (!String(nome || '').trim()) return reply.code(400).send({ erro: 'Informe seu nome.' });
     if (!LOGIN_OK.test(l)) return reply.code(400).send({ erro: 'Usuário: use de 3 a 40 letras minúsculas, números, ponto ou traço.' });

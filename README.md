@@ -15,7 +15,7 @@ Você só precisa instalar **uma coisa** (o Node.js) uma única vez.
 3. **Abra o sistema**: dentro da pasta extraída, dê dois cliques em **`iniciar.bat`**.
    - Na primeira vez ele baixa os componentes (1 a 2 minutos, precisa de internet).
    - Se o Windows perguntar sobre o Firewall, clique em **Permitir acesso** (isso deixa celulares do mesmo Wi-Fi abrirem o sistema e assinarem contratos).
-   - O navegador abre sozinho em **http://localhost:3000**.
+   - O navegador abre sozinho em **http://localhost:3000/sistema** (o site da clínica fica em http://localhost:3000).
 4. **Primeiro acesso**: crie o login da administração (seu nome, usuário e senha). Esse login vê e configura tudo.
 5. Para **fechar** o sistema, feche a janela preta. Para abrir de novo, dois cliques em `iniciar.bat`.
 
@@ -72,11 +72,18 @@ Em **Configurações → Segurança → Baixar cópia de segurança**. Faça pel
 | Endereço digitado à mão | **CEP** preenche o endereço |
 | Baixa manual dos pagamentos | Pronto para **baixa automática** PagoLivre/Afinz (falta a documentação e as credenciais deles) |
 
+### Pagamentos, nota fiscal, cópias e LGPD
+
+Veja o passo a passo em **[CONFIGURAR.md](CONFIGURAR.md)**:
+
+- **Mercado Pago**: link de pagamento (Pix, boleto, cartão), Pix copia e cola, cobrança recorrente no cartão e baixa automática.
+- **Nota fiscal (NFS-e)**: emissão direto no Emissor Nacional do governo (gratuito), com o certificado A1 da clínica e modo de teste.
+- **Cópias de segurança** automáticas todo dia, com botão para restaurar.
+- **LGPD**: exportar ou anonimizar os dados de uma cliente.
+
 ### Ainda falta
 
-- **PagoLivre / Afinz**: o endereço que recebe os avisos de pagamento já existe (`/api/webhooks/pagolivre` e `/api/webhooks/afinz`), em formato genérico. Para ligar de verdade precisamos da documentação da API e das credenciais de teste de cada uma.
-- **Nota fiscal (NFS-e)**: depende de escolher o emissor (sistema da prefeitura/DF ou um serviço como Focus NFe, NFE.io, eNotas) e do certificado digital da clínica.
-- **Hospedagem na internet**: para usar fora da clínica (e para o link de assinatura funcionar em qualquer lugar), o sistema precisa ir para um servidor com HTTPS. O `docker-compose.yml` já está pronto para isso.
+- **Hospedagem na internet** (quando decidir): o arquivo `render.yaml` já deixa pronto para subir no Render com banco gerenciado e HTTPS.
 - Envio automático de WhatsApp (hoje os botões abrem o WhatsApp com a mensagem pronta).
 
 ---
@@ -91,7 +98,13 @@ server/            servidor (Node.js + Fastify)
   permissions.js   o que cada função pode ler e gravar (regras no servidor)
   store.js         gravação dos dados, histórico e aviso ao vivo para as telas
   db.js            PostgreSQL (DATABASE_URL) ou PostgreSQL embutido (PGlite) na pasta ./dados
-  routes/          auth (login), dados, admin (logins, histórico, backup), integracoes (contrato, CEP, webhooks)
+  routes/          auth (login), dados, admin (logins, histórico, cópias, LGPD), integracoes (contrato, CEP),
+                   mercadopago (cobranças e avisos), notas (NFS-e)
+  copias.js        cópias automáticas, restauração e envio opcional para S3/R2
+  lgpd.js          exportar e anonimizar dados de uma cliente
+  mercadopago.js   cliente da API do Mercado Pago e validação dos avisos
+  nfse.js          DPS (leiaute nacional), assinatura XML e envio com certificado A1 (mTLS)
+  segredos.js      credenciais cifradas no banco
 public/            telas (HTML/CSS/JS sem etapa de build)
   js/app.js        telas do CRM (vindas do protótipo)
   js/dados.js      ligação das telas com a API + atualização ao vivo (Server-Sent Events)
@@ -116,7 +129,7 @@ cp .env.exemplo .env      # ajuste POSTGRES_PASSWORD, PUBLIC_URL e segredos
 docker compose up -d
 ```
 
-**Configuração** (variáveis de ambiente ou arquivo `.env`, veja `.env.exemplo`): `PORT`, `DATABASE_URL`, `PUBLIC_URL`, `WEBHOOK_SECRET_PAGOLIVRE`, `WEBHOOK_SECRET_AFINZ`, `SESSAO_HORAS`, `TRUST_PROXY`.
+**Configuração** (variáveis de ambiente ou arquivo `.env`, veja `.env.exemplo`): `PORT`, `DATABASE_URL`, `PUBLIC_URL`, `SESSAO_HORAS`, `TRUST_PROXY`, `NODE_ENV`, `CODIGO_INSTALACAO`, `CHAVE_SEGREDOS`, `COPIA_*`, `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`. Credenciais do Mercado Pago e o certificado da NFS-e normalmente são cadastrados na tela (Configurações → Integrações) e ficam cifrados (AES-256-GCM) na tabela `segredos`; a chave fica em `CHAVE_SEGREDOS` ou no arquivo `dados/.chave-segredos`.
 
 **Segurança, em resumo**
 
@@ -124,5 +137,7 @@ docker compose up -d
 - Toda requisição que altera dados exige o cabeçalho `X-SL` (bloqueia requisições forjadas de outros sites).
 - Content-Security-Policy sem scripts de terceiros; limite de tentativas no login e nas páginas públicas.
 - Permissões por coleção e por campo aplicadas no servidor; o perfil de cada login vem da função da pessoa em *Equipe e acesso*. Quem não é administração não altera permissões nem funções.
-- Webhooks só aceitos com o segredo (assinatura HMAC-SHA256 no cabeçalho `x-signature` ou `?token=`); todos os avisos ficam registrados.
+- Avisos do Mercado Pago conferidos pela assinatura `x-signature` (quando configurada) e sempre confirmados consultando a API do Mercado Pago antes de dar baixa; todos ficam registrados.
+- Primeiro acesso num servidor de produção exige o código de instalação (`CODIGO_INSTALACAO`).
+- Credenciais e certificado digital cifrados no banco; nunca voltam para as telas.
 - Link de assinatura: token aleatório guardado só como hash, vale 7 dias e uma única vez.

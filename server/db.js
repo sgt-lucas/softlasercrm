@@ -69,6 +69,30 @@ const MIGRACOES = [
      payload jsonb,
      headers jsonb
    );`,
+  // Cópias de segurança guardadas no próprio banco (comprimidas). "externa" = também enviada para fora.
+  `create table if not exists copias (
+     id bigserial primary key,
+     em timestamptz not null default now(),
+     motivo text not null,
+     registros int not null,
+     tamanho int not null,
+     conteudo bytea not null,
+     criado_por text,
+     externa text
+   );
+   create index if not exists copias_em on copias (em desc);`,
+  // Credenciais das integrações (Mercado Pago, emissor de nota), cifradas e nunca enviadas às telas.
+  `create table if not exists segredos (
+     chave text primary key,
+     valor text not null,
+     atualizado_em timestamptz not null default now(),
+     atualizado_por text
+   );`,
+  // Numeração sequencial (ex.: número da DPS da nota fiscal), sem repetir nem com dois cliques ao mesmo tempo.
+  `create table if not exists contadores (
+     nome text primary key,
+     valor bigint not null
+     );`,
   // Importações do sistema antigo: guarda o que cada lote criou ou alterou, para poder desfazer.
   `create table if not exists importacoes (
      id text primary key,
@@ -96,7 +120,7 @@ function envolver(exec, query, tx, close, tipo) {
 export async function abrirBanco(cfg) {
   let db;
   if (cfg.databaseUrl) {
-    const pool = new pg.Pool({ connectionString: cfg.databaseUrl, max: 10 });
+    const pool = new pg.Pool({ connectionString: cfg.databaseUrl, max: 10, ...(cfg.databaseSsl ? { ssl: { rejectUnauthorized: false } } : {}) });
     db = envolver(
       (sql) => pool.query(sql),
       (sql, p) => pool.query(sql, p),

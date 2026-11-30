@@ -1,0 +1,479 @@
+// Site da clínica (área pública, sem login): vitrine de áreas e pacotes e compra com pagamento online.
+// O agendamento é feito pelo WhatsApp da clínica. O agendamento online (horário na compra e
+// "já sou cliente") continua aqui, mas só funciona se for ligado em Configurações > Site.
+//
+// Como funciona uma compra:
+//  1. A cliente monta o carrinho e preenche os dados (e escolhe o horário, se o agendamento online estiver ligado).
+//  2. O servidor confere os preços na tabela do CRM (o navegador não manda preço), cadastra ou
+//     encontra a cliente, segura o horário na agenda e cria o pedido em "pedidosSite".
+//  3. A cliente paga no Mercado Pago. Quando o pagamento é aprovado (aviso automático ou conferência),
+//     o pedido vira venda + pacotes + conta recebida no CRM e a reserva vira sessão confirmada.
+//  4. Sem pagamento dentro do prazo, a reserva é liberada e o pedido vira lead para a equipe ligar.
+import { criarMP, pagador, ErroMP } from '../mercadopago.js';
+import { token, novoId } from '../seguranca.js';
+import { idValido } from '../store.js';
+import { urlBase } from './integracoes.js';
+import { livresNoDia, agoraLocal, somarDias, horariosClinica, ABERTO, OCUPA } from '../agenda.js';
+
+export const SITE_PADRAO = {
+  ativo: true,
+  frase: 'Depilação a laser com tecnologia de ponta, conforto e resultado de verdade.',
+  sobre: '',
+  whatsapp: '', telefone: '', email: '', instagram: '', endereco: '', mapa: '',
+  razaoSocial: '', cnpj: '',
+  areasOcultas: [], pacotesOcultos: [],
+  antecedenciaHoras: 12, diasAgenda: 30, reservaMinutos: 30, intervaloMinDias: 25, passoMinutos: 30,
+  agendamentoOnline: false, // desligado: a cliente agenda pelo WhatsApp
+};
+
+const soDig = (s) => String(s || '').replace(/\D/g, '');
+const arred = (n) => Math.round(Number(n || 0) * 100) / 100;
+const DATA_OK = /^\d{4}-\d{2}-\d{2}$/;
+const HORA_OK = /^([01]\d|2[0-3]):[0-5]\d$/;
+const texto = (v, max = 120) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, max);
+const FORMA_MP = { pix: 'pix', bank_transfer: 'pix', ticket: 'boleto', credit_card: 'credito', debit_card: 'debito', account_money: 'pix' };
+
+export function cpfValido(c) {
+  const d = soDig(c);
+  if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+  for (const n of [9, 10]) {
+    let s = 0;
+    for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i);
+    if (((s * 10) % 11) % 10 !== Number(d[n])) return false;
+  }
+  return true;
+}
+
+export default async function rotasSite(app, ctx) {
+  const { db, cfg, store, segredos } = ctx;
+  const limite = (max) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } });
+  const conf = () => {
+    const c = store.config();
+    const s = { ...SITE_PADRAO, ...(c.site || {}) };
+    if (!s.cnpj && c.nfse?.cnpj) s.cnpj = c.nfse.cnpj;
+    return s;
+  };
+  const areasVisiveis = () => (store.config().areas || []).filter((a) => !conf().areasOcultas.includes(a.id) && +a.preco > 0);
+  const pacotesVisiveis = () => {
+    const ids = new Set((store.config().areas || []).map((a) => a.id));
+    return (store.config().pacotesModelo || []).filter((m) => !conf().pacotesOcultos.includes(m.id) && +m.precoVista > 0 && (m.areas || []).length && m.areas.every((a) => ids.has(a)));
+  };
+  const area = (id) => (store.config().areas || []).find((a) => a.id === id);
+  const listar = async (col) => (await store.listar(col)).map((r) => ({ id: r.id, ...r.data }));
+  const SISTEMA = { id: null, nome: 'Site' };
+
+  // Uma operação de reserva por vez: evita duas clientes pegarem o mesmo horário ao mesmo tempo.
+  let fila = Promise.resolve();
+  const umPorVez = (fn) => { const r = fila.then(fn, fn); fila = r.catch(() => {}); return r; };
+
+  // ---------- Mercado Pago ----------
+  const mp = async () => {
+    const t = await segredos.ler('mp_token');
+    if (!t) throw new ErroMP('Pagamento online indisponível no momento.');
+    return criarMP({ token: t, base: cfg.mpBase });
+  };
+  const testeCache = new Map();
+  async function contaTeste(api) {
+    const t = await segredos.ler('mp_token');
+    if (!testeCache.has(t)) {
+      try { const u = await api.eu(); testeCache.set(t, /^TEST/i.test(u.nickname || '') || (u.tags || []).includes('test_user')); } catch { return false; }
+    }
+    return testeCache.get(t);
+  }
+
+  // ---------- Horários ----------
+  async function horariosDoDia(data, dur) {
+    const s = conf();
+    const agora = agoraLocal();
+    const limiteMin = agora.min + Math.max(0, +s.antecedenciaHoras || 0) * 60;
+    const diasAFrente = Math.floor(limiteMin / 1440);
+    const primeiroDia = somarDias(agora.data, diasAFrente);
+    if (data < primeiroDia || data > somarDias(agora.data, Math.max(1, +s.diasAgenda || 30))) return [];
+    const [agendamentos, bloqueios] = await Promise.all([listar('agendamentos'), listar('bloqueios')]);
+    return livresNoDia({
+      config: store.config(), agendamentos, bloqueios, data, dur,
+      passo: Math.max(10, +s.passoMinutos || 30),
+      minimo: data === primeiroDia ? limiteMin % 1440 : null,
+    });
+  }
+  const duracaoDe = (areaIds) => Math.max(15, areaIds.reduce((t, id) => t + (+area(id)?.duracao || 15), 0));
+
+  // Monta o carrinho com os preços do CRM.
+  function montarCarrinho(itens, forma) {
+    if (!Array.isArray(itens) || !itens.length || itens.length > 20) return { erro: 'Escolha pelo menos uma área ou pacote.' };
+    const out = []; const areasSessao = new Set(); let maxParcelas = 1;
+    for (const it of itens) {
+      const id = String(it?.id || '');
+      if (it?.tipo === 'pacote') {
+        const m = pacotesVisiveis().find((x) => x.id === id);
+        if (!m) return { erro: 'Um dos pacotes não está mais à venda. Atualize a página.' };
+        const vista = +m.precoVista; const prazo = +m.precoPrazo || vista;
+        out.push({ tipo: 'pacote', modeloId: m.id, nome: m.nome, areas: [...m.areas], sessoes: +m.sessoes || 1, valor: arred(forma === 'parcelado' ? prazo : vista), valorVista: vista, valorPrazo: prazo });
+        m.areas.forEach((a) => areasSessao.add(a));
+        maxParcelas = Math.max(maxParcelas, Math.min(24, +m.maxParcelas || 1));
+      } else {
+        const a = areasVisiveis().find((x) => x.id === id);
+        if (!a) return { erro: 'Uma das áreas não está mais à venda. Atualize a página.' };
+        out.push({ tipo: 'area', areaId: a.id, nome: `${a.nome} · sessão avulsa`, areas: [a.id], sessoes: 1, valor: arred(a.preco) });
+        areasSessao.add(a.id);
+      }
+    }
+    const areasIds = [...areasSessao];
+    return { itens: out, total: arred(out.reduce((s, x) => s + x.valor, 0)), areas: areasIds, duracao: duracaoDe(areasIds), maxParcelas: forma === 'parcelado' ? maxParcelas : 1 };
+  }
+
+  async function acharCliente({ cpf, tel }) {
+    const todas = await listar('clientes');
+    const c = soDig(cpf); const t = soDig(tel).slice(-11);
+    return (c && todas.find((x) => soDig(x.cpf) === c)) || (t.length >= 10 && todas.find((x) => soDig(x.tel).slice(-11) === t && (!soDig(x.cpf) || soDig(x.cpf) === c))) || null;
+  }
+
+  // ---------- Catálogo ----------
+  app.get('/api/publico/site', limite(120), async () => {
+    const c = store.config(); const s = conf();
+    const H = horariosClinica(c);
+    return {
+      ativo: s.ativo !== false,
+      clinica: c.nome || 'Soft Laser',
+      frase: s.frase, sobre: s.sobre,
+      contato: { whatsapp: s.whatsapp, telefone: s.telefone, email: s.email, instagram: s.instagram, endereco: s.endereco, mapa: s.mapa, razaoSocial: s.razaoSocial, cnpj: s.cnpj },
+      horarios: [1, 2, 3, 4, 5, 6, 0].map((i) => ({ dia: i, aberto: !!H[i].aberto, ini: H[i].ini, fim: H[i].fim })),
+      areas: areasVisiveis().map((a) => ({ id: a.id, nome: a.nome, preco: +a.preco, duracao: +a.duracao || 15 })),
+      pacotes: pacotesVisiveis().map((m) => {
+        const avulso = m.areas.reduce((t, id) => t + (+area(id)?.preco || 0), 0) * (+m.sessoes || 1);
+        return { id: m.id, nome: m.nome, areas: m.areas, sessoes: +m.sessoes || 1, precoVista: +m.precoVista, precoPrazo: +m.precoPrazo || +m.precoVista, maxParcelas: +m.maxParcelas || 1, economia: avulso > +m.precoVista ? arred(avulso - m.precoVista) : 0 };
+      }),
+      pagamentoOnline: !!(await segredos.ler('mp_token')),
+      agendamentoOnline: s.agendamentoOnline === true,
+      diasAgenda: +s.diasAgenda || 30,
+      reservaMinutos: +s.reservaMinutos || 30,
+      intervaloMin: +s.intervaloMinDias || 0,
+    };
+  });
+
+  // Dias com horário livre (para o calendário) e horários de um dia.
+  const semAgenda = (reply) => reply.code(403).send({ erro: 'O agendamento é feito pelo WhatsApp da clínica.' });
+  app.get('/api/publico/site/dias', limite(60), async (req, reply) => {
+    if (conf().agendamentoOnline !== true) return semAgenda(reply);
+    const dur = Math.min(240, Math.max(15, +req.query.dur || 30));
+    const s = conf(); const hoje = agoraLocal().data; const out = [];
+    for (let i = 0; i <= (+s.diasAgenda || 30); i++) {
+      const d = somarDias(hoje, i);
+      if ((await horariosDoDia(d, dur)).length) out.push(d);
+    }
+    return { dias: out };
+  });
+
+  app.get('/api/publico/site/horarios', limite(120), async (req, reply) => {
+    if (conf().agendamentoOnline !== true) return semAgenda(reply);
+    const data = String(req.query.data || '');
+    if (!DATA_OK.test(data)) return reply.code(400).send({ erro: 'Data inválida.' });
+    const dur = Math.min(240, Math.max(15, +req.query.dur || 30));
+    return { horarios: (await horariosDoDia(data, dur)).map((h) => h.hora) };
+  });
+
+  // ---------- Pedido (compra) ----------
+  app.post('/api/publico/site/pedido', limite(10), async (req, reply) => {
+    const s = conf();
+    if (s.ativo === false) return reply.code(403).send({ erro: 'As vendas pelo site estão pausadas. Fale com a clínica pelo WhatsApp.' });
+    const b = req.body || {};
+    const nome = texto(b.nome, 100); const tel = soDig(b.tel).slice(0, 13); const email = texto(b.email, 120).toLowerCase(); const cpf = soDig(b.cpf); const nasc = String(b.nasc || '');
+    if (nome.split(/\s+/).length < 2) return reply.code(400).send({ erro: 'Informe o nome completo.' });
+    if (tel.length < 10) return reply.code(400).send({ erro: 'Informe um WhatsApp com DDD.' });
+    if (!/^\S+@\S+\.\S+$/.test(email)) return reply.code(400).send({ erro: 'Informe um e-mail válido.' });
+    if (!cpfValido(cpf)) return reply.code(400).send({ erro: 'CPF inválido.' });
+    if (!DATA_OK.test(nasc) || nasc > agoraLocal().data || nasc < '1900-01-01') return reply.code(400).send({ erro: 'Informe a data de nascimento.' });
+    if (b.aceite !== true) return reply.code(400).send({ erro: 'É preciso aceitar os termos para continuar.' });
+    const forma = b.forma === 'parcelado' ? 'parcelado' : 'vista';
+    const car = montarCarrinho(b.itens, forma);
+    if (car.erro) return reply.code(400).send({ erro: car.erro });
+    if (car.total < 1) return reply.code(400).send({ erro: 'Valor do pedido inválido.' });
+    const h = s.agendamentoOnline === true && b.horario && DATA_OK.test(b.horario.data) && HORA_OK.test(b.horario.hora) ? { data: b.horario.data, hora: b.horario.hora } : null;
+
+    let api;
+    try { api = await mp(); } catch (e) { return reply.code(409).send({ erro: e.message }); }
+
+    const pedidoId = novoId(); const tk = token(18);
+    const expira = new Date(Date.now() + Math.max(10, +s.reservaMinutos || 30) * 60e3);
+
+    // Cadastra/encontra a cliente e segura o horário (um pedido por vez).
+    const r = await umPorVez(async () => {
+      let cli = await acharCliente({ cpf, tel });
+      let clienteId = cli?.id;
+      if (!cli) {
+        clienteId = novoId();
+        await store.gravar('clientes', clienteId, () => ({
+          nome, tel: b.tel ? texto(b.tel, 20) : tel, email, cpf: texto(b.cpf, 14), nasc, origem: 'Site', criadoEm: agoraLocal().data, prospect: true,
+          obs: 'Cadastro feito pela própria cliente no site.',
+        }), { usuario: SISTEMA, ip: req.ip, acao: 'cadastro pelo site' });
+      } else {
+        // Completa só o que estiver vazio na ficha (não sobrescreve o que a clínica já tem).
+        const faltando = {};
+        if (!cli.email) faltando.email = email;
+        if (!soDig(cli.cpf)) faltando.cpf = texto(b.cpf, 14);
+        if (!cli.nasc) faltando.nasc = nasc;
+        if (Object.keys(faltando).length) await store.gravar('clientes', clienteId, (a) => ({ ...a, ...faltando }), { usuario: SISTEMA, ip: req.ip, acao: 'completou dados pelo site' });
+      }
+      let reserva = null;
+      if (h) {
+        const livre = (await horariosDoDia(h.data, car.duracao)).find((x) => x.hora === h.hora);
+        if (!livre) return { erro: 'Esse horário acabou de ser ocupado. Escolha outro.' };
+        const agId = novoId();
+        await store.gravar('agendamentos', agId, () => ({
+          tipo: 'sessao', clienteId, pacoteId: '', data: h.data, hora: h.hora, duracao: car.duracao, status: 'agendado',
+          profissionalId: livre.profissionalId, salaId: livre.salaId, areas: car.areas, valor: null,
+          obs: 'Reservado pelo site: aguardando pagamento.', origem: 'site', pedidoSiteId: pedidoId, criadoEm: new Date().toISOString(),
+        }), { usuario: SISTEMA, ip: req.ip, acao: 'reserva pelo site' });
+        reserva = { agendamentoId: agId, ...h, profissionalId: livre.profissionalId };
+      }
+      return { clienteId, reserva };
+    });
+    if (r.erro) return reply.code(409).send({ erro: r.erro });
+
+    const pedido = {
+      token: tk, status: 'aguardando', criadoEm: new Date().toISOString(), expiraEm: expira.toISOString(),
+      clienteId: r.clienteId, nome, tel, email, forma, itens: car.itens, total: car.total, areas: car.areas, duracao: car.duracao,
+      maxParcelas: car.maxParcelas, reserva: r.reserva, ip: req.ip,
+    };
+    await store.gravar('pedidosSite', pedidoId, () => pedido, { usuario: SISTEMA, ip: req.ip, acao: 'novo pedido no site' });
+
+    // Preferência do Mercado Pago (Checkout Pro).
+    const base = urlBase(req, cfg); const https = base.startsWith('https://');
+    const clinica = store.config().nome || 'Soft Laser';
+    try {
+      const teste = await contaTeste(api);
+      const pg = pagador({ nome, cpf, email });
+      const volta = `${base}/pedido/${tk}`;
+      const pref = await api.criarPreferencia({
+        items: car.itens.map((x, i) => ({ id: x.modeloId || x.areaId || String(i), title: `${clinica} - ${x.nome}`.slice(0, 120), quantity: 1, unit_price: x.valor, currency_id: 'BRL', category_id: 'services' })),
+        external_reference: `site:${pedidoId}`,
+        ...(teste ? {} : { payer: { name: pg.first_name, surname: pg.last_name, email, identification: pg.identification } }),
+        payment_methods: forma === 'parcelado'
+          ? { excluded_payment_types: [{ id: 'ticket' }, { id: 'bank_transfer' }, { id: 'atm' }], installments: car.maxParcelas, default_installments: car.maxParcelas }
+          : { excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }], installments: 1 },
+        back_urls: { success: volta, pending: volta, failure: volta },
+        ...(https ? { auto_return: 'approved', notification_url: `${base}/api/webhooks/mercadopago` } : {}),
+        statement_descriptor: clinica.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 13) || undefined,
+        expires: true, expiration_date_to: expira.toISOString().replace('Z', '-00:00'),
+        date_of_expiration: expira.toISOString().replace('Z', '-00:00'),
+      });
+      await store.gravar('pedidosSite', pedidoId, (a) => ({ ...a, preferenciaId: String(pref.id), url: pref.init_point }), { usuario: SISTEMA, acao: 'link de pagamento do site' });
+      return { ok: true, url: pref.init_point, token: tk };
+    } catch (e) {
+      await expirar(pedidoId, 'erro ao gerar o pagamento');
+      if (e instanceof ErroMP) return reply.code(502).send({ erro: 'Não foi possível abrir o pagamento agora. Tente de novo em instantes.' });
+      throw e;
+    }
+  });
+
+  async function pedidoPorToken(tk) {
+    if (!/^[A-Za-z0-9_-]{16,40}$/.test(tk)) return null;
+    const { rows } = await db.query("select id, data from docs where col = 'pedidosSite' and data->>'token' = $1 limit 1", [tk]);
+    return rows[0] ? { id: rows[0].id, ...rows[0].data } : null;
+  }
+
+  // Situação do pedido (página de retorno do pagamento). Confere no Mercado Pago se ainda está aguardando.
+  app.get('/api/publico/site/pedido/:token', limite(30), async (req, reply) => {
+    let p = await pedidoPorToken(req.params.token);
+    if (!p) return reply.code(404).send({ erro: 'Pedido não encontrado.' });
+    if (p.status === 'aguardando' || p.status === 'expirado') {
+      try { await conferirPedido(p.id); } catch { /* tenta de novo depois */ }
+      p = await pedidoPorToken(req.params.token);
+    }
+    const prof = (store.config().profissionais || []).find((x) => x.id === p.reserva?.profissionalId);
+    return {
+      status: p.status, nome: p.nome.split(' ')[0], itens: p.itens.map((x) => ({ nome: x.nome, valor: x.valor })), total: p.total,
+      horario: p.reserva ? { data: p.reserva.data, hora: p.reserva.hora, profissional: prof?.nome || '' } : null,
+      semHorario: !!p.semHorario, expiraEm: p.expiraEm, url: p.status === 'aguardando' ? p.url : undefined,
+    };
+  });
+
+  // ---------- Pagamento aprovado: vira venda no CRM ----------
+  async function confirmar(pedidoId, pay, origem) {
+    if (!idValido(pedidoId)) return { resultado: 'pedido inválido' };
+    return umPorVez(async () => {
+      const p = await store.obter('pedidosSite', pedidoId);
+      if (!p) return { resultado: `pedido do site ${pedidoId} não encontrado` };
+      if (p.status === 'pago') return { resultado: `pedido do site ${pedidoId} já estava pago` };
+      const hoje = agoraLocal().data;
+      const formaPaga = FORMA_MP[pay.payment_type_id] || (p.forma === 'parcelado' ? 'credito' : 'pix');
+      const recebido = arred(pay.transaction_amount || p.total);
+      const liquido = pay.transaction_details?.net_received_amount;
+      const parcelas = +pay.installments || 1;
+      const quem = { id: null, nome: 'Site (Mercado Pago)' };
+
+      const vendaId = novoId();
+      const resumo = [];
+      for (const it of p.itens) {
+        const pacoteId = novoId();
+        await store.gravar('pacotes', pacoteId, () => ({
+          clienteId: p.clienteId, vendaId, areas: it.areas, sessoes: it.sessoes, valor: it.valor, valorTabela: it.valor, vendedorId: '',
+          validade: '', nome: it.nome, criadoEm: hoje, status: 'ativo', origem: 'site', ...(it.modeloId ? { modeloId: it.modeloId } : { avulso: true }),
+        }), { usuario: quem, acao: 'pacote vendido pelo site' });
+        resumo.push({ pacoteId, nome: it.nome, valor: it.valor, valorTabela: it.valor, vendedorId: '', sessoes: it.sessoes });
+      }
+      const contas = store.config().contas || [];
+      const contaId = (contas.find((c) => c.tipo === 'gateway') || contas.find((c) => c.tipo === 'banco') || contas[0])?.id || '';
+      await store.gravar('vendas', vendaId, () => ({
+        clienteId: p.clienteId, tipoVenda: 'nova', data: hoje, subtotal: p.total, desconto: 0, total: p.total, forma: formaPaga, canal: 'mercadopago',
+        parcelas: 1, primeiroVenc: hoje, validade: '', obs: `Compra pelo site${parcelas > 1 ? ` (cartão em ${parcelas}x no Mercado Pago)` : ''}.`,
+        status: 'ativa', contrato: { status: 'pendente' }, criadoEm: hoje, criadoPor: 'Site', origem: 'site', pedidoSiteId: pedidoId, itens: resumo,
+      }), { usuario: quem, acao: 'venda pelo site' });
+      const pagId = novoId();
+      await store.gravar('pagamentos', pagId, () => ({
+        clienteId: p.clienteId, vendaId, pacoteId: '', agendamentoId: '', descricao: `Venda pelo site: ${resumo.map((x) => x.nome).join(' + ')}`, parcela: '',
+        valor: p.total, vencimento: hoje, forma: formaPaga, formaPrevista: formaPaga, canal: 'mercadopago', status: 'pago', pagoEm: hoje, criadoEm: hoje, contaId,
+        ...(Math.abs(recebido - p.total) > 0.01 ? { valorRecebidoGateway: recebido } : {}),
+        ...(liquido != null ? { valorLiquido: arred(liquido), taxaGateway: arred(recebido - liquido) } : {}),
+        baixaAutomatica: { provedor: 'mercadopago', em: new Date().toISOString(), cobrancaId: String(pay.id), origem },
+      }), { usuario: quem, acao: 'pagamento pelo site' });
+
+      // A reserva vira sessão confirmada do primeiro pacote. Se o prazo tinha vencido e o horário
+      // foi liberado, tenta segurar de novo; se não der, a equipe combina outro horário.
+      let semHorario = false; let reserva = p.reserva;
+      if (reserva) {
+        let ag = await store.obter('agendamentos', reserva.agendamentoId);
+        if (!ag || ag.status === 'cancelado') {
+          const livre = (await horariosDoDia(reserva.data, p.duracao)).find((x) => x.hora === reserva.hora);
+          if (livre) {
+            ag = { tipo: 'sessao', clienteId: p.clienteId, data: reserva.data, hora: reserva.hora, duracao: p.duracao, profissionalId: livre.profissionalId, salaId: livre.salaId, areas: p.areas, valor: null, origem: 'site', pedidoSiteId: pedidoId, criadoEm: new Date().toISOString() };
+            reserva = { ...reserva, profissionalId: livre.profissionalId };
+          } else { ag = null; semHorario = true; }
+        }
+        if (ag) {
+          await store.gravar('agendamentos', reserva.agendamentoId, (a) => ({
+            ...(a || ag), status: 'confirmado', pacoteId: resumo[0]?.pacoteId || '', obs: 'Agendado e pago pelo site.',
+          }), { usuario: quem, acao: 'reserva do site paga' });
+        }
+      }
+      const cli = await store.obter('clientes', p.clienteId);
+      if (cli?.prospect) await store.gravar('clientes', p.clienteId, (a) => ({ ...a, prospect: false }), { usuario: quem, acao: 'comprou pelo site' });
+      await store.gravar('pedidosSite', pedidoId, (a) => ({
+        ...a, status: 'pago', pagoEm: new Date().toISOString(), vendaId, pagamentoMP: String(pay.id), formaPaga, parcelas, semHorario, reserva: semHorario ? null : reserva,
+        ...(semHorario ? { horarioPerdido: p.reserva } : {}),
+      }), { usuario: quem, acao: 'pedido do site pago' });
+      return { resultado: `pedido do site ${pedidoId} pago: venda ${vendaId}`, vendaId };
+    });
+  }
+  ctx.site.confirmar = confirmar;
+
+  async function conferirPedido(pedidoId) {
+    const p = await store.obter('pedidosSite', pedidoId);
+    if (!p || p.status === 'pago' || p.status === 'cancelado') return;
+    const api = await mp();
+    const r = await api.buscarPorReferencia(`site:${pedidoId}`);
+    const ok = (r.results || []).find((x) => x.status === 'approved');
+    if (ok) await confirmar(pedidoId, ok, 'conferência');
+  }
+
+  // Prazo vencido sem pagamento: libera o horário e passa o contato para a equipe como lead.
+  async function expirar(pedidoId, motivo = 'não pagou no prazo') {
+    await umPorVez(async () => {
+      const p = await store.obter('pedidosSite', pedidoId);
+      if (!p || p.status !== 'aguardando') return;
+      if (p.reserva?.agendamentoId) {
+        const ag = await store.obter('agendamentos', p.reserva.agendamentoId);
+        if (ag && ag.pedidoSiteId === pedidoId && ag.status === 'agendado') await store.apagar('agendamentos', p.reserva.agendamentoId, { usuario: SISTEMA });
+      }
+      const itens = p.itens.map((x) => x.nome).join(' + ');
+      const leadId = novoId();
+      if (motivo !== 'erro ao gerar o pagamento') {
+        await store.gravar('leads', leadId, () => ({
+          nome: p.nome, tel: p.tel, email: p.email, origem: 'Site', etapa: 'novo', temperatura: 'quente', clienteId: p.clienteId,
+          interesse: p.areas, criadoEm: agoraLocal().data, cadastradoPor: 'Site',
+          obs: `Começou uma compra no site e não concluiu o pagamento: ${itens} (R$ ${p.total.toFixed(2).replace('.', ',')}).`,
+          historico: [{ em: new Date().toISOString(), texto: `Lead criado (Site): pedido não pago (${motivo}).` }],
+        }), { usuario: SISTEMA, acao: 'lead de compra não concluída no site' });
+      }
+      await store.gravar('pedidosSite', pedidoId, (a) => ({ ...a, status: 'expirado', expiradoEm: new Date().toISOString(), motivo, ...(motivo !== 'erro ao gerar o pagamento' ? { leadId } : {}) }), { usuario: SISTEMA, acao: 'pedido do site expirou' });
+    });
+  }
+
+  async function rodadaPedidos() {
+    const { rows } = await db.query("select id, data from docs where col = 'pedidosSite' and data->>'status' = 'aguardando' limit 200");
+    for (const r of rows) {
+      try {
+        if (await segredos.ler('mp_token')) await conferirPedido(r.id);
+        const p = await store.obter('pedidosSite', r.id);
+        // 10 minutos de folga depois do prazo (Pix pode demorar um pouco para confirmar).
+        if (p?.status === 'aguardando' && new Date(p.expiraEm).getTime() + 10 * 60e3 < Date.now()) await expirar(r.id);
+      } catch { /* próxima rodada */ }
+    }
+  }
+  ctx.site.rodada = rodadaPedidos;
+  if (cfg.dataDir !== 'memory://') {
+    const t = setInterval(() => rodadaPedidos().catch(() => {}), 3 * 60e3);
+    t.unref?.();
+    app.addHook('onClose', async () => clearInterval(t));
+  }
+
+  // ---------- Já sou cliente: marcar a próxima sessão do pacote ----------
+  const sessoes = new Map(); // token -> { clienteId, expira }
+  const sessao = (tk) => {
+    const x = sessoes.get(String(tk || ''));
+    if (!x || x.expira < Date.now()) { sessoes.delete(String(tk || '')); return null; }
+    return x;
+  };
+
+  async function resumoCliente(clienteId) {
+    const [pacs, ags] = await Promise.all([listar('pacotes'), listar('agendamentos')]);
+    const meus = ags.filter((a) => a.clienteId === clienteId);
+    const hoje = agoraLocal().data;
+    const pacotes = pacs.filter((p) => p.clienteId === clienteId && p.status !== 'cancelado').map((p) => {
+      const feitas = meus.filter((a) => a.pacoteId === p.id && a.status === 'realizado').length + (+p.jaRealizadas || 0);
+      const marcadas = meus.filter((a) => a.pacoteId === p.id && ABERTO(a.status)).length;
+      const total = (+p.sessoes || 0) + (+p.extras || 0);
+      return { id: p.id, nome: p.nome, areas: (p.areas || []).map((id) => area(id)?.nome).filter(Boolean), feitas, total, disponiveis: Math.max(0, total - feitas - marcadas), duracao: duracaoDe(p.areas || []), vencido: !!(p.validade && p.validade < hoje) };
+    }).filter((p) => p.total - p.feitas > 0);
+    const prof = (id) => (store.config().profissionais || []).find((x) => x.id === id)?.nome || '';
+    const proximas = meus.filter((a) => a.data >= hoje && ABERTO(a.status)).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora))
+      .map((a) => ({ data: a.data, hora: a.hora, areas: (a.areas || []).map((id) => area(id)?.nome).filter(Boolean).join(', '), profissional: prof(a.profissionalId), status: a.status }));
+    return { pacotes, proximas };
+  }
+
+  app.post('/api/publico/site/cliente/entrar', limite(8), async (req, reply) => {
+    if (conf().agendamentoOnline !== true) return semAgenda(reply);
+    const cpf = soDig(req.body?.cpf); const nasc = String(req.body?.nasc || '');
+    if (!cpfValido(cpf) || !DATA_OK.test(nasc)) return reply.code(400).send({ erro: 'Confira o CPF e a data de nascimento.' });
+    const todas = await listar('clientes');
+    const c = todas.find((x) => soDig(x.cpf) === cpf && x.nasc === nasc) || todas.find((x) => soDig(x.resp?.cpf) === cpf && x.nasc === nasc);
+    if (!c) return reply.code(404).send({ erro: 'Não encontramos seu cadastro com esses dados. Fale com a clínica pelo WhatsApp.' });
+    const tk = token(24);
+    sessoes.set(tk, { clienteId: c.id, expira: Date.now() + 30 * 60e3 });
+    if (sessoes.size > 5000) for (const [k, v] of sessoes) if (v.expira < Date.now()) sessoes.delete(k);
+    return { token: tk, nome: String(c.nome || '').split(' ')[0], ...(await resumoCliente(c.id)) };
+  });
+
+  app.post('/api/publico/site/cliente/agendar', limite(10), async (req, reply) => {
+    if (conf().agendamentoOnline !== true) return semAgenda(reply);
+    const ss = sessao(req.body?.token);
+    if (!ss) return reply.code(401).send({ erro: 'Sua sessão terminou. Entre de novo com CPF e data de nascimento.' });
+    const { pacoteId, data, hora } = req.body || {};
+    if (!idValido(pacoteId) || !DATA_OK.test(data) || !HORA_OK.test(hora)) return reply.code(400).send({ erro: 'Escolha o pacote, o dia e o horário.' });
+    const r = await umPorVez(async () => {
+      const p = await store.obter('pacotes', pacoteId);
+      if (!p || p.clienteId !== ss.clienteId || p.status === 'cancelado') return { erro: 'Pacote não encontrado.', codigo: 404 };
+      const { pacotes } = await resumoCliente(ss.clienteId);
+      const info = pacotes.find((x) => x.id === pacoteId);
+      if (!info || info.disponiveis <= 0) return { erro: 'Todas as sessões deste pacote já estão marcadas ou feitas.', codigo: 409 };
+      if (info.vencido) return { erro: 'A validade deste pacote terminou. Fale com a clínica pelo WhatsApp.', codigo: 409 };
+      // Intervalo mínimo entre sessões da mesma área (o laser precisa do intervalo para funcionar).
+      const ags = (await listar('agendamentos')).filter((a) => a.pacoteId === pacoteId && OCUPA(a.status) && a.status !== 'cancelado');
+      const minDias = Math.max(0, +conf().intervaloMinDias || 0);
+      const perto = ags.find((a) => Math.abs((new Date(`${a.data}T12:00:00Z`) - new Date(`${data}T12:00:00Z`)) / 864e5) < minDias);
+      if (perto) return { erro: `Entre uma sessão e outra do mesmo pacote é preciso esperar pelo menos ${minDias} dias. Você já tem sessão em ${perto.data.split('-').reverse().join('/')}.`, codigo: 409 };
+      const livre = (await horariosDoDia(data, info.duracao)).find((x) => x.hora === hora);
+      if (!livre) return { erro: 'Esse horário acabou de ser ocupado. Escolha outro.', codigo: 409 };
+      const agId = novoId();
+      await store.gravar('agendamentos', agId, () => ({
+        tipo: 'sessao', clienteId: ss.clienteId, pacoteId, data, hora, duracao: info.duracao, status: 'agendado',
+        profissionalId: livre.profissionalId, salaId: livre.salaId, areas: p.areas || [], valor: null,
+        obs: 'Agendado pela própria cliente no site.', origem: 'site', criadoEm: new Date().toISOString(),
+      }), { usuario: SISTEMA, ip: req.ip, acao: 'agendamento pelo site' });
+      return { ok: true };
+    });
+    if (r.erro) return reply.code(r.codigo || 400).send({ erro: r.erro });
+    return { ok: true, ...(await resumoCliente(ss.clienteId)) };
+  });
+
+}

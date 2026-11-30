@@ -8,13 +8,20 @@ import estatico from '@fastify/static';
 import { ROOT } from './config.js';
 import { abrirBanco } from './db.js';
 import { criarStore } from './store.js';
-import { sessaoDaRequisicao } from './seguranca.js';
+import { sessaoDaRequisicao, token } from './seguranca.js';
+import { iniciarAgendador } from './copias.js';
 import { papelDoUsuario } from './permissions.js';
 import rotasAuth from './routes/auth.js';
 import rotasDados from './routes/dados.js';
 import rotasAdmin from './routes/admin.js';
 import rotasMigracao from './migracao.js';
 import rotasIntegracoes from './routes/integracoes.js';
+import rotasMercadoPago from './routes/mercadopago.js';
+import rotasNotas from './routes/notas.js';
+import rotasSite from './routes/site.js';
+import rotasFotos from './routes/fotos.js';
+import rotasPaginas, { NAO_INDEXAR } from './paginas.js';
+import { criarSegredos } from './segredos.js';
 
 // Rotas da API que não exigem login.
 const PUBLICAS = ['/api/estado', '/api/configurar', '/api/entrar', '/api/sair', '/api/publico/', '/api/webhooks/', '/api/saude'];
@@ -24,11 +31,31 @@ export async function criarApp(cfg) {
   const store = criarStore(db);
   await store.carregarConfig();
 
+  // Servidor na internet sem código de instalação definido: gera um e mostra no registro (log)
+  // enquanto ninguém configurou o sistema. Assim só quem tem acesso ao painel da hospedagem cria a administração.
+  if (cfg.producao && !cfg.codigoInstalacao) {
+    const { rows } = await db.query('select count(*)::int as n from usuarios');
+    if (rows[0].n === 0) {
+      cfg.codigoInstalacao = token(9);
+      console.log(`\n  CÓDIGO DE INSTALAÇÃO (use no primeiro acesso): ${cfg.codigoInstalacao}\n`);
+    }
+  }
+
   const app = Fastify({ logger: cfg.logger, bodyLimit: 5 * 1024 * 1024, trustProxy: cfg.trustProxy });
   app.decorate('db', db);
   app.decorate('store', store);
   app.decorateRequest('usuario', null);
-  app.addHook('onClose', async () => { await db.close(); });
+  const pararAgendador = cfg.dataDir === 'memory://' ? () => {} : iniciarAgendador(db, cfg, console);
+  app.addHook('onClose', async () => { pararAgendador(); await db.close(); });
+
+  // Atrás do proxy com HTTPS, quem chegar por http:// é mandado para https://.
+  if (cfg.trustProxy && cfg.publicUrl.startsWith('https://')) {
+    app.addHook('onRequest', async (req, reply) => {
+      if (req.headers['x-forwarded-proto'] === 'http' && req.url !== '/api/saude') {
+        return reply.redirect(`${cfg.publicUrl}${req.url}`, 301);
+      }
+    });
+  }
 
   // Guarda o corpo original (necessário para conferir a assinatura dos webhooks).
   app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
@@ -51,11 +78,20 @@ export async function criarApp(cfg) {
         frameAncestors: ["'none'"],
         formAction: ["'self'"],
         objectSrc: ["'none'"],
+        baseUri: ["'self'"],
         upgradeInsecureRequests: cfg.cookieSecure ? [] : null,
       },
     },
-    strictTransportSecurity: cfg.cookieSecure,
+    // HTTPS obrigatório por 1 ano no navegador (só quando o sistema está na internet com HTTPS).
+    strictTransportSecurity: cfg.cookieSecure ? { maxAge: 31536000, includeSubDomains: true, preload: true } : false,
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     crossOriginEmbedderPolicy: false,
+  });
+  // Recursos do aparelho que o site não usa ficam bloqueados.
+  app.addHook('onRequest', async (req, reply) => {
+    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
+    const url = req.url.split('?')[0];
+    if (NAO_INDEXAR.some((p) => url === p.replace(/\/$/, '') || url.startsWith(p))) reply.header('X-Robots-Tag', 'noindex, nofollow');
   });
 
   // Login obrigatório na API e proteção contra requisições forjadas de outros sites (CSRF).
@@ -84,20 +120,42 @@ export async function criarApp(cfg) {
     return reply.code(500).send({ erro: 'Erro interno. Tente de novo; se continuar, avise a administração.' });
   });
 
-  app.get('/api/saude', async () => ({ ok: true, banco: db.tipo }));
+  // Usado pela hospedagem e pelo monitor de disponibilidade: confere também o banco.
+  app.get('/api/saude', async (req, reply) => {
+    try {
+      await db.query('select 1');
+      return { ok: true, banco: db.tipo, versao: cfg.versao };
+    } catch {
+      return reply.code(503).send({ ok: false, erro: 'banco indisponível' });
+    }
+  });
 
-  const ctx = { db, cfg, store };
+  const segredos = criarSegredos(db, cfg);
+  app.decorate('segredos', segredos);
+  const ctx = { db, cfg, store, segredos, site: {} };
   await app.register(rotasAuth, ctx);
   await app.register(rotasDados, ctx);
   await app.register(rotasIntegracoes, ctx);
+  await app.register(async (sub) => rotasMercadoPago(sub, ctx));
+  await app.register(async (sub) => rotasSite(sub, ctx));
+  app.decorate('rodadaPedidosSite', () => ctx.site.rodada());
+  await app.register(async (sub) => rotasNotas(sub, ctx));
+  await app.register(async (sub) => rotasFotos(sub, ctx));
   await app.register(async (sub) => { await rotasAdmin(sub, ctx); await rotasMigracao(sub, ctx); });
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.
   app.addHook('onSend', async (req, reply, payload) => {
+    // Imagens da marca mudam pouco: o navegador guarda por 30 dias (site mais rápido).
+    if (req.url.startsWith('/marca/') && reply.statusCode === 200) reply.header('Cache-Control', 'public, max-age=2592000');
     if (!reply.getHeader('cache-control')) reply.header('Cache-Control', 'no-cache');
     return payload;
   });
-  await app.register(estatico, { root: path.join(ROOT, 'public'), index: ['index.html'], cacheControl: false });
+  // Endereço principal (/) = site da clínica; sistema da equipe em /sistema.
+  await app.register(estatico, { root: path.join(ROOT, 'public'), index: false, cacheControl: false });
+  await rotasPaginas(app, ctx);
+  app.get('/site.html', (req, reply) => reply.redirect('/', 301));
+  app.get('/sistema', (req, reply) => reply.sendFile('index.html'));
+  app.get('/index.html', (req, reply) => reply.redirect('/sistema'));
   app.get('/assinar/:token', (req, reply) => reply.sendFile('assinar.html'));
   app.get('/entrar', (req, reply) => reply.sendFile('entrar.html'));
 

@@ -14,16 +14,26 @@ if errorlevel 1 (
   exit /b 1
 )
 
-if not exist node_modules (
-  echo  Preparando o sistema pela primeira vez. Isso leva 1 ou 2 minutos...
+rem Instala (ou reinstala) os componentes quando faltam ou quando a versão nova traz componentes novos.
+set PRECISA=0
+if not exist node_modules set PRECISA=1
+if not exist node_modules\.versao-componentes set PRECISA=1
+if exist node_modules\.versao-componentes (
+  fc /b package-lock.json node_modules\.versao-componentes >nul 2>nul
+  if errorlevel 1 set PRECISA=1
+)
+if "%PRECISA%"=="1" (
+  echo  Preparando os componentes do sistema. Isso leva 1 ou 2 minutos...
   call npm ci --omit=dev --no-audit --no-fund
   if errorlevel 1 (
     echo  Nao foi possivel baixar os componentes. Confira a internet e tente de novo.
     pause
     exit /b 1
   )
+  copy /y package-lock.json node_modules\.versao-componentes >nul
 )
 
-start "" cmd /c "timeout /t 4 >nul & start http://localhost:3000"
+
+start "" cmd /c "timeout /t 4 >nul & start http://localhost:3000/sistema"
 node server\index.js
 pause

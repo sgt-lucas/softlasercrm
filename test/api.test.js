@@ -73,6 +73,13 @@ test('aplicadora não vê nem grava financeiro e configurações', async () => {
   assert.equal((await req('PUT', '/api/dados/agendamentos/a1', aplicadora, { data: '2026-12-01', hora: '10:00' })).statusCode, 200);
 });
 
+test('lista de espera: quem trabalha na agenda ou no comercial usa; confirmação fica no agendamento', async () => {
+  assert.equal((await req('PUT', '/api/dados/espera/e1', aplicadora, { clienteId: 'c1', dias: [1], periodos: ['m'], status: 'aguardando' })).statusCode, 200);
+  assert.equal((await req('PUT', '/api/dados/espera/e2', vendas, { clienteId: 'c2', status: 'aguardando' })).statusCode, 200);
+  assert.equal((await req('GET', '/api/dados', vendas)).json().colecoes.espera.length, 2);
+  assert.equal((await req('PATCH', '/api/dados/agendamentos/a1', aplicadora, { status: 'confirmado', confirmacaoEnviada: new Date().toISOString() })).statusCode, 200);
+});
+
 test('vendas não recebe dados de saúde e não os apaga ao salvar o cadastro', async () => {
   await req('PUT', '/api/dados/clientes/c1', admin, { nome: 'Maria', anamnese: { gestante: true }, medicamentos: 'X' });
   const d = (await req('GET', '/api/dados', vendas)).json();
@@ -174,4 +181,114 @@ test('cópia de segurança e importação', async () => {
   assert.equal(r.statusCode, 200);
   const d = (await req('GET', '/api/dados', admin)).json();
   assert.ok(d.colecoes.clientes.some((c) => c.id === 'imp1'));
+});
+
+test('cópias guardadas no servidor: fazer, baixar e restaurar', async () => {
+  assert.equal((await req('POST', '/api/admin/copias', vendas, {})).statusCode, 403, 'só a administração');
+  const c = (await req('POST', '/api/admin/copias', admin, {})).json();
+  assert.ok(c.id && c.registros > 0);
+  // Depois da cópia, cria um registro que deve sumir ao restaurar.
+  assert.equal((await req('PUT', '/api/dados/clientes/depois1', admin, { nome: 'Depois da cópia' })).statusCode, 200);
+  const baixada = await req('GET', `/api/admin/copias/${c.id}`, admin);
+  assert.equal(baixada.statusCode, 200);
+  assert.ok(!baixada.json().colecoes.clientes.some((x) => x.id === 'depois1'));
+  assert.equal((await req('POST', `/api/admin/copias/${c.id}/restaurar`, admin, {})).statusCode, 400, 'exige confirmação');
+  const r = await req('POST', `/api/admin/copias/${c.id}/restaurar`, admin, { confirmar: 'RESTAURAR' });
+  assert.equal(r.statusCode, 200);
+  const d = (await req('GET', '/api/dados', admin)).json();
+  assert.ok(!d.colecoes.clientes.some((x) => x.id === 'depois1'));
+  const lista = (await req('GET', '/api/admin/copias', admin)).json();
+  assert.ok(lista.copias.some((x) => x.motivo === 'antes de restaurar' && x.id === r.json().copiaAnterior));
+  const st = (await req('GET', '/api/admin/status', admin)).json();
+  assert.equal(st.https, true);
+  assert.ok(st.ultimaCopia);
+});
+
+test('fotos de antes e depois: só com acesso à anamnese, imagem conferida e apagada na anonimização', async () => {
+  await req('PUT', '/api/dados/clientes/ft1', admin, { nome: 'Foto Teste', tel: '61988887777' });
+  const jpg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9]).toString('base64');
+  assert.equal((await req('POST', '/api/fotos', vendas, { clienteId: 'ft1', imagem: jpg })).statusCode, 403, 'vendas não tem anamnese');
+  assert.equal((await req('POST', '/api/fotos', admin, { clienteId: 'ft1', imagem: 'data:image/jpeg;base64,' + Buffer.from('<svg>').toString('base64') })).statusCode, 400, 'conteúdo que não é imagem');
+  const r = await req('POST', '/api/fotos', aplicadora, { clienteId: 'ft1', imagem: jpg, data: '2026-11-29', momento: 'antes', legenda: 'axila direita' });
+  assert.equal(r.statusCode, 200, r.body);
+  const id = r.json().id;
+  const g = await req('GET', `/api/fotos/${id}`, aplicadora);
+  assert.equal(g.statusCode, 200);
+  assert.equal(g.headers['content-type'], 'image/jpeg');
+  assert.equal((await req('GET', `/api/fotos/${id}`, vendas)).statusCode, 403);
+  const dv = (await req('GET', '/api/dados', vendas)).json();
+  assert.equal(dv.colecoes.fotos.length, 0, 'vendas não recebe nem os dados das fotos');
+  const da = (await req('GET', '/api/dados', admin)).json();
+  assert.equal(da.colecoes.fotos.find((f) => f.id === id).momento, 'antes');
+  assert.equal(da.colecoes.fotosArquivos, undefined, 'imagens não vêm no carregamento');
+  assert.equal((await req('PUT', `/api/dados/fotosArquivos/${id}`, vendas, { dados: 'x' })).statusCode, 403);
+  const cp = (await req('GET', '/api/admin/backup', admin)).json();
+  assert.ok(cp.colecoes.fotosArquivos.some((f) => f.id === id), 'a imagem entra na cópia de segurança');
+  await req('POST', '/api/admin/lgpd/clientes/ft1/anonimizar', admin, { confirmar: 'ANONIMIZAR' });
+  assert.equal((await req('GET', `/api/fotos/${id}`, admin)).statusCode, 404);
+  assert.ok(!(await req('GET', '/api/dados', admin)).json().colecoes.fotos.some((f) => f.id === id));
+});
+
+test('créditos da cliente: vendas lança e usa; aplicadora não mexe', async () => {
+  assert.equal((await req('PUT', '/api/dados/creditos/cr1', vendas, { clienteId: 'c1', valor: 50, tipo: 'indicacao', indicadaId: 'c2' })).statusCode, 200);
+  assert.equal((await req('PUT', '/api/dados/creditos/cr2', aplicadora, { clienteId: 'c1', valor: 999, tipo: 'manual' })).statusCode, 403);
+  assert.equal((await req('GET', '/api/dados', aplicadora)).json().colecoes.creditos.length, 1, 'aplicadora vê o saldo na ficha (módulo clientes)');
+});
+
+test('LGPD: exportar e anonimizar cliente', async () => {
+  await req('PUT', '/api/dados/clientes/lg1', admin, { nome: 'Maria Titular', cpf: '123.456.789-00', tel: '61999990000', email: 'm@x.com', anamnese: { gestante: false }, origem: 'Instagram' });
+  await req('PUT', '/api/dados/vendas/lgv1', admin, { clienteId: 'lg1', total: 900, contrato: { status: 'assinado', assinadoEm: '2026-11-01', nomeAssinante: 'Maria Titular', cpfAssinante: '123', assinatura: 'data:image/png;base64,AAA', texto: 'contrato com nome' } });
+  await req('PUT', '/api/dados/pagamentos/lgp1', admin, { clienteId: 'lg1', valor: 300, status: 'pendente', vencimento: '2026-12-01' });
+  const ex = await req('GET', '/api/admin/lgpd/clientes/lg1', admin);
+  assert.equal(ex.statusCode, 200);
+  assert.equal(ex.json().cliente.cpf, '123.456.789-00');
+  assert.equal(ex.json().registros.vendas.length, 1);
+  assert.equal((await req('GET', '/api/admin/lgpd/clientes/lg1', vendas)).statusCode, 403);
+  const semConf = await req('POST', '/api/admin/lgpd/clientes/lg1/anonimizar', admin, { confirmar: 'ANONIMIZAR' });
+  assert.equal(semConf.statusCode, 409, 'parcela em aberto pede confirmação extra');
+  const an = await req('POST', '/api/admin/lgpd/clientes/lg1/anonimizar', admin, { confirmar: 'ANONIMIZAR', forcar: true });
+  assert.equal(an.statusCode, 200);
+  const d = (await req('GET', '/api/dados', admin)).json();
+  const c = d.colecoes.clientes.find((x) => x.id === 'lg1');
+  assert.equal(c.nome, 'Cliente anonimizada');
+  assert.equal(c.cpf, undefined);
+  assert.equal(c.origem, 'Instagram');
+  const v = d.colecoes.vendas.find((x) => x.id === 'lgv1');
+  assert.equal(v.total, 900);
+  assert.equal(v.contrato.assinatura, undefined);
+  assert.equal(v.contrato.status, 'assinado');
+  const h = (await req('GET', '/api/admin/historico?limite=500', admin)).json();
+  assert.ok(h.some((x) => x.acao === 'anonimizou a cliente (LGPD)'));
+});
+
+test('saúde confere o banco', async () => {
+  const r = await app.inject({ method: 'GET', url: '/api/saude' });
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.json().ok, true);
+});
+
+test('servidor na internet exige código de instalação no primeiro acesso', async () => {
+  const outro = await criarApp(lerConfig({ databaseUrl: '', dataDir: 'memory://', logger: false, codigoInstalacao: 'codigo-secreto' }));
+  try {
+    const e = (await outro.inject({ method: 'GET', url: '/api/estado' })).json();
+    assert.equal(e.pedeCodigo, true);
+    const sem = await outro.inject({ method: 'POST', url: '/api/configurar', headers: H, payload: { nome: 'X', login: 'xx1', senha: 'umaSenhaBoa1' } });
+    assert.equal(sem.statusCode, 403);
+    const com = await outro.inject({ method: 'POST', url: '/api/configurar', headers: H, payload: { nome: 'X', login: 'xx1', senha: 'umaSenhaBoa1', codigo: 'codigo-secreto' } });
+    assert.equal(com.statusCode, 200);
+  } finally {
+    await outro.close();
+  }
+});
+
+test('senhas comuns são recusadas', async () => {
+  const outro = await criarApp(lerConfig({ databaseUrl: '', dataDir: 'memory://', logger: false, codigoInstalacao: '' }));
+  try {
+    for (const senha of ['softlaser123', '1234567890', 'Senha@2026']) {
+      const r = await outro.inject({ method: 'POST', url: '/api/configurar', headers: H, payload: { nome: 'X', login: 'xx2', senha } });
+      assert.equal(r.statusCode, 400, senha);
+    }
+  } finally {
+    await outro.close();
+  }
 });

@@ -51,14 +51,17 @@
     setTimeout(() => { agendado = false; const l = [...pendentes]; pendentes.clear(); l.forEach(avisar); }, 30);
   }
 
-  function aplicar(col, id, data) {
+  // imediato = gravação feita nesta tela: avisa na hora, para a tela já mostrar o dado novo
+  // assim que o "salvar" termina (sem isso a tela se redesenhava ainda com o dado antigo).
+  function aplicar(col, id, data, imediato) {
     if (col === "config") {
       if (id !== "clinica") return;
-      config = data; temConfig = data != null; avisarDepois("config"); return;
+      config = data; temConfig = data != null;
+    } else {
+      const m = cols[col] || (cols[col] = new Map());
+      if (data == null) m.delete(id); else m.set(id, data);
     }
-    const m = cols[col] || (cols[col] = new Map());
-    if (data == null) m.delete(id); else m.set(id, data);
-    avisarDepois(col);
+    if (imediato) { pendentes.delete(col); avisar(col); } else avisarDepois(col);
   }
 
   async function carregarTudo() {
@@ -99,9 +102,9 @@
     const url = `/api/dados/${encodeURIComponent(col)}/${encodeURIComponent(id)}`;
     return {
       id,
-      async set(data) { const j = await api("PUT", url, data); aplicar(col, id, j.data); },
-      async update(data) { const j = await api("PATCH", url, data); aplicar(col, id, j.data); },
-      async delete() { await api("DELETE", url); aplicar(col, id, null); },
+      async set(data) { const j = await api("PUT", url, data); aplicar(col, id, j.data, true); },
+      async update(data) { const j = await api("PATCH", url, data); aplicar(col, id, j.data, true); },
+      async delete() { await api("DELETE", url); aplicar(col, id, null, true); },
     };
   }
 
