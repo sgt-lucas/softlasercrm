@@ -60,6 +60,8 @@ export default async function rotasSite(app, ctx) {
   };
   const area = (id) => (store.config().areas || []).find((a) => a.id === id);
   const listar = async (col) => (await store.listar(col)).map((r) => ({ id: r.id, ...r.data }));
+  // Só os documentos com campo = valor (a agenda tem centenas de milhares de sessões: nunca ler tudo).
+  const listarPor = async (col, campo, valor) => (await store.listarPor(col, campo, valor)).map((r) => ({ id: r.id, ...r.data }));
   const SISTEMA = { id: null, nome: 'Site' };
 
   // Uma operação de reserva por vez: evita duas clientes pegarem o mesmo horário ao mesmo tempo.
@@ -89,7 +91,7 @@ export default async function rotasSite(app, ctx) {
     const diasAFrente = Math.floor(limiteMin / 1440);
     const primeiroDia = somarDias(agora.data, diasAFrente);
     if (data < primeiroDia || data > somarDias(agora.data, Math.max(1, +s.diasAgenda || 30))) return [];
-    const [agendamentos, bloqueios] = await Promise.all([listar('agendamentos'), listar('bloqueios')]);
+    const [agendamentos, bloqueios] = await Promise.all([listarPor('agendamentos', 'data', data), listar('bloqueios')]);
     return livresNoDia({
       config: store.config(), agendamentos, bloqueios, data, dur,
       passo: Math.max(10, +s.passoMinutos || 30),
@@ -416,7 +418,7 @@ export default async function rotasSite(app, ctx) {
   };
 
   async function resumoCliente(clienteId) {
-    const [pacs, ags] = await Promise.all([listar('pacotes'), listar('agendamentos')]);
+    const [pacs, ags] = await Promise.all([listarPor('pacotes', 'clienteId', clienteId), listarPor('agendamentos', 'clienteId', clienteId)]);
     const meus = ags.filter((a) => a.clienteId === clienteId);
     const hoje = agoraLocal().data;
     const pacotes = pacs.filter((p) => p.clienteId === clienteId && p.status !== 'cancelado').map((p) => {
@@ -458,7 +460,7 @@ export default async function rotasSite(app, ctx) {
       if (!info || info.disponiveis <= 0) return { erro: 'Todas as sessões deste pacote já estão marcadas ou feitas.', codigo: 409 };
       if (info.vencido) return { erro: 'A validade deste pacote terminou. Fale com a clínica pelo WhatsApp.', codigo: 409 };
       // Intervalo mínimo entre sessões da mesma área (o laser precisa do intervalo para funcionar).
-      const ags = (await listar('agendamentos')).filter((a) => a.pacoteId === pacoteId && OCUPA(a.status) && a.status !== 'cancelado');
+      const ags = (await listarPor('agendamentos', 'pacoteId', pacoteId)).filter((a) => a.pacoteId === pacoteId && OCUPA(a.status) && a.status !== 'cancelado');
       const minDias = Math.max(0, +conf().intervaloMinDias || 0);
       const perto = ags.find((a) => Math.abs((new Date(`${a.data}T12:00:00Z`) - new Date(`${data}T12:00:00Z`)) / 864e5) < minDias);
       if (perto) return { erro: `Entre uma sessão e outra do mesmo pacote é preciso esperar pelo menos ${minDias} dias. Você já tem sessão em ${perto.data.split('-').reverse().join('/')}.`, codigo: 409 };
