@@ -138,6 +138,15 @@ test('aviso com assinatura errada é recusado; aviso válido dá baixa consultan
   // Repetir o aviso não muda nada.
   const de_novo = await app.inject({ method: 'POST', url: '/api/webhooks/mercadopago?data.id=901&type=payment', payload: corpo, headers: { 'x-signature': `ts=${ts},v1=${v1}`, 'x-request-id': 'r1' } });
   assert.match(de_novo.json().resultado, /já estava paga/);
+  // "Simular notificação" do painel do MP manda um id que não existe: responde 200 sem dar baixa.
+  const v2 = crypto.createHmac('sha256', 'segredo-aviso').update(`id:123456;request-id:r2;ts:${ts};`).digest('hex');
+  const sim = await app.inject({ method: 'POST', url: '/api/webhooks/mercadopago?data.id=123456&type=payment', payload: { type: 'payment', data: { id: '123456' } }, headers: { 'x-signature': `ts=${ts},v1=${v2}`, 'x-request-id': 'r2' } });
+  assert.equal(sim.statusCode, 200);
+  assert.match(sim.json().resultado, /não encontrado/);
+  // Teste do painel sem data.id na URL: o manifesto vai sem o id.
+  const v3 = crypto.createHmac('sha256', 'segredo-aviso').update(`request-id:r3;ts:${ts};`).digest('hex');
+  const t = await app.inject({ method: 'POST', url: '/api/webhooks/mercadopago', payload: { action: 'test.created', type: 'test', id: '123456', data: { id: '123456' } }, headers: { 'x-signature': `ts=${ts},v1=${v3}`, 'x-request-id': 'r3' } });
+  assert.equal(t.statusCode, 200, t.body);
 });
 
 test('pagamento pendente não dá baixa; conferência manual acha o pago', async () => {
