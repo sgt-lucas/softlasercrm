@@ -82,6 +82,7 @@ const FORMAS = [
   ['debito', ['debito']],
   ['credito', ['credito', 'cartao', 'visa', 'master', 'elo', 'amex', 'hiper']],
   ['dinheiro', ['dinheiro', 'especie']],
+  ['pix', ['transferencia', 'ted', 'doc']],
 ];
 export function formaPagamento(v) {
   const n = norm(v);
@@ -93,7 +94,7 @@ function statusParcela(v, pagoEm) {
   const n = norm(v);
   if (/cancel|estorn|excluid/.test(n)) return 'cancelado';
   if (/^(pago|paga|quitad|recebid|liquidad|baixad|confirmad|faturad)/.test(n) || n === 'sim') return 'pago';
-  if (/abert|pendente|vencid|atras|aguard|avencer|inadimpl|naopago/.test(n)) return 'pendente';
+  if (/abert|pendente|vencid|atras|aguard|avencer|inadimpl|naopag|agendad/.test(n)) return 'pendente';
   return pagoEm ? 'pago' : 'pendente';
 }
 const ETAPAS = [
