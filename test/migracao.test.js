@@ -296,3 +296,33 @@ test('vendas: venda sem pacote (cancelada) entra só como venda, com o valor tot
   assert.equal(p.statusCode, 200, p.body);
   assert.equal((await todos('pagamentos')).find((x) => x.vendaId === v.id)?.valor, 400);
 });
+
+test('equipe: cria colaboradoras (inclusive inativas), completa quem já existe e as vendas acham a vendedora', async () => {
+  const arq = csv([
+    'Código;Nome;Cargo;Realiza serviços;Ativo;Unidade;CPF;Celular;E-mail;Nascimento;Admissão',
+    '7;Vera Vendas;Consultor;Não;Sim;Soft;;(11) 94444-0000;;;',
+    '8;Walquíria Antiga;Consultor;Não;Não;(não está mais no cadastro);;;;;',
+    '9;Gina Aplicadora;Profissional;Sim;Sim;Soft;;;gina@exemplo.com;;01/02/2024',
+    ';ENCAIXE;Agenda extra;;Não;;;;;;',
+  ].join('\n'));
+  const r = await req('POST', '/api/admin/migracao', { arquivo: arq, nome: 'colaboradores.csv', tipo: 'equipe', aplicar: true });
+  assert.equal(r.statusCode, 200, r.body);
+  const eq = (await req('GET', '/api/dados')).json().config.profissionais;
+  assert.equal(eq.filter((p) => p.nome === 'Vera Vendas').length, 1, 'não duplica quem já existe');
+  assert.equal(eq.find((p) => p.nome === 'Vera Vendas').dados.tel, '(11) 94444-0000');
+  const w = eq.find((p) => p.nome === 'Walquíria Antiga');
+  assert.equal(w.ativo, false);
+  assert.equal(w.funcao, 'vendas');
+  assert.equal(eq.find((p) => p.nome === 'Gina Aplicadora').funcao, 'aplicadora');
+  assert.equal(eq.find((p) => p.nome === 'Gina Aplicadora').dados.admissao, '2024-02-01');
+  assert.equal(eq.find((p) => p.nome === 'ENCAIXE').funcao, 'agenda');
+  const v = await req('POST', '/api/admin/migracao', { arquivo: csv('Código da venda;Data da venda;Cliente;Celular;Pacote;Sessões contratadas;Valor do item;Vendedora;Situação;Contrato assinado?;Termo de ciência assinado?\nV900;01/03/2025;Rita Pendente;(11) 93210-0000;Axila 10 sessões;10;900;WALQUÍRIA ANTIGA;Faturada;Não;Sim\nV901;01/03/2025;Rita Pendente;(11) 93210-0000;Buço;5;300;Vera Vendas;Faturada;Sim;Sim\n'), nome: 'v.csv', tipo: 'vendas', criarClientes: true, aplicar: true });
+  assert.equal(v.statusCode, 200, v.body);
+  assert.ok(!v.json().relatorio.avisos.some((a) => /não está na equipe/.test(a.motivo)), 'vendedora inativa é achada');
+  const vs = await todos('vendas');
+  const p = vs.find((x) => x.codigoAntigo === 'V900');
+  assert.equal(p.contrato.status, 'pendente');
+  assert.match(p.contrato.obs, /contrato/);
+  assert.equal(vs.find((x) => x.codigoAntigo === 'V901').contrato.status, 'assinado');
+  assert.equal((await todos('pacotes')).find((x) => x.vendaId === p.id).vendedorId, w.id);
+});
