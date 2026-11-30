@@ -120,8 +120,9 @@ export default async function rotasMercadoPago(app, ctx) {
     const id = String(b.data?.id || q['data.id'] || q.id || '');
     const cab = { 'x-request-id': req.headers['x-request-id'], 'user-agent': req.headers['user-agent'] };
     const segredo = await segredos.ler('mp_webhook_segredo');
-    if (segredo && !avisoAutentico(segredo, req.headers, q['data.id'] || id)) {
-      await registrarEvento(false, 'assinatura inválida', b, cab);
+    // O manifesto da assinatura usa só o data.id da URL; quando ele não vem na URL (ex.: teste do painel), fica de fora.
+    if (segredo && !avisoAutentico(segredo, req.headers, q['data.id'])) {
+      await registrarEvento(false, `assinatura inválida (${req.headers['x-signature'] ? 'assinatura não confere: confira a assinatura secreta' : 'aviso sem assinatura'}; data.id na URL: ${q['data.id'] ? 'sim' : 'não'})`, b, cab);
       return reply.code(401).send({ erro: 'Assinatura inválida.' });
     }
     if (!id || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) { await registrarEvento(true, `ignorado (${tipo || 'sem tipo'})`, b, cab); return { ok: true }; }
