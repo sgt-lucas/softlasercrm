@@ -613,7 +613,7 @@ const ACOES_EXTRAS={
   nfCertDel:async()=>{try{await SL.api("DELETE","/api/admin/nfse/certificado");toast("Certificado removido");S._ativas=null;S.nfse=null;S._carregNfse=false;render()}catch(e){toast(e.userMessage||"Falhou")}},
   nfCfgSalvar:async()=>{const d={};document.querySelectorAll("#nfCfgForm [name]").forEach(el=>{d[el.name]=el.value});
     if(d.ambiente==="producao"&&nfAmb()!=="producao"&&!confirm("Mudar para Produção? A partir daqui as notas emitidas valem de verdade."))return;
-    try{await SL.api("PUT","/api/admin/nfse",d);toast("Dados da nota salvos");S.nfse=null;S._carregNfse=false}catch(e){toast(e.userMessage||"Não foi possível salvar")}},
+    try{await SL.api("PUT","/api/admin/nfse",d);toast("Dados da nota salvos");S._ativas=null;S.nfse=null;S._carregNfse=false;render()}catch(e){toast(e.userMessage||"Não foi possível salvar")}},
   nfEmitir:d=>{const p=S.pags.find(x=>x.id===d.id);if(!p)return;const c=cli(p.clienteId)||{};const cf=S.config.nfse||{};
     openModal({title:nfAmb()==="producao"?"Emitir nota fiscal":"Emitir nota de TESTE",submit:"Emitir",body:`<p style="margin:0"><b>${esc(c.nome||"")}</b>${c.cpf?` · CPF ${esc(c.cpf)}`:""}</p>
       ${fld("ne_v","Valor da nota",`<input type="number" step="0.01" min="0.01" id="ne_v" name="valor" value="${esc(p.valorRecebidoGateway||p.valor)}">`)}
