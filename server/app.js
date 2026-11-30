@@ -2,6 +2,7 @@
 import path from 'node:path';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
+import compress from '@fastify/compress';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import estatico from '@fastify/static';
@@ -64,6 +65,8 @@ export async function criarApp(cfg) {
     try { done(null, JSON.parse(body)); } catch (e) { e.statusCode = 400; done(e); }
   });
 
+  // Compacta as respostas (os dados da clínica chegam a dezenas de MB sem isso). O ao vivo (SSE) fica de fora.
+  await app.register(compress, { global: true, threshold: 2048, encodings: ['br', 'gzip', 'deflate'], brotliOptions: { params: { 1: 4 } } });
   await app.register(cookie);
   await app.register(rateLimit, { global: false });
   await app.register(helmet, {

@@ -3,7 +3,7 @@
 /* ---------- utilidades ---------- */
 const $=(s,r=document)=>r.querySelector(s);
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const BRL=n=>(Number(n)||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const _fmtBRL=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});const BRL=n=>_fmtBRL.format(Number(n)||0);
 const pad=n=>String(n).padStart(2,"0");
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parseYmd=s=>{const[a,b,c]=String(s).split("-").map(Number);return new Date(a,(b||1)-1,c||1)};
@@ -100,15 +100,19 @@ const S={db:null,dbState:"loading",readOnly:false,
   cliSearch:"",cliFil:"",cliOri:"",selCli:null,cliTab:"resumo",
   pagStatus:"abertos",pagForma:"",pagQ:"",pkgFilter:"ativos",vdTab:"vendas",cxTroco:null,pagDt:"venc",pagDe:"",pagAte:"",pagSel:[],ldEt:"",ldTemp:"",ldOri:"",ldPer:"",vdMes:today().slice(0,7),vdSt:"",vdVend:"",vdQ:"",cfgDraft:null,slow:false};
 
-const cli=id=>S.clientes.find(c=>c.id===id);
+/* Índices em memória: com dezenas de milhares de parcelas e sessões, procurar item a item travaria a tela.
+   Cada lista (S.pags, S.ags…) é trocada por uma nova a cada mudança, então o índice se refaz sozinho. */
+const _indices=new WeakMap();
+function grupo(arr,campo){let m=_indices.get(arr);if(!m){m={};_indices.set(arr,m)}let g=m[campo];if(!g){g=new Map();for(const x of arr){const k=x[campo];let l=g.get(k);if(!l){l=[];g.set(k,l)}l.push(x)}m[campo]=g}return g}
+const cli=id=>grupo(S.clientes,"id").get(id)?.[0];
 const prof=id=>S.config.profissionais.find(p=>p.id===id);
 const sala=id=>S.config.salas.find(p=>p.id===id);
 const area=id=>S.config.areas.find(p=>p.id===id);
 const areasTxt=ids=>(ids||[]).map(i=>area(i)?.nome||"Área removida").join(", ")||"—";
 const byHora=(a,b)=>(a.data+a.hora).localeCompare(b.data+b.hora);
-const realizadas=p=>S.ags.filter(a=>a.pacoteId===p.id&&a.status==="realizado").length+(+p.jaRealizadas||0);
+const realizadas=p=>(grupo(S.ags,"pacoteId").get(p.id)||[]).filter(a=>a.status==="realizado").length+(+p.jaRealizadas||0);
 const totalSes=p=>(Number(p.sessoes)||0)+(+p.extras||0);
-const reservadas=p=>S.ags.filter(a=>a.pacoteId===p.id&&(ABERTO(a.status))).length;
+const reservadas=p=>(grupo(S.ags,"pacoteId").get(p.id)||[]).filter(a=>(ABERTO(a.status))).length;
 const saldo=p=>totalSes(p)-realizadas(p);
 const pacoteAtivo=p=>p.status!=="cancelado"&&saldo(p)>0;
 const pagStatus=p=>p.status==="pendente"&&p.vencimento&&p.vencimento<today()?"vencido":p.status;
@@ -141,21 +145,21 @@ const semContrato=()=>[...S.vendas.filter(v=>v.status!=="cancelada"&&v.contrato&
 const TIPO_VENDA={nova:"Nova",renovacao:"Renovação",migracao:"Migração"};
 const VST={pendente:"Pendente de pagamento",faturada:"Em pagamento",quitada:"Quitada",cancelada:"Cancelada"};
 const VST_PILL={pendente:"pendente",faturada:"confirmado",quitada:"realizado",cancelada:"cancelado"};
-const venda=id=>S.vendas.find(v=>v.id===id);
-const pacsVenda=v=>S.pacotes.filter(p=>p.vendaId===v.id);
-const pagsVenda=v=>S.pags.filter(p=>p.vendaId===v.id&&p.status!=="cancelado");
+const venda=id=>(grupo(S.vendas,"id").get(id)||[]).find(v=>true);
+const pacsVenda=v=>(grupo(S.pacotes,"vendaId").get(v.id)||[]).filter(p=>true);
+const pagsVenda=v=>(grupo(S.pags,"vendaId").get(v.id)||[]).filter(p=>p.status!=="cancelado");
 const vendaDesc=v=>(v.itens&&v.itens.length?v.itens.map(i=>i.nome):pacsVenda(v).map(p=>p.nome)).join(" + ")||"Venda";
 function vendaStatus(v){if(v.status==="cancelada")return"cancelada";const ps=pagsVenda(v);const r=ps.filter(recebido).length;return!ps.length||r===ps.length?"quitada":r?"faturada":"pendente"}
-function pagoPacote(p){let v=S.pags.filter(x=>x.pacoteId===p.id&&recebido(x)).reduce((s,x)=>s+(+x.valor||0),0);if(p.vendaId){const vd=venda(p.vendaId);if(vd&&+vd.total)v+=pagsVenda(vd).filter(recebido).reduce((s,x)=>s+(+x.valor||0),0)*(+p.valor||0)/(+vd.total)}return Math.round(v*100)/100}
+function pagoPacote(p){let v=(grupo(S.pags,"pacoteId").get(p.id)||[]).filter(x=>recebido(x)).reduce((s,x)=>s+(+x.valor||0),0);if(p.vendaId){const vd=venda(p.vendaId);if(vd&&+vd.total)v+=pagsVenda(vd).filter(recebido).reduce((s,x)=>s+(+x.valor||0),0)*(+p.valor||0)/(+vd.total)}return Math.round(v*100)/100}
 const qtdVendas=l=>new Set(l.map(p=>p.vendaId||p.id)).size;
 function vendasLista(){const out=S.vendas.map(v=>({k:"v",id:v.id,data:v.data||v.criadoEm||"",clienteId:v.clienteId,desc:vendaDesc(v),vends:[...new Set(((v.itens&&v.itens.length)?v.itens:pacsVenda(v)).map(i=>i.vendedorId).filter(Boolean))],total:+v.total||0,st:vendaStatus(v),tipo:v.tipoVenda||"nova",contrato:v.contrato}));
-  S.pacotes.filter(p=>!p.vendaId).forEach(p=>{const pg=S.pags.filter(x=>x.pacoteId===p.id&&x.status!=="cancelado");const r=pg.filter(recebido).length;out.push({k:"p",id:p.id,data:p.criadoEm||"",clienteId:p.clienteId,desc:p.nome,vends:p.vendedorId?[p.vendedorId]:[],total:+p.valor||0,st:p.status==="cancelado"?"cancelada":!pg.length||r===pg.length?"quitada":r?"faturada":"pendente",tipo:"nova",contrato:p.contrato})});
+  S.pacotes.filter(p=>!p.vendaId).forEach(p=>{const pg=(grupo(S.pags,"pacoteId").get(p.id)||[]).filter(x=>x.status!=="cancelado");const r=pg.filter(recebido).length;out.push({k:"p",id:p.id,data:p.criadoEm||"",clienteId:p.clienteId,desc:p.nome,vends:p.vendedorId?[p.vendedorId]:[],total:+p.valor||0,st:p.status==="cancelado"?"cancelada":!pg.length||r===pg.length?"quitada":r?"faturada":"pendente",tipo:"nova",contrato:p.contrato})});
   return out.sort((a,b)=>b.data.localeCompare(a.data))}
 function contratoTextoVenda(v){const ps=pacsVenda(v).filter(p=>p.status!=="cancelado");const pgs=pagsVenda(v).sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||""));const forma=pgs[0]?.forma;
   const pag=pgs.length>1?`${pgs.length} parcelas (${FORMAS[forma]||"a definir"}), a primeira de ${BRL(pgs[0].valor)} em ${fmtDate(pgs[0].vencimento)}`:pgs.length?`à vista via ${FORMAS[forma]||"a definir"} em ${fmtDate(pgs[0].vencimento)}`:"conforme combinado";
   const fake={clienteId:v.clienteId,sessoes:ps.reduce((s,p)=>s+(+p.sessoes||0),0),areas:[...new Set(ps.flatMap(p=>p.areas||[]))],nome:ps.map(p=>`${p.nome}`).join("; "),valor:+v.total||0,validade:v.validade,id:"_v"};
   return contratoTexto(fake).replace("__PAG__",pag)}
-const semAgendamento=()=>{const t=today();return S.clientes.filter(c=>S.pacotes.some(p=>p.clienteId===c.id&&pacoteAtivo(p)&&(!p.validade||p.validade>=t))&&!S.ags.some(a=>a.clienteId===c.id&&a.data>=t&&(ABERTO(a.status))))};
+const semAgendamento=()=>{const t=today();return S.clientes.filter(c=>(grupo(S.pacotes,"clienteId").get(c.id)||[]).some(p=>pacoteAtivo(p)&&(!p.validade||p.validade>=t))&&!(grupo(S.ags,"clienteId").get(c.id)||[]).some(a=>a.data>=t&&(ABERTO(a.status))))};
 /* avança a etapa do lead ligado à cliente; nunca volta etapa, exceto quando forçado */
 async function syncLead(clienteId,etapa,nota){const l=S.leads.find(x=>x.clienteId===clienteId&&x.etapa!=="descartado"&&x.etapa!=="convertido")||(etapa==="convertido"?S.leads.find(x=>x.clienteId===clienteId&&x.etapa!=="convertido"):null);if(!l)return;
   if(ETAPA_IDX[etapa]<=ETAPA_IDX[l.etapa||"novo"]&&l.etapa!=="descartado")return;
@@ -165,7 +169,7 @@ async function syncLead(clienteId,etapa,nota){const l=S.leads.find(x=>x.clienteI
 async function clienteDoLead(l){if(l.clienteId&&cli(l.clienteId))return l.clienteId;
   const id=await save("clientes",null,{nome:l.nome,tel:l.tel||"",email:l.email||"",origem:l.origem||"",criadoEm:today(),prospect:true,leadId:l.id,obs:l.obs||""});
   if(id)await patch("leads",l.id,{clienteId:id});return id}
-function contratoTexto(p){const c=cli(p.clienteId)||{};const pgs=p.id==="_v"?[]:S.pags.filter(x=>x.pacoteId===p.id).sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||""));
+function contratoTexto(p){const c=cli(p.clienteId)||{};const pgs=p.id==="_v"?[]:(grupo(S.pags,"pacoteId").get(p.id)||[]).filter(x=>true).sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||""));
   const forma=pgs[0]?.forma;const pag=pgs.length>1?`${pgs.length} parcelas de ${BRL(pgs[pgs.length-1].valor)} (${FORMAS[forma]||"a definir"}), a primeira em ${fmtDate(pgs[0].vencimento)}`:pgs.length?`à vista via ${FORMAS[forma]||"a definir"} em ${fmtDate(pgs[0].vencimento)}`:(p.id==="_v"?"__PAG__":"conforme combinado");
   const rp=menor(c)&&c.resp?.nome?c.resp:null;const map={clinica:S.config.nome||"Soft Laser",cliente:rp?`${c.nome||""}, menor de idade, neste ato representada por ${rp.nome}${rp.parentesco?" ("+rp.parentesco+")":""}`:(c.nome||""),cpf:rp?(rp.cpf||"não informado"):(c.cpf||"não informado"),responsavel:rp?rp.nome:"",sessoes:p.sessoes,areas:areasTxt(p.areas),pacote:p.nome,valor:BRL(p.valor),pagamento:pag,validade:fmtDate(p.validade),data:parseYmd(today()).toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"})};
   return String(S.config.contratoTexto||CONTRATO_PADRAO).replace(/\{(\w+)\}/g,(m,k)=>k in map?String(map[k]):m)}
@@ -187,7 +191,7 @@ const saldoConta=c=>(+c.saldoInicial||0)+movimentos(c.id).reduce((s,m)=>s+m.valo
 const CUSTOS=()=>S.config.custosDiretos&&S.config.custosDiretos.length?S.config.custosDiretos:CUSTOS_DIRETOS;
 const fimMes=m=>`${m}-${pad(new Date(+m.slice(0,4),+m.slice(5,7),0).getDate())}`;
 const noPer=(d,de,ate)=>!!d&&d.slice(0,10)>=de&&d.slice(0,10)<=ate;
-const pacote=id=>S.pacotes.find(p=>p.id===id);
+const pacote=id=>(grupo(S.pacotes,"id").get(id)||[]).find(p=>true);
 const valorSessao=a=>{if(a.pacoteId){const p=pacote(a.pacoteId);return p?Math.round((+p.valor||0)/(+p.sessoes||1)*100)/100:0}return +(a.valor??priceOf(a.areas||[]))||0};
 const baseComissao=()=>S.config.comissaoBase==="recebido"?"recebido":"venda";
 function comissaoCalc(m,de,ate){let itens;const tipo=funcaoOf(m)==="aplicadora"?"sessoes":baseComissao();
@@ -241,11 +245,11 @@ const MSG_SEG={inativas:"Olá, {nome}! Sentimos sua falta aqui na {clinica}. Que
   promotoras:"Olá, {nome}! Ficamos muito felizes com a sua avaliação. Se tiver uma amiga que também queira se livrar da lâmina, indique a {clinica}: vamos cuidar dela com o mesmo carinho.",
   todas:"Olá, {nome}! Aqui é da {clinica}. "};
 function segClientes(k){const t=today();const comTel=S.clientes.filter(c=>digits(c.tel).length>=10);let ids;
-  if(k==="inativas")ids=comTel.filter(c=>{const l=S.ags.filter(a=>a.clienteId===c.id&&a.status==="realizado"&&a.tipo!=="avaliacao").sort(byHora).pop();return l&&l.data<addDays(t,-60)&&!proxSessao(c.id)});
+  if(k==="inativas")ids=comTel.filter(c=>{const l=(grupo(S.ags,"clienteId").get(c.id)||[]).filter(a=>a.status==="realizado"&&a.tipo!=="avaliacao").sort(byHora).pop();return l&&l.data<addDays(t,-60)&&!proxSessao(c.id)});
   else if(k==="aniversario"){const m=t.slice(5,7);ids=comTel.filter(c=>(c.nasc||"").slice(5,7)===m)}
-  else if(k==="acabando")ids=comTel.filter(c=>{const ps=S.pacotes.filter(p=>p.clienteId===c.id&&p.status!=="cancelado");return ps.length&&!ps.some(p=>saldo(p)>1)&&ps.some(p=>saldo(p)<=1)});
+  else if(k==="acabando")ids=comTel.filter(c=>{const ps=(grupo(S.pacotes,"clienteId").get(c.id)||[]).filter(p=>p.status!=="cancelado");return ps.length&&!ps.some(p=>saldo(p)>1)&&ps.some(p=>saldo(p)<=1)});
   else if(k==="semagenda"){const sa=new Set(semAgendamento().map(c=>c.id));ids=comTel.filter(c=>sa.has(c.id))}
-  else if(k==="prospects")ids=comTel.filter(c=>!S.pacotes.some(p=>p.clienteId===c.id)&&S.ags.some(a=>a.clienteId===c.id&&a.tipo==="avaliacao"&&a.status==="realizado"));
+  else if(k==="prospects")ids=comTel.filter(c=>!(grupo(S.pacotes,"clienteId").get(c.id)||[]).some(p=>true)&&(grupo(S.ags,"clienteId").get(c.id)||[]).some(a=>a.tipo==="avaliacao"&&a.status==="realizado"));
   else if(k==="promotoras"){const lim=addDays(t,-365);ids=comTel.filter(c=>{const l=S.nps.filter(n=>n.clienteId===c.id&&n.data>=lim).sort((a,b)=>a.data.localeCompare(b.data)).pop();return l&&l.nota>=9})}
   else ids=comTel;
   return ids.sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"))}
@@ -256,7 +260,7 @@ function indicadores(de,ate){const vs=S.pacotes.filter(p=>p.status!=="cancelado"
   const avulsas=S.ags.filter(a=>a.status==="realizado"&&!a.pacoteId&&a.tipo!=="avaliacao"&&noPer(a.data,de,ate)).reduce((s,a)=>s+(+a.valor||0),0);
   const ags=S.ags.filter(a=>noPer(a.data,de,ate)&&a.tipo!=="avaliacao");const feitas=ags.filter(a=>a.status==="realizado").length,faltas=ags.filter(a=>a.status==="faltou").length,canc=ags.filter(a=>a.status==="cancelado").length;
   const aval=S.ags.filter(a=>a.tipo==="avaliacao"&&noPer(a.data,de,ate)&&(a.status==="realizado"||a.status==="compareceu"));
-  const convAval=aval.filter(a=>S.pacotes.some(p=>p.clienteId===a.clienteId&&p.status!=="cancelado"&&(p.criadoEm||"")>=a.data&&(p.criadoEm||"")<=addDays(a.data,30))).length;
+  const convAval=aval.filter(a=>(grupo(S.pacotes,"clienteId").get(a.clienteId)||[]).some(p=>p.status!=="cancelado"&&(p.criadoEm||"")>=a.data&&(p.criadoEm||"")<=addDays(a.data,30))).length;
   const leads=S.leads.filter(l=>noPer(l.criadoEm,de,ate));const leadsConv=leads.filter(l=>l.etapa==="convertido").length;
   const vds=S.vendas.filter(v=>v.status!=="cancelada"&&noPer(v.data||v.criadoEm,de,ate));const renov=vds.filter(v=>v.tipoVenda==="renovacao").length;
   const novas=S.clientes.filter(c=>noPer(c.criadoEm,de,ate)&&!c.prospect).length;
@@ -297,7 +301,7 @@ function relDados(k,de,ate){let cols=[],rows=[],tot=null,nota="";const tel=c=>c?
       return[p.nome,disp/60,min/60,disp?min/disp*100:0,ag.filter(a=>a.status==="realizado").length,ag.filter(a=>a.status==="faltou").length,ag.filter(a=>a.status==="cancelado").length]});
     nota="Horas disponíveis: horário de atendimento menos bloqueios e folgas. Agendadas: tudo que não foi cancelado, inclusive faltas.";}
   else if(k==="sessoes"){const t=today();cols=[["Cliente","t"],["Sessões no período","n"],["Realizadas no total","n"],["Sessões restantes","n"],["Última sessão","d"],["Próxima","d"]];
-    rows=S.clientes.map(c=>{const re=S.ags.filter(a=>a.clienteId===c.id&&a.status==="realizado"&&a.tipo!=="avaliacao").sort(byHora);const sal=S.pacotes.filter(p=>p.clienteId===c.id&&pacoteAtivo(p)).reduce((s,p)=>s+saldo(p),0);const nx=proxSessao(c.id);
+    rows=S.clientes.map(c=>{const re=(grupo(S.ags,"clienteId").get(c.id)||[]).filter(a=>a.status==="realizado"&&a.tipo!=="avaliacao").sort(byHora);const sal=(grupo(S.pacotes,"clienteId").get(c.id)||[]).filter(p=>pacoteAtivo(p)).reduce((s,p)=>s+saldo(p),0);const nx=proxSessao(c.id);
       return{c,r:[c.nome,re.filter(a=>noPer(a.data,de,ate)).length,re.length,sal,re.length?re[re.length-1].data:"",nx?nx.data:""]}}).filter(x=>x.r[1]||x.r[3]).sort((a,b)=>(a.c.nome||"").localeCompare(b.c.nome||"","pt-BR")).map(x=>x.r);
     nota="Clientes com sessão no período ou com sessões restantes em pacote ativo.";}
   else if(k==="itens"){const vs=S.pacotes.filter(p=>p.status!=="cancelado"&&noPer(p.criadoEm,de,ate));const pk={},ar={};
@@ -314,11 +318,11 @@ function relDados(k,de,ate){let cols=[],rows=[],tot=null,nota="";const tel=c=>c?
   else if(k==="aniversariantes"){cols=[["Aniversário","d"],["Cliente","t"],["Idade","n"],["Telefone","t"]];
     rows=anivEntre(de,ate).map(({c,d,idade})=>{const r=[d,c.nome,idade,tel(c)];r.wa=waTo(c.tel,msgAniv(c));return r});nota="Pela data de nascimento do cadastro.";}
   else if(k==="inativos"){const t=today();const lim=addDays(ate,-60);cols=[["Cliente","t"],["Última sessão","d"],["Dias sem vir","n"],["Sessões restantes","n"],["Telefone","t"]];
-    rows=S.clientes.map(c=>{const last=S.ags.filter(a=>a.clienteId===c.id&&a.status==="realizado"&&a.tipo!=="avaliacao").sort(byHora).pop();return{c,last}}).filter(({c,last})=>last&&last.data<lim&&!proxSessao(c.id)).sort((a,b)=>a.last.data.localeCompare(b.last.data))
-      .map(({c,last})=>{const sal=S.pacotes.filter(p=>p.clienteId===c.id&&pacoteAtivo(p)).reduce((s,p)=>s+saldo(p),0);const r=[c.nome,last.data,Math.round((parseYmd(t)-parseYmd(last.data))/864e5),sal,tel(c)];r.wa=waTo(c.tel,`Olá, ${(c.nome||"").split(" ")[0]}! Sentimos sua falta aqui na ${S.config.nome||"clínica"}. ${sal?`Você ainda tem ${sal} sess${sal===1?"ão":"ões"} no seu pacote. `:""}Vamos agendar a próxima?`);return r});
+    rows=S.clientes.map(c=>{const last=(grupo(S.ags,"clienteId").get(c.id)||[]).filter(a=>a.status==="realizado"&&a.tipo!=="avaliacao").sort(byHora).pop();return{c,last}}).filter(({c,last})=>last&&last.data<lim&&!proxSessao(c.id)).sort((a,b)=>a.last.data.localeCompare(b.last.data))
+      .map(({c,last})=>{const sal=(grupo(S.pacotes,"clienteId").get(c.id)||[]).filter(p=>pacoteAtivo(p)).reduce((s,p)=>s+saldo(p),0);const r=[c.nome,last.data,Math.round((parseYmd(t)-parseYmd(last.data))/864e5),sal,tel(c)];r.wa=waTo(c.tel,`Olá, ${(c.nome||"").split(" ")[0]}! Sentimos sua falta aqui na ${S.config.nome||"clínica"}. ${sal?`Você ainda tem ${sal} sess${sal===1?"ão":"ões"} no seu pacote. `:""}Vamos agendar a próxima?`);return r});
     nota="Sem sessão realizada há mais de 60 dias (contando até a data final) e sem horário marcado. O período inicial não se aplica.";}
   else if(k==="vendaslista"||k==="canceladas"||k==="pendentes"||k==="semcontrato"){let l=vendasLista().filter(r=>noPer(r.data,de,ate));if(k==="canceladas")l=l.filter(r=>r.st==="cancelada");else if(k==="pendentes")l=l.filter(r=>r.st==="pendente"||r.st==="faturada");else if(k==="semcontrato")l=l.filter(r=>r.st!=="cancelada"&&r.contrato&&r.contrato.status!=="assinado");else l=l.filter(r=>r.st!=="cancelada");
-    const ab=r=>r.k==="v"?sumV(pagsVenda(venda(r.id)).filter(p=>p.status==="pendente")):sumV(S.pags.filter(p=>p.pacoteId===r.id&&p.status==="pendente"));
+    const ab=r=>r.k==="v"?sumV(pagsVenda(venda(r.id)).filter(p=>p.status==="pendente")):sumV((grupo(S.pags,"pacoteId").get(r.id)||[]).filter(p=>p.status==="pendente"));
     cols=[["Data","d"],["Cliente","t"],["Itens","t"],["Tipo","t"],["Vendedora","t"],["Total","$"],["Em aberto","$"],["Status","t"],...(k==="canceladas"?[["Motivo","t"]]:[]),["Telefone","t"]];
     rows=l.map(r=>[r.data,cli(r.clienteId)?.nome||"",r.desc,TIPO_VENDA[r.tipo]||"",r.vends.map(i=>prof(i)?.nome).filter(Boolean).join(", "),r.total,ab(r),VST[r.st],...(k==="canceladas"?[venda(r.id)?.motivoCancel||""]:[]),tel(cli(r.clienteId))]);
     tot=[null,null,null,null,null,rows.reduce((s,x)=>s+x[5],0),rows.reduce((s,x)=>s+x[6],0),null,...(k==="canceladas"?[null]:[]),null];nota=`${rows.length} venda${rows.length===1?"":"s"} pela data da venda.`}
@@ -328,7 +332,7 @@ function relDados(k,de,ate){let cols=[],rows=[],tot=null,nota="";const tel=c=>c?
     cols=[["Área","t"],["Pacotes","n"],["Sessões vendidas","n"],["Valor (rateado)","$"]];rows=Object.entries(g).sort((a,b)=>b[1][0]-a[1][0]).map(([n,v])=>[n,v[2],v[0],v[1]]);tot=[null,rows.reduce((s,x)=>s+x[1],0),rows.reduce((s,x)=>s+x[2],0),rows.reduce((s,x)=>s+x[3],0)];nota="Pacote com várias áreas tem o valor dividido igualmente entre elas."}
   else if(k==="itenscli"){const ps=S.pacotes.filter(p=>p.status!=="cancelado"&&noPer(p.criadoEm,de,ate)).sort((a,b)=>(cli(a.clienteId)?.nome||"").localeCompare(cli(b.clienteId)?.nome||"","pt-BR"));
     cols=[["Cliente","t"],["Item","t"],["Compra","d"],["Sessões","n"],["Feitas","n"],["Saldo","n"],["Agendadas","n"],["Validade","d"],["Valor","$"]];rows=ps.map(p=>[cli(p.clienteId)?.nome||"",p.nome,p.criadoEm,totalSes(p),realizadas(p),saldo(p),reservadas(p),p.validade||"",+p.valor||0]);tot=[null,null,null,rows.reduce((s,x)=>s+x[3],0),rows.reduce((s,x)=>s+x[4],0),rows.reduce((s,x)=>s+x[5],0),rows.reduce((s,x)=>s+x[6],0),null,rows.reduce((s,x)=>s+x[8],0)]}
-  else if(k==="previsao"){const iv=+S.config.intervaloSessoes||30;const ps=S.pacotes.filter(pacoteAtivo);rows=[];ps.forEach(p=>{const fut=S.ags.filter(a=>a.pacoteId===p.id&&a.data>=today()&&ABERTO(a.status)).sort(byHora)[0];const ult=S.ags.filter(a=>a.pacoteId===p.id&&a.status==="realizado").sort(byHora).pop();const prev=ult?addDays(ult.data,iv):(p.criadoEm||today());if(!fut&&!noPer(prev<today()?today():prev,de,ate)&&!(prev<de))return;if(fut)return;const c=cli(p.clienteId);rows.push([c?.nome||"",p.nome,ult?.data||"",prev,saldo(p),prev<today()?"Atrasada":"No prazo",tel(c)])});
+  else if(k==="previsao"){const iv=+S.config.intervaloSessoes||30;const ps=S.pacotes.filter(pacoteAtivo);rows=[];ps.forEach(p=>{const fut=(grupo(S.ags,"pacoteId").get(p.id)||[]).filter(a=>a.data>=today()&&ABERTO(a.status)).sort(byHora)[0];const ult=(grupo(S.ags,"pacoteId").get(p.id)||[]).filter(a=>a.status==="realizado").sort(byHora).pop();const prev=ult?addDays(ult.data,iv):(p.criadoEm||today());if(!fut&&!noPer(prev<today()?today():prev,de,ate)&&!(prev<de))return;if(fut)return;const c=cli(p.clienteId);rows.push([c?.nome||"",p.nome,ult?.data||"",prev,saldo(p),prev<today()?"Atrasada":"No prazo",tel(c)])});
     rows.sort((a,b)=>String(a[3]).localeCompare(String(b[3])));cols=[["Cliente","t"],["Pacote","t"],["Última sessão","d"],["Próxima prevista","d"],["Saldo","n"],["Situação","t"],["Telefone","t"]];nota=`Pacotes ativos sem sessão marcada. Próxima prevista = última sessão + ${iv} dias (ajuste em Configurações, Financeiro). Atrasadas aparecem sempre.`}
   else if(k==="leads"){const ls=S.leads.filter(l=>noPer(l.criadoEm,de,ate));const g={};ls.forEach(l=>{const o=l.origem||"Sem mídia";g[o]=g[o]||[0,0,0,0];g[o][0]++;if(["agendado","confirmado","compareceu","convertido"].includes(l.etapa))g[o][1]++;if(l.etapa==="convertido")g[o][2]++;if(l.etapa==="descartado")g[o][3]++});
     cols=[["Mídia","t"],["Leads","n"],["Chegaram à avaliação","n"],["Convertidos","n"],["Descartados","n"],["Conversão","%"]];rows=Object.entries(g).sort((a,b)=>b[1][0]-a[1][0]).map(([o,v])=>[o,v[0],v[1],v[2],v[3],v[0]?v[2]/v[0]*100:0]);const T=rows.reduce((a,x)=>a.map((y,i)=>i&&i<5?y+x[i]:y),[null,0,0,0,0]);tot=[...T,T[1]?T[3]/T[1]*100:0];nota="Leads cadastrados no período, pela etapa em que estão hoje."}
@@ -373,12 +377,12 @@ function avisosHorario(date,hora,dur,profId){const out=[];if(!date||!hora)return
 function alertas(c){if(!c)return[];const a=c.anamnese||{};const out=ANAMNESE.filter(x=>a[x.k]).map(x=>({s:x.s,l:x.l}));if(c._contra&&!c.anamnese)out.push({s:"contra",l:"Contraindicação registrada na anamnese"});
   if(!c.termoData)out.push({s:"atencao",l:"Termo de consentimento não assinado"});
   if(!c.anamneseData)out.push({s:"atencao",l:"Anamnese não preenchida"});return out}
-function proxSessao(cid){const t=today();return S.ags.filter(a=>a.clienteId===cid&&a.data>=t&&(ABERTO(a.status))).sort(byHora)[0]}
+function proxSessao(cid){const t=today();return (grupo(S.ags,"clienteId").get(cid)||[]).filter(a=>a.data>=t&&(ABERTO(a.status))).sort(byHora)[0]}
 function conflitos(ag){const s=toMin(ag.hora),e=s+(Number(ag.duracao)||30);
   return S.ags.filter(o=>o.id!==ag.id&&o.data===ag.data&&o.status!=="cancelado"&&o.status!=="faltou"&&
     ((ag.profissionalId&&o.profissionalId===ag.profissionalId)||(ag.salaId&&o.salaId===ag.salaId))&&
     toMin(o.hora)<e&&toMin(o.hora)+(Number(o.duracao)||30)>s)}
-function livres(date,profId,dur){const out=[];const st=PASSO_AG;const busy=S.ags.filter(o=>o.data===date&&o.profissionalId===profId&&o.status!=="cancelado"&&o.status!=="faltou").map(o=>[toMin(o.hora),toMin(o.hora)+(Number(o.duracao)||30)]);
+function livres(date,profId,dur){const out=[];const st=PASSO_AG;const busy=(grupo(S.ags,"data").get(date)||[]).filter(o=>o.profissionalId===profId&&o.status!=="cancelado"&&o.status!=="faltou").map(o=>[toMin(o.hora),toMin(o.hora)+(Number(o.duracao)||30)]);
   blqDoDia(date,profId).forEach(b=>busy.push(blqFaixa(b)));const agora=date===today()?new Date().getHours()*60+new Date().getMinutes():-1;
   intervalos(date,profId).forEach(([a,z])=>{for(let m=Math.ceil(a/st)*st;m+dur<=z;m+=st){if(m<agora)continue;if(!busy.some(([x,y])=>x<m+dur&&y>m))out.push(m)}});
   // De 5 em 5 minutos: mostra as horas cheias e meias e o primeiro horário logo depois de cada atendimento.
@@ -388,7 +392,7 @@ function buscaHorModal(){const profs=profsAgenda();const clis=[...S.clientes].so
     body:`<div class="fgrid">${fld("bh_c","Cliente (opcional)",`<select id="bh_c" name="cli"><option value="">—</option>${clis.map(c=>opt(c.id,c.nome,false)).join("")}</select>`)}${fld("bh_p","Agenda",`<select id="bh_p" name="prof"><option value="">Todas</option>${profs.map(p=>opt(p.id,p.nome,false)).join("")}</select>`)}</div>
       <div class="fgrid">${fld("bh_d","A partir de",`<input type="date" id="bh_d" name="de" value="${esc(today())}">`)}${fld("bh_m","Duração (min)",`<input type="number" id="bh_m" name="dur" min="5" step="5" value="30">`)}${fld("bh_t","Período",`<select id="bh_t" name="per">${opt("","Qualquer horário",true)}${opt("m","Manhã (até 12h)",false)}${opt("t","Tarde (12h às 18h)",false)}${opt("n","Noite (após 18h)",false)}</select>`)}</div>
       <p style="margin:0;color:var(--muted);font-size:.82rem">Escolha a cliente para usar a duração das áreas do pacote dela.</p><div id="bh_res"></div>`,
-    onOpen:form=>{form.cli.addEventListener("change",()=>{const p=S.pacotes.find(x=>x.clienteId===form.cli.value&&pacoteAtivo(x));if(p)form.dur.value=durOf(p.areas||[])})},
+    onOpen:form=>{form.cli.addEventListener("change",()=>{const p=(grupo(S.pacotes,"clienteId").get(form.cli.value)||[]).find(x=>pacoteAtivo(x));if(p)form.dur.value=durOf(p.areas||[])})},
     onSubmit:(fd,form)=>{const dur=Math.max(15,+fd.get("dur")||30),per=fd.get("per"),pf=fd.get("prof");const ok=m=>!per||(per==="m"&&m<720)||(per==="t"&&m>=720&&m<1080)||(per==="n"&&m>=1080);
       let html="",d=fd.get("de")||today(),dias=0;for(let i=0;i<45&&dias<6;i++,d=addDays(d,1)){const ps=(pf?profs.filter(p=>p.id===pf):profs.filter(p=>!p.soAvaliacao));const ch=[];ps.forEach(p=>livres(d,p.id,dur).filter(ok).forEach(m=>ch.push([m,p])));if(!ch.length)continue;dias++;ch.sort((a,b)=>a[0]-b[0]);
         html+=`<div class="slot-day"><h3>${esc(fmtDateLong(d))}</h3><div class="slots">${ch.slice(0,24).map(([m,p])=>`<button type="button" class="btn sm" data-act="pickHor" data-date="${d}" data-hora="${fromMin(m)}" data-prof="${esc(p.id)}" data-cli="${esc(fd.get("cli")||"")}">${fromMin(m)}${ps.length>1?" · "+esc(p.nome):""}</button>`).join("")}${ch.length>24?`<span style="color:var(--muted);align-self:center">+${ch.length-24}</span>`:""}</div></div>`}
@@ -396,7 +400,7 @@ function buscaHorModal(){const profs=profsAgenda();const clis=[...S.clientes].so
 function agCliModal(){const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));
   openModal({title:"Agenda da cliente",wide:true,submit:"Fechar",
     body:`${fld("ac_c","Cliente",`<select id="ac_c" name="cli"><option value="">Escolha…</option>${clis.map(c=>opt(c.id,c.nome,false)).join("")}</select>`)}<div id="ac_res"></div>`,
-    onOpen:form=>{const go=()=>{const id=form.cli.value;if(!id){$("#ac_res").innerHTML="";return}const l=S.ags.filter(a=>a.clienteId===id).sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora));const fut=l.filter(a=>a.data>=today()&&ABERTO(a.status)).reverse(),pas=l.filter(a=>!(a.data>=today()&&ABERTO(a.status)));
+    onOpen:form=>{const go=()=>{const id=form.cli.value;if(!id){$("#ac_res").innerHTML="";return}const l=(grupo(S.ags,"clienteId").get(id)||[]).filter(a=>true).sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora));const fut=l.filter(a=>a.data>=today()&&ABERTO(a.status)).reverse(),pas=l.filter(a=>!(a.data>=today()&&ABERTO(a.status)));
       const row=a=>`<tr class="click" data-act="openAg" data-id="${esc(a.id)}"><td>${fmtDate(a.data)} ${esc(a.hora)}</td><td>${a.tipo==="avaliacao"?"Avaliação":esc((a.areas||[]).map(i=>area(i)?.nome).filter(Boolean).join(", ")||"—")}</td><td>${esc(prof(a.profissionalId)?.nome||"—")}</td><td><span class="pill ${esc(a.status)}">${esc(ST_AG[a.status]||a.status)}</span></td></tr>`;
       $("#ac_res").innerHTML=`<h3 style="margin:14px 0 6px">Próximos (${fut.length})</h3>${fut.length?`<div class="tbl-wrap"><table><tbody>${fut.map(row).join("")}</tbody></table></div>`:`<div class="empty">Nada agendado.</div>`}<h3 style="margin:14px 0 6px">Histórico (${pas.length})</h3>${pas.length?`<div class="tbl-wrap"><table><tbody>${pas.slice(0,40).map(row).join("")}</tbody></table></div>`:`<div class="empty">Sem histórico.</div>`}<div class="row" style="margin-top:12px"><button type="button" class="btn" data-act="openCli" data-id="${esc(id)}">Abrir ficha</button><button type="button" class="btn primary" data-act="multiAg" data-cli="${esc(id)}">Agendar</button></div>`};form.cli.addEventListener("change",go)},
     onSubmit:()=>{}})}
@@ -405,10 +409,10 @@ function multiAgModal(pre={}){if(needSetup())return;const clis=[...S.clientes].s
     body:`<div class="fgrid">${fld("ma_c","Cliente *",`<select id="ma_c" name="cli" required><option value="">Escolha…</option>${clis.map(c=>opt(c.id,c.nome,c.id===pre.cli)).join("")}</select>`)}${fld("ma_d","Data",`<input type="date" id="ma_d" name="data" required value="${esc(pre.date||S.agDate||today())}">`)}${fld("ma_h","Início",`<input type="time" id="ma_h" name="hora" required step="300" value="${esc(pre.hora||"09:00")}">`)}</div>
       <div class="fgrid">${fld("ma_p","Agenda",`<select id="ma_p" name="prof">${profs.map(p=>opt(p.id,p.nome,p.id===(pre.prof||S.agProf))).join("")}</select>`)}${fld("ma_s","Sala",`<select id="ma_s" name="sala">${S.config.salas.map(x=>opt(x.id,x.nome,x.id===pre.sala)).join("")}</select>`)}</div>
       <div class="fsec"><h3>Pacotes com saldo</h3><div id="ma_l"></div></div><div id="ma_w"></div>`,
-    onOpen:form=>{const go=()=>{const id=form.cli.value;const ps=S.pacotes.filter(p=>p.clienteId===id&&pacoteAtivo(p));
-      $("#ma_l").innerHTML=!id?`<div class="empty">Escolha a cliente.</div>`:ps.length?ps.map(p=>{const fut=S.ags.some(a=>a.pacoteId===p.id&&a.data>=today()&&ABERTO(a.status));const sem=saldo(p)-reservadas(p)<=0;return `<label class="chk-row"><input type="checkbox" name="pk" value="${esc(p.id)}" ${!fut&&!sem?"checked":""}><span><b>${esc(p.nome||(p.areas||[]).map(i=>area(i)?.nome).join(", "))}</b> · ${saldo(p)} restante${saldo(p)===1?"":"s"} · ${durOf(p.areas||[])} min${fut?` <span class="pill atencao">já agendado</span>`:""}${sem?` <span class="pill vencido">sem saldo livre</span>`:""}</span></label>`}).join(""):`<div class="empty">Esta cliente não tem pacote com saldo.</div>`};form.cli.addEventListener("change",go);go()},
+    onOpen:form=>{const go=()=>{const id=form.cli.value;const ps=(grupo(S.pacotes,"clienteId").get(id)||[]).filter(p=>pacoteAtivo(p));
+      $("#ma_l").innerHTML=!id?`<div class="empty">Escolha a cliente.</div>`:ps.length?ps.map(p=>{const fut=(grupo(S.ags,"pacoteId").get(p.id)||[]).some(a=>a.data>=today()&&ABERTO(a.status));const sem=saldo(p)-reservadas(p)<=0;return `<label class="chk-row"><input type="checkbox" name="pk" value="${esc(p.id)}" ${!fut&&!sem?"checked":""}><span><b>${esc(p.nome||(p.areas||[]).map(i=>area(i)?.nome).join(", "))}</b> · ${saldo(p)} restante${saldo(p)===1?"":"s"} · ${durOf(p.areas||[])} min${fut?` <span class="pill atencao">já agendado</span>`:""}${sem?` <span class="pill vencido">sem saldo livre</span>`:""}</span></label>`}).join(""):`<div class="empty">Esta cliente não tem pacote com saldo.</div>`};form.cli.addEventListener("change",go);go()},
     onSubmit:async fd=>{const ids=fd.getAll("pk");if(!ids.length){toast("Marque pelo menos um pacote");return false}let cur=toMin(fd.get("hora"));const list=[];
-      for(const id of ids){const p=S.pacotes.find(x=>x.id===id);const dur=durOf(p.areas||[]);list.push({tipo:"sessao",clienteId:fd.get("cli"),pacoteId:id,data:fd.get("data"),hora:fromMin(cur),duracao:dur,status:"agendado",profissionalId:fd.get("prof")||"",salaId:fd.get("sala")||"",areas:[...(p.areas||[])],obs:"",valor:null,criadoEm:new Date().toISOString()});cur+=dur}
+      for(const id of ids){const p=(grupo(S.pacotes,"id").get(id)||[]).find(x=>true);const dur=durOf(p.areas||[]);list.push({tipo:"sessao",clienteId:fd.get("cli"),pacoteId:id,data:fd.get("data"),hora:fromMin(cur),duracao:dur,status:"agendado",profissionalId:fd.get("prof")||"",salaId:fd.get("sala")||"",areas:[...(p.areas||[])],obs:"",valor:null,criadoEm:new Date().toISOString()});cur+=dur}
       const cf=list.flatMap(a=>conflitos(a));if(cf.length){$("#ma_w").innerHTML=`<div class="note bad">Conflito com ${cf.length} agendamento${cf.length>1?"s":""} nesse horário. Escolha outro início ou outra agenda.</div>`;return false}
       const av=list.flatMap(a=>avisosHorario(a.data,a.hora,a.duracao,a.profissionalId));if(av.length&&!$("#ma_w").dataset.ok){$("#ma_w").dataset.ok="1";$("#ma_w").innerHTML=`<div class="note warn">${esc(av[0])} Clique em Agendar de novo para confirmar.</div>`;return false}
       for(const a of list)await save("agendamentos",null,a);toast(`${list.length} sessõe${list.length>1?"s":""} agendada${list.length>1?"s":""}`.replace("sessõe agendada","sessão agendada"))}})}
@@ -428,7 +432,7 @@ function dadosProfModal(i){const p=S.cfgDraft.profissionais[i];const x=p.dados||
 /* ---------- clientes: CSV ---------- */
 function cliCsvRows(list){return list.map(c=>[c.nome,c.nomeSocial||"",c.tel||"",c.telFixo||"",c.email||"",c.cpf||"",c.rg||"",c.nasc?fmtDate(c.nasc):"",c.genero||"",c.fototipo||"",c.origem||"",c.campanha||"",c.end?.cep||"",c.end?.logradouro||"",c.end?.numero||"",c.end?.bairro||"",c.end?.cidade||"",c.end?.uf||"",TAGS_CLI.filter(([k])=>c.tags?.[k]).map(t=>t[1]).join(", "),c.criadoEm?fmtDate(c.criadoEm):"",ultVenda(c.id)?fmtDate(ultVenda(c.id)):""])}
 const CLI_CSV_COLS=[["Nome","t"],["Nome social","t"],["Celular","t"],["Telefone fixo","t"],["E-mail","t"],["CPF","t"],["RG","t"],["Nascimento","t"],["Gênero","t"],["Fototipo","t"],["Mídia","t"],["Campanha","t"],["CEP","t"],["Logradouro","t"],["Número","t"],["Bairro","t"],["Cidade","t"],["UF","t"],["Tags","t"],["Cliente desde","t"],["Última venda","t"]];
-const ultVenda=id=>S.pacotes.filter(p=>p.clienteId===id&&p.status!=="cancelado").map(p=>p.data||String(p.criadoEm||"").slice(0,10)).filter(Boolean).sort().pop()||"";
+const ultVenda=id=>(grupo(S.pacotes,"clienteId").get(id)||[]).filter(p=>p.status!=="cancelado").map(p=>p.data||String(p.criadoEm||"").slice(0,10)).filter(Boolean).sort().pop()||"";
 function parseCSV(txt){txt=txt.replace(/^﻿/,"");const first=txt.split(/\r?\n/)[0]||"";const sep=(first.match(/;/g)||[]).length>=(first.match(/,/g)||[]).length?";":",";const rows=[];let row=[],cell="",q=false;
   for(let i=0;i<txt.length;i++){const ch=txt[i];if(q){if(ch==='"'){if(txt[i+1]==='"'){cell+='"';i++}else q=false}else cell+=ch}else if(ch==='"')q=true;else if(ch===sep){row.push(cell);cell=""}else if(ch==="\n"||ch==="\r"){if(ch==="\r"&&txt[i+1]==="\n")i++;row.push(cell);rows.push(row);row=[];cell=""}else cell+=ch}
   if(cell||row.length){row.push(cell);rows.push(row)}return rows.filter(r=>r.some(x=>String(x).trim()))}
@@ -491,7 +495,7 @@ function mostrarSenhaModal(nome,login,senha){
     onOpen:()=>{$("#cpSenha").onclick=()=>{navigator.clipboard?.writeText(`Soft Laser CRM\nEndereço: ${location.origin}/sistema\nUsuário: ${login}\nSenha temporária: ${senha}`).then(()=>toast("Copiado"),()=>toast("Copie manualmente"))}}})}
 function segurancaTab(){if(!S.hist&&!S._carregHist){S._carregHist=true;SL.api("GET","/api/admin/historico?limite=200").then(h=>{S.hist=h;render()}).catch(()=>{S.hist=[]})}
   const COL={clientes:"Cliente",agendamentos:"Agendamento",vendas:"Venda",pacotes:"Pacote",pagamentos:"Conta a receber",despesas:"Despesa",config:"Configurações",leads:"Lead",orcamentos:"Orçamento",bloqueios:"Bloqueio",comissoes:"Comissão",fechamentos:"Caixa",produtos:"Produto",movEstoque:"Estoque",nps:"NPS",campanhas:"Campanha",fornecedores:"Fornecedor",exclusoes:"Exclusão"};
-  const nomeDoc=h=>{if(h.col==="clientes")return cli(h.doc_id)?.nome||"";if(h.col==="agendamentos"){const a=S.ags.find(x=>x.id===h.doc_id);return a?`${cli(a.clienteId)?.nome||""} ${fmtDate(a.data)} ${a.hora||""}`:""}if(h.col==="vendas"){const v=venda(h.doc_id);return v?cli(v.clienteId)?.nome||"":""}if(h.col==="pagamentos"){const p=S.pags.find(x=>x.id===h.doc_id);return p?`${cli(p.clienteId)?.nome||""} ${BRL(p.valor)}`:""}return""};
+  const nomeDoc=h=>{if(h.col==="clientes")return cli(h.doc_id)?.nome||"";if(h.col==="agendamentos"){const a=(grupo(S.ags,"id").get(h.doc_id)||[]).find(x=>true);return a?`${cli(a.clienteId)?.nome||""} ${fmtDate(a.data)} ${a.hora||""}`:""}if(h.col==="vendas"){const v=venda(h.doc_id);return v?cli(v.clienteId)?.nome||"":""}if(h.col==="pagamentos"){const p=(grupo(S.pags,"id").get(h.doc_id)||[]).find(x=>true);return p?`${cli(p.clienteId)?.nome||""} ${BRL(p.valor)}`:""}return""};
   if(!S.cop&&!S._carregCop){S._carregCop=true;Promise.all([SL.api("GET","/api/admin/copias"),SL.api("GET","/api/admin/status")]).then(([c,st])=>{S.cop=c;S.sist=st;render()}).catch(()=>{S.cop={copias:[]};S.sist={}})}
   const st=S.sist||{},cp=S.cop||{copias:[]};const quando=d=>new Date(d).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});
   const kb=n=>n>1048576?`${(n/1048576).toFixed(1)} MB`:`${Math.max(1,Math.round(n/1024))} KB`;
@@ -592,8 +596,8 @@ const ACOES_EXTRAS={
   trocarSenha:()=>{closeModal();trocarSenhaModal()},
   conta:()=>contaModal(),
   histRecarregar:()=>{S.hist=null;S._carregHist=false;render()},
-  cobrarOnline:d=>{const p=S.pags.find(x=>x.id===d.id);if(p)cobrarOnlineModal(p)},
-  cobVer:(d,e)=>{e?.preventDefault?.();const p=S.pags.find(x=>x.id===d.id);if(p?.cobranca){closeModal();mostrarCobranca(p)}},
+  cobrarOnline:d=>{const p=(grupo(S.pags,"id").get(d.id)||[]).find(x=>true);if(p)cobrarOnlineModal(p)},
+  cobVer:(d,e)=>{e?.preventDefault?.();const p=(grupo(S.pags,"id").get(d.id)||[]).find(x=>true);if(p?.cobranca){closeModal();mostrarCobranca(p)}},
   cobConferir:async d=>{try{const r=await SL.api("POST",`/api/pagamentos/${encodeURIComponent(d.id)}/conferir`,{});toast(r.pago?"Pagamento confirmado: parcela baixada":`Ainda não pago (${r.situacao==="pending"?"aguardando":r.situacao})`);if(r.pago)closeModal()}catch(e){toast(e.userMessage||"Não foi possível conferir")}},
   recNovo:d=>{const v=venda(d.id);if(!v)return;const c=cli(v.clienteId)||{};
     openModal({title:"Cobrança recorrente no cartão",submit:"Gerar link",body:`<p style="margin:0">A cliente recebe um link do Mercado Pago, cadastra o cartão uma vez e as parcelas em aberto desta venda são cobradas todo mês, na data do vencimento. Cada cobrança aprovada baixa a parcela mais antiga em aberto.</p>${fld("rc_em","E-mail da cliente",`<input type="email" id="rc_em" name="email" value="${esc(c.email||"")}" required>`)}`,
@@ -614,20 +618,20 @@ const ACOES_EXTRAS={
   nfCfgSalvar:async()=>{const d={};document.querySelectorAll("#nfCfgForm [name]").forEach(el=>{d[el.name]=el.value});
     if(d.ambiente==="producao"&&nfAmb()!=="producao"&&!confirm("Mudar para Produção? A partir daqui as notas emitidas valem de verdade."))return;
     try{await SL.api("PUT","/api/admin/nfse",d);toast("Dados da nota salvos");S._ativas=null;S.nfse=null;S._carregNfse=false;render()}catch(e){toast(e.userMessage||"Não foi possível salvar")}},
-  nfEmitir:d=>{const p=S.pags.find(x=>x.id===d.id);if(!p)return;const c=cli(p.clienteId)||{};const cf=S.config.nfse||{};
+  nfEmitir:d=>{const p=(grupo(S.pags,"id").get(d.id)||[]).find(x=>true);if(!p)return;const c=cli(p.clienteId)||{};const cf=S.config.nfse||{};
     openModal({title:nfAmb()==="producao"?"Emitir nota fiscal":"Emitir nota de TESTE",submit:"Emitir",body:`<p style="margin:0"><b>${esc(c.nome||"")}</b>${c.cpf?` · CPF ${esc(c.cpf)}`:""}</p>
       ${fld("ne_v","Valor da nota",`<input type="number" step="0.01" min="0.01" id="ne_v" name="valor" value="${esc(p.valorRecebidoGateway||p.valor)}">`)}
       ${fld("ne_d","Descrição",`<input type="text" id="ne_d" name="descricao" value="${esc(`${cf.descricao||"Serviço de depilação a laser"}${p.descricao?` - ${p.descricao}`:""}${p.parcela?` (parcela ${p.parcela})`:""}`)}">`)}
       ${nfAmb()==="producao"?"":`<div class="note warn">Modo de teste: a nota não tem valor fiscal.</div>`}`,
       onSubmit:async fd=>{try{const r=await SL.api("POST",`/api/pagamentos/${encodeURIComponent(p.id)}/nfse`,{valor:+fd.get("valor"),descricao:String(fd.get("descricao")||"")});toast(`Nota ${r.nf.numero||""} emitida`);return true}
         catch(e){toast(e.userMessage||"A nota não foi emitida");return false}}})},
-  nfPortal:d=>{const p=S.pags.find(x=>x.id===d.id);if(!p)return;const x=p[nfCampo()]||{};const teste=x.ambiente!=="producao";const base=teste?"https://www.producaorestrita.nfse.gov.br":"https://www.nfse.gov.br";
+  nfPortal:d=>{const p=(grupo(S.pags,"id").get(d.id)||[]).find(x=>true);if(!p)return;const x=p[nfCampo()]||{};const teste=x.ambiente!=="producao";const base=teste?"https://www.producaorestrita.nfse.gov.br":"https://www.nfse.gov.br";
     openModal({title:"PDF pelo portal do governo",submit:"",body:`<p style="margin:0">Desde a NT 008/2026 o governo não entrega mais o PDF para sistemas. A cópia oficial sai à mão, no portal, com login gov.br.</p>
       <ol style="margin:10px 0 0 18px;padding:0;line-height:1.6"><li>Copie a chave de acesso abaixo.</li><li>Abra o portal, entre com a conta gov.br da clínica (certificado ou login) e vá em <b>Notas emitidas</b>.</li><li>Localize a nota pela chave ou pelo número <b>${esc(x.numero||"")}</b> e clique em <b>Download DANFSe</b>.</li></ol>
       <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><input type="text" readonly value="${esc(x.chave||"")}" id="nfChave" style="flex:1;min-width:260px;font-family:monospace"><button type="button" class="btn sm" id="nfCopiar">Copiar chave</button></div>
       <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><a class="btn primary" href="${base}/EmissorNacional" target="_blank" rel="noopener">Abrir o portal${teste?" de teste":""}</a>${teste?"":`<a class="btn" href="https://www.nfse.gov.br/ConsultaPublica/?tpc=1&chave=${encodeURIComponent(x.chave||"")}" target="_blank" rel="noopener">Consulta pública</a>`}</div>`,
       onOpen:()=>{const b=$("#nfCopiar");if(b)b.onclick=async()=>{try{await navigator.clipboard.writeText(x.chave||"");toast("Chave copiada")}catch{$("#nfChave").select()}}}})},
-  nfCancelar:d=>{const p=S.pags.find(x=>x.id===d.id);if(!p)return;const f=nfCampo();
+  nfCancelar:d=>{const p=(grupo(S.pags,"id").get(d.id)||[]).find(x=>true);if(!p)return;const f=nfCampo();
     openModal({title:"Cancelar nota fiscal",submit:"Cancelar nota",body:`<p style="margin:0">Nota nº ${esc(p[f]?.numero||"")} de ${BRL(p[f]?.valor||p.valor)}. O cancelamento vai para a Receita e não pode ser desfeito.</p>
       ${fld("nc_c","Motivo",`<select id="nc_c" name="codigo"><option value="1">Erro na emissão</option><option value="2">Serviço não prestado</option><option value="4">Nota duplicada</option></select>`)}${fld("nc_m","Explique (mínimo 15 letras)",`<textarea id="nc_m" name="motivo" required minlength="15"></textarea>`)}`,
       onSubmit:async fd=>{try{await SL.api("POST",`/api/pagamentos/${encodeURIComponent(p.id)}/nfse/cancelar`,{teste:f==="nfTeste",codigo:+fd.get("codigo"),motivo:String(fd.get("motivo")||"")});toast("Nota cancelada");return true}catch(e){toast(e.userMessage||"Não foi possível cancelar");return false}}})},
@@ -638,7 +642,7 @@ const ACOES_EXTRAS={
       onSubmit:async fd=>{if(String(fd.get("conf")||"").trim().toUpperCase()!=="RESTAURAR"){toast("Digite RESTAURAR para confirmar");return false}
         try{await SL.api("POST",`/api/admin/copias/${c.id}/restaurar`,{confirmar:"RESTAURAR"});toast("Dados restaurados");S.cop=null;S._carregCop=false;S.sist=null;S.hist=null;S._carregHist=false;return true}catch(e){toast(e.userMessage||"Não foi possível restaurar");return false}}})},
   lgpdExportar:d=>{location.href=`/api/admin/lgpd/clientes/${encodeURIComponent(d.id)}`},
-  lgpdAnonimizar:d=>{const c=cli(d.id);if(!c)return;const pend=S.pags.filter(p=>p.clienteId===c.id&&p.status==="pendente").length;
+  lgpdAnonimizar:d=>{const c=cli(d.id);if(!c)return;const pend=(grupo(S.pags,"clienteId").get(c.id)||[]).filter(p=>p.status==="pendente").length;
     openModal({title:"Anonimizar cliente (LGPD)",submit:"Anonimizar",body:`<p style="margin:0">Use quando <b>${esc(c.nome)}</b> pedir a exclusão dos dados dela. O nome, contatos, documentos, endereço, foto, anamnese, assinaturas e observações são apagados de vez. Ficam só valores, datas e sessões, sem identificar a pessoa, para a contabilidade e os relatórios.</p>
       <div class="note warn">Não dá para desfazer. Baixe antes os dados dela em "Exportar dados (LGPD)" se precisar entregar uma cópia.</div>
       ${pend?`<label style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="forcar"> <span>Ela tem ${pend} parcela(s) em aberto. Entendo que, depois de anonimizar, não será possível identificar a cliente para cobrar.</span></label>`:""}
@@ -692,7 +696,7 @@ function render(){
   else{if(!pode(VIEW_MOD[S.view]))S.view="painel";html+=(V[S.view]||V.painel)()}
   main.innerHTML=html;
   if(fid){const el=document.getElementById(fid);if(el){el.focus();if(sel)try{el.setSelectionRange(sel[0],sel[1])}catch(e){}}}
-  if(S.view==="agenda"){const w=$(".ag-wrap");if(w&&!S._scrolled){S._scrolled=true;const n=new Date();const first=S.ags.filter(a=>a.data===S.agDate&&a.status!=="cancelado").map(a=>toMin(a.hora)).sort((a,b)=>a-b)[0];let m=S.agDate===today()?n.getHours()*60+n.getMinutes()-60:8*60;if(first!=null&&S.agMode==="dia")m=Math.min(m,first-30);m=Math.max(DAY_START,Math.min(DAY_END,m));w.scrollTop=(m-DAY_START)*PX}}
+  if(S.view==="agenda"){const w=$(".ag-wrap");if(w&&!S._scrolled){S._scrolled=true;const n=new Date();const first=(grupo(S.ags,"data").get(S.agDate)||[]).filter(a=>a.status!=="cancelado").map(a=>toMin(a.hora)).sort((a,b)=>a-b)[0];let m=S.agDate===today()?n.getHours()*60+n.getMinutes()-60:8*60;if(first!=null&&S.agMode==="dia")m=Math.min(m,first-30);m=Math.max(DAY_START,Math.min(DAY_END,m));w.scrollTop=(m-DAY_START)*PX}}
 }
 const loading=k=>S.dbState==="loading"&&!S.loaded[k];
 
@@ -700,18 +704,18 @@ const V={};
 /* ----- Painel ----- */
 V.painel=function(){
   const t=today(),mes=t.slice(0,7);
-  const hoje=S.ags.filter(a=>a.data===t&&a.status!=="cancelado").sort(byHora);
+  const hoje=(grupo(S.ags,"data").get(t)||[]).filter(a=>a.status!=="cancelado").sort(byHora);
   const feitas=hoje.filter(a=>a.status==="realizado").length;
   const pend=S.pags.filter(p=>p.status==="pendente");const venc=pend.filter(p=>p.vencimento&&p.vencimento<t);
   const hojeVenc=pend.filter(p=>p.vencimento&&p.vencimento<=t);
   const aval=S.pags.filter(p=>p.status==="pago");
   const receb=S.pags.filter(p=>(p.status==="pago"||p.status==="validado")&&(p.pagoEm||"").startsWith(mes));
   const sum=a=>a.reduce((s,p)=>s+(Number(p.valor)||0),0);
-  const acabando=S.pacotes.filter(p=>p.status!=="cancelado"&&saldo(p)<=1&&saldo(p)>=0).filter(p=>saldo(p)===1||(saldo(p)===0&&!S.pacotes.some(o=>o.clienteId===p.clienteId&&o.id!==p.id&&pacoteAtivo(o))));
-  const amanha=addDays(t,1);const amanhaN=S.ags.filter(a=>a.data===amanha&&a.status==="agendado");
+  const acabando=S.pacotes.filter(p=>p.status!=="cancelado"&&saldo(p)<=1&&saldo(p)>=0).filter(p=>saldo(p)===1||(saldo(p)===0&&!(grupo(S.pacotes,"clienteId").get(p.clienteId)||[]).some(o=>o.id!==p.id&&pacoteAtivo(o))));
+  const amanha=addDays(t,1);const amanhaN=(grupo(S.ags,"data").get(amanha)||[]).filter(a=>a.status==="agendado");
   return `<div class="page-head"><div><h1>${(h=>h<12?"Bom dia":h<18?"Boa tarde":"Boa noite")(new Date().getHours())}${S.me?.nome?`, ${esc(S.me.nome.split(" ")[0])}`:""}</h1><p>${esc(fmtDateLong(t))}</p></div>
     <div class="row"><button class="btn" data-act="newCli">Nova cliente</button><button class="btn primary" data-act="newAg">Novo agendamento</button></div></div>
-  ${pode("pagamentos")?"":`<div class="kpis"><div class="kpi"><label>Sessões hoje</label><b>${hoje.length}</b><small>${feitas} realizada${feitas===1?"":"s"}</small></div><div class="kpi"><label>Amanhã</label><b>${S.ags.filter(a=>a.data===amanha&&a.status!=="cancelado").length}</b><small>${amanhaN.length} a confirmar</small></div></div>`}
+  ${pode("pagamentos")?"":`<div class="kpis"><div class="kpi"><label>Sessões hoje</label><b>${hoje.length}</b><small>${feitas} realizada${feitas===1?"":"s"}</small></div><div class="kpi"><label>Amanhã</label><b>${(grupo(S.ags,"data").get(amanha)||[]).filter(a=>a.status!=="cancelado").length}</b><small>${amanhaN.length} a confirmar</small></div></div>`}
   <div class="kpis" ${pode("pagamentos")?"":"hidden"}>
     <div class="kpi"><label>Sessões hoje</label><b>${hoje.length}</b><small>${feitas} realizada${feitas===1?"":"s"}</small></div>
     <div class="kpi ${venc.length?"alert":""}"><label>A receber</label><b>${BRL(sum(pend))}</b><small>${hojeVenc.length} vencendo ou vencida${hojeVenc.length===1?"":"s"}</small></div>
@@ -814,7 +818,7 @@ V.agenda=function(){
 /* ----- Clientes ----- */
 function cliFiltradas(){const q=S.cliSearch.trim().toLowerCase();const qd=digits(q);const fl=S.cliFil||"";const mes=today().slice(5,7);
   return S.clientes.filter(c=>(!q||(c.nome||"").toLowerCase().includes(q)||(c.nomeSocial||"").toLowerCase().includes(q)||(c.email||"").toLowerCase().includes(q)||(qd&&(digits(c.tel).includes(qd)||digits(c.cpf).includes(qd))))&&(!S.cliOri||c.origem===S.cliOri)&&(
-    !fl||(fl==="ativas"&&S.pacotes.some(p=>p.clienteId===c.id&&pacoteAtivo(p)))||(fl==="sempacote"&&!S.pacotes.some(p=>p.clienteId===c.id&&pacoteAtivo(p)))||(fl==="prospect"&&c.prospect)||(fl==="semanam"&&!c.anamneseData)||(fl==="aniv"&&c.nasc&&c.nasc.slice(5,7)===mes)||(fl==="menor"&&menor(c))||(fl.startsWith("tag_")&&c.tags?.[fl.slice(4)]))).sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"))}
+    !fl||(fl==="ativas"&&(grupo(S.pacotes,"clienteId").get(c.id)||[]).some(p=>pacoteAtivo(p)))||(fl==="sempacote"&&!(grupo(S.pacotes,"clienteId").get(c.id)||[]).some(p=>pacoteAtivo(p)))||(fl==="prospect"&&c.prospect)||(fl==="semanam"&&!c.anamneseData)||(fl==="aniv"&&c.nasc&&c.nasc.slice(5,7)===mes)||(fl==="menor"&&menor(c))||(fl.startsWith("tag_")&&c.tags?.[fl.slice(4)]))).sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"))}
 V.clientes=function(){
   if(S.selCli){const c=cli(S.selCli);if(c)return ficha(c);S.selCli=null}
   const list=cliFiltradas();const fl=S.cliFil||"";
@@ -822,17 +826,18 @@ V.clientes=function(){
   <div class="row" style="margin-bottom:12px"><input type="search" id="cliSearch" placeholder="Buscar por nome, telefone, CPF ou e-mail" value="${esc(S.cliSearch)}" style="max-width:380px"><select id="cliFil" aria-label="Filtro" style="width:auto">${[["","Todas"],["ativas","Com pacote ativo"],["sempacote","Sem pacote ativo"],["prospect","Em avaliação"],["semanam","Sem anamnese"],["aniv","Aniversariantes do mês"],["menor","Menores de idade"],...TAGS_CLI.map(([k,l])=>["tag_"+k,"Tag: "+l])].map(([v,l])=>opt(v,l,v===fl)).join("")}</select><select id="cliOri" aria-label="Mídia" style="width:auto"><option value="">Todas as mídias</option>${[...new Set(S.clientes.map(c=>c.origem).filter(Boolean))].sort().map(o=>opt(o,o,o===S.cliOri)).join("")}</select></div>
   ${loading("clientes")?`<div class="empty">Carregando…</div>`:!S.clientes.length?`<div class="card empty"><b>Nenhuma cliente cadastrada</b>Cadastre a primeira com fototipo e anamnese para liberar os agendamentos.</div>`:
   `<div class="tbl-wrap"><table><thead><tr><th>Nome</th><th>Telefone</th><th>Fototipo</th><th>Mídia</th><th>Próxima sessão</th><th>Pacote</th><th>Última venda</th><th>Alertas</th></tr></thead><tbody>
-  ${list.map(c=>{const nx=proxSessao(c.id);const pk=S.pacotes.filter(p=>p.clienteId===c.id&&pacoteAtivo(p));const al=alertas(c);const contra=al.filter(x=>x.s==="contra").length;
+  ${list.slice(0,S.cliLim||200).map(c=>{const nx=proxSessao(c.id);const pk=(grupo(S.pacotes,"clienteId").get(c.id)||[]).filter(p=>pacoteAtivo(p));const al=alertas(c);const contra=al.filter(x=>x.s==="contra").length;
     return `<tr class="click" data-act="openCli" data-id="${esc(c.id)}"><td><b>${esc(nomeExib(c))}</b> ${TAGS_CLI.filter(([k,,g])=>g==="fin"&&c.tags?.[k]).map(([,l])=>`<span class="pill vencido">${esc(l)}</span>`).join("")} ${c.prospect?`<span class="pill">Em avaliação</span>`:""}</td><td class="num">${esc(c.tel||"—")}</td><td>${c.fototipo?`<span class="pill foto">${esc(c.fototipo)}</span>`:"—"}</td><td>${esc(c.origem||"—")}</td>
     <td>${nx?`${fmtDate(nx.data)} ${esc(nx.hora)}`:"—"}</td><td>${pk.length?pk.map(p=>`${saldo(p)} de ${esc(p.sessoes)} restantes`).join("<br>"):"—"}</td><td>${fmtDate(ultVenda(c.id))}</td>
     <td>${contra?`<span class="pill contra">${contra} contraindicação${contra>1?"ões":""}</span>`:al.length?`<span class="pill atencao">${al.length} atenção</span>`:`<span class="pill realizado">Ok</span>`}</td></tr>`}).join("")}
   ${!list.length?`<tr><td colspan="8" class="empty">Nenhuma cliente encontrada com esses filtros.</td></tr>`:""}
+  ${list.length>(S.cliLim||200)?`<tr><td colspan="8" style="text-align:center"><span style="color:var(--muted)">Mostrando ${S.cliLim||200} de ${list.length}. Use a busca para achar uma cliente.</span> <button class="btn sm" data-act="cliMais">Mostrar mais</button></td></tr>`:""}
   </tbody></table></div>`}`};
 
 function ficha(c){
   const al=alertas(c);const a=age(c.nasc);const wa=waLink(c);
-  const ags=S.ags.filter(x=>x.clienteId===c.id).sort((x,y)=>byHora(y,x));
-  const pks=S.pacotes.filter(p=>p.clienteId===c.id);const pgs=S.pags.filter(p=>p.clienteId===c.id).sort((x,y)=>(y.vencimento||"").localeCompare(x.vencimento||""));
+  const ags=(grupo(S.ags,"clienteId").get(c.id)||[]).filter(x=>true).sort((x,y)=>byHora(y,x));
+  const pks=(grupo(S.pacotes,"clienteId").get(c.id)||[]).filter(p=>true);const pgs=(grupo(S.pags,"clienteId").get(c.id)||[]).filter(p=>true).sort((x,y)=>(y.vencimento||"").localeCompare(x.vencimento||""));
   const devido=pgs.filter(p=>p.status==="pendente").reduce((s,p)=>s+(+p.valor||0),0);
   const tab=S.cliTab;
   const tabs=[["resumo","Resumo"],["anamnese","Anamnese"],["sessoes",`Sessões (${ags.filter(x=>x.status==="realizado").length})`],["pacotes",`Pacotes (${pks.length})`],["fotos",`Fotos (${fotosDe(c.id).length})`],["pagamentos",`Pagamentos (${pgs.length})`]].filter(([k])=>k==="resumo"||k==="sessoes"?true:k==="fotos"?pode("anamnese"):pode(k));
@@ -899,7 +904,7 @@ V.pacotes=function(){const tab=S.vdTab;const ativos=S.pacotes.filter(pacoteAtivo
     ${loading("pacotes")?`<div class="empty">Carregando…</div>`:list.length?`<div class="pkgs">${list.map(pkgCard).join("")}</div>`:`<div class="card empty"><b>Nenhum pacote aqui</b>Cada item de uma venda vira um pacote com saldo de sessões.</div>`}`}
   else{const sc=semContrato(),sa=semAgendamento();
     body=`<div class="grid2"><div class="card"><div class="card-head"><h2>Vendas sem contrato assinado</h2><span>${sc.length}</span></div>${sc.length?`<div class="list">${sc.map(p=>`<div class="li"><div class="who"><b>${esc(cli(p.clienteId)?.nome||"Cliente removida")}</b><small>${esc(p.nome)} · ${fmtDate(p.criadoEm)}</small></div><button class="btn sm primary" data-act="${p.act}" data-id="${esc(p.id)}">Assinar</button></div>`).join("")}</div>`:`<div class="empty">Todos os contratos assinados.</div>`}</div>
-      <div class="card"><div class="card-head"><h2>Com pacote e sem agendamento</h2><span>${sa.length}</span></div>${sa.length?`<div class="list">${sa.map(c=>{const wa=waTo(c.tel,`Olá, ${(c.nome||"").split(" ")[0]}! Vamos agendar sua próxima sessão de depilação a laser na ${S.config.nome||"clínica"}?`);return `<div class="li"><div class="who"><b>${esc(c.nome)}</b><small>${S.pacotes.filter(p=>p.clienteId===c.id&&pacoteAtivo(p)).map(p=>`${saldo(p)} sessões restantes`).join(", ")}</small></div>${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:""}<button class="btn sm primary" data-act="multiAg" data-cli="${esc(c.id)}">Agendar</button></div>`}).join("")}</div>`:`<div class="empty">Todas com sessão marcada.</div>`}</div></div>`}
+      <div class="card"><div class="card-head"><h2>Com pacote e sem agendamento</h2><span>${sa.length}</span></div>${sa.length?`<div class="list">${sa.map(c=>{const wa=waTo(c.tel,`Olá, ${(c.nome||"").split(" ")[0]}! Vamos agendar sua próxima sessão de depilação a laser na ${S.config.nome||"clínica"}?`);return `<div class="li"><div class="who"><b>${esc(c.nome)}</b><small>${(grupo(S.pacotes,"clienteId").get(c.id)||[]).filter(p=>pacoteAtivo(p)).map(p=>`${saldo(p)} sessões restantes`).join(", ")}</small></div>${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:""}<button class="btn sm primary" data-act="multiAg" data-cli="${esc(c.id)}">Agendar</button></div>`}).join("")}</div>`:`<div class="empty">Todas com sessão marcada.</div>`}</div></div>`}
   return `<div class="page-head"><div><h1>Vendas</h1><p>${ativos.length} pacote${ativos.length===1?"":"s"} ativo${ativos.length===1?"":"s"} com ${rest} sess${rest===1?"ão":"ões"} a realizar</p></div><button class="btn primary" data-act="newVenda">Nova venda</button></div>
   <div class="tabs" role="tablist" style="margin-top:0">${tabs.map(([k,l])=>`<button role="tab" class="${tab===k?"on":""}" data-act="vdTab" data-t="${k}">${esc(l)}</button>`).join("")}</div>${body}`};
 
@@ -920,12 +925,14 @@ function pagsFiltradas(){const q=S.pagQ.trim().toLowerCase();
 function pagTable(list,showCli=true,sel=false){
   if(!list.length)return `<div class="card empty"><b>Nenhuma cobrança</b>As parcelas das vendas e as sessões avulsas aparecem aqui.</div>`;
   const ss=new Set(S.pagSel);const pend=list.filter(p=>p.status==="pendente");
+  // Mostra no máximo algumas centenas de linhas por vez: com dezenas de milhares de parcelas a tela travaria.
+  const lim=S.pagLim||300;const total=list.length;const resto=total>lim;if(resto)list=list.slice(0,lim);
   return `<div class="tbl-wrap"><table><thead><tr>${sel?`<th style="width:28px"><input type="checkbox" id="pagSelAll" aria-label="Selecionar todas" ${pend.length&&pend.every(p=>ss.has(p.id))?"checked":""}></th>`:""}<th>Vencimento</th>${showCli?"<th>Cliente</th>":""}<th>Descrição</th><th>Forma</th><th class="num">Valor</th><th>Status</th><th></th></tr></thead><tbody>
   ${list.map(p=>{const st=pagStatus(p);return `<tr>${sel?`<td>${p.status==="pendente"?`<input type="checkbox" class="pagSel" data-id="${esc(p.id)}" aria-label="Selecionar" ${ss.has(p.id)?"checked":""}>`:""}</td>`:""}<td class="num">${fmtDate(p.vencimento)}</td>${showCli?`<td><a href="#clientes" data-act="openCli" data-id="${esc(p.clienteId)}">${esc(cli(p.clienteId)?.nome||"Cliente removida")}</a></td>`:""}
     <td>${p.vendaId&&venda(p.vendaId)?`<a href="#pacotes" data-act="openVenda" data-id="${esc(p.vendaId)}">${esc(p.descricao||"Venda")}</a>`:esc(p.descricao||"")}${p.parcela?` <span style="color:var(--muted)">(${esc(p.parcela)})</span>`:""}${p.status==="validado"&&p.comprovante?`<br><small style="color:var(--muted)">Comprovante: ${esc(p.comprovante)}</small>`:""}</td>
     <td>${esc(FORMAS[p.forma]||"—")}${p.formaPrevista&&p.formaPrevista!==p.forma&&recebido(p)?`<br><small style="color:var(--muted)">previsto ${esc(FORMAS[p.formaPrevista]||"")}</small>`:""}${canalTag(p)}</td><td class="num"><b>${BRL(p.valor)}</b></td><td><span class="pill ${st}">${st==="vencido"?`Vencido · ${diasAtraso(p.vencimento)}d`:esc(ST_PG[p.status]||p.status)}</span>${p.pagoEm?`<br><small style="color:var(--muted)">pago ${fmtDate(p.pagoEm)}</small>`:""}</td>
     <td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">${p.status==="pendente"?`<button class="btn sm" data-act="pagar" data-id="${esc(p.id)}">Receber</button>${pode("pagamentos")&&mpOn()&&cobravelMP(p)?`<button class="btn sm ${p.cobranca?"":"ghost"}" data-act="cobrarOnline" data-id="${esc(p.id)}" title="Mercado Pago">${p.cobranca?"Cobrança enviada":"Cobrar online"}</button>`:""}`:""}${p.baixaAutomatica?`<span class="pill realizado" title="Baixa automática">${esc(p.baixaAutomatica.provedor==="mercadopago"?"Mercado Pago":p.baixaAutomatica.provedor)}</span>`:""}${p.status==="pago"?`<button class="btn sm primary" data-act="validar" data-id="${esc(p.id)}">Validar</button>`:""}${p.status!=="cancelado"?`<button class="btn sm ghost" data-act="editPag" data-id="${esc(p.id)}">Editar</button>`:""}</div></td></tr>`}).join("")}
-  </tbody></table></div>`}
+  </tbody></table></div>${resto?`<div class="row" style="justify-content:center;margin-top:10px"><span style="color:var(--muted)">Mostrando ${lim} de ${total}. Use os filtros ou a busca para achar uma parcela.</span><button class="btn sm" data-act="pagMais">Mostrar mais</button></div>`:""}`}
 V.pagamentos=function(){const t=today();const list=pagsFiltradas();
   const sum=a=>a.reduce((s,p)=>s+(+p.valor||0),0);
   const cnt={abertos:S.pags.filter(p=>p.status==="pendente"),vencidos:S.pags.filter(p=>pagStatus(p)==="vencido"),validar:S.pags.filter(p=>p.status==="pago"),validados:S.pags.filter(p=>p.status==="validado")};
@@ -1061,7 +1068,7 @@ V.financeiro=function(){const t=today(),mes=S.finMes||mesAtual();const tab=S.fin
     const rec=S.pags.filter(p=>recebido(p)&&(p.pagoEm||"").startsWith(mes));const recDz=rec.filter(p=>mes===mesAtual()&&mesmaDezena(p.pagoEm,t));
     const pend=S.pags.filter(p=>p.status==="pendente");const inad=pend.filter(p=>p.vencimento&&p.vencimento<t);
     const dsp=S.despesas.filter(d=>(d.vencimento||"").startsWith(mes));const dspPg=S.despesas.filter(d=>d.status==="pago"&&(d.pagoEm||"").startsWith(mes));
-    const nv=vend.length;const vistaV=vend.filter(p=>S.pags.filter(x=>x.pacoteId===p.id).length<=1);
+    const nv=vend.length;const vistaV=vend.filter(p=>(grupo(S.pags,"pacoteId").get(p.id)||[]).filter(x=>true).length<=1);
     const meta=+S.config.metaMensal||0;const pct=meta?Math.min(100,fatTot/meta*100):0;
     const formas=Object.keys(FORMAS).map(k=>{const all=S.pags.filter(p=>p.forma===k);return[k,sumV(all.filter(p=>p.status==="pendente")),sumV(rec.filter(p=>p.forma===k)),sumV(inad.filter(p=>p.forma===k)),sumV(all.filter(p=>p.status==="pendente"&&(!p.vencimento||p.vencimento>=t)))]}).filter(r=>r.slice(1).some(Boolean));
     const ult=new Date(+mes.slice(0,4),+mes.slice(5,7),0).getDate();const dias=[...Array(ult)].map((_,i)=>`${mes}-${pad(i+1)}`);
@@ -1320,7 +1327,7 @@ function anamModal(c){const an=c.anamnese||{};
 
 /* ----- agendamento ----- */
 function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag):{data:preset.date||S.agDate||today(),hora:preset.hora||"09:00",duracao:30,profissionalId:preset.prof||S.agProf||profsAgenda()[0]?.id||"",salaId:preset.sala||S.config.salas[0]?.id||"",areas:[],clienteId:preset.cli||"",pacoteId:preset.pkg||"",status:"agendado",obs:"",tipo:preset.tipo||"sessao"};
-  if(n&&preset.pkg){const p=S.pacotes.find(x=>x.id===preset.pkg);if(p){ag.areas=[...(p.areas||[])];ag.duracao=durOf(ag.areas)}}
+  if(n&&preset.pkg){const p=(grupo(S.pacotes,"id").get(preset.pkg)||[]).find(x=>true);if(p){ag.areas=[...(p.areas||[])];ag.duracao=durOf(ag.areas)}}
   const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));
   const c=cli(ag.clienteId);const wa=!n&&waLink(c,ag);
   const left=n?`<button type="button" class="btn" id="agMulti">Agendar vários pacotes</button>`:`<button type="button" class="btn danger" id="agDel">Excluir</button>${wa?`<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">Lembrete WhatsApp</a>`:""}${!n&&ag.tipo!=="avaliacao"&&(ag.status==="agendado"||ag.status==="confirmado")?`<button type="button" class="btn" id="agChegou">Chegou</button>`:""}${!n&&ag.tipo!=="avaliacao"&&ag.status==="compareceu"?`<button type="button" class="btn" id="agIni">Iniciar atendimento</button>`:""}${ag.status!=="realizado"&&ag.status!=="cancelado"?`<button type="button" class="btn" id="agReg">${ag.tipo==="avaliacao"?"Compareceu":"Registrar sessão"}</button>`:""}`;
@@ -1338,7 +1345,7 @@ function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag)
       <div class="notes" id="g_warn"></div>`,
     onOpen:form=>{let durTouched=!n;let valTouched=!n&&ag.valor!=null;
       const fillPkg=()=>{const cid=form.clienteId.value;const cur=form.pacoteId.value||ag.pacoteId||"";
-        const pk=S.pacotes.filter(p=>p.clienteId===cid&&(pacoteAtivo(p)||p.id===ag.pacoteId));
+        const pk=(grupo(S.pacotes,"clienteId").get(cid)||[]).filter(p=>(pacoteAtivo(p)||p.id===ag.pacoteId));
         form.pacoteId.innerHTML=`<option value="">Sessão avulsa</option>`+pk.map(p=>opt(p.id,`${p.nome} · ${saldo(p)} restantes`,p.id===cur)).join("")};
       const recalc=()=>{const fd=new FormData(form);const areas=fd.getAll("areas");const aval=fd.get("tipo")==="avaliacao";
         $("#g_pkgf").hidden=aval;$("#g_areasl").textContent=aval?"Áreas de interesse":"Áreas *";if(aval)form.pacoteId.value="";
@@ -1352,34 +1359,34 @@ function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag)
         {const pp=prof(fd.get("profissionalId"));if(pp?.soAvaliacao&&fd.get("tipo")!=="avaliacao")w.push(`<div class="note warn">A agenda ${esc(pp.nome)} é só para avaliações.</div>`)}
         const cc=cli(fd.get("clienteId"));if(cc?.tags?.bloqueada)w.push(`<div class="note bad">Cliente bloqueada no financeiro. Confira antes de agendar.</div>`);(pode("anamnese")?alertas(cc):alertas(cc).filter(x=>x.s==="contra").map(()=>({s:"contra",l:"Cliente com contraindicação registrada. Confirme com a aplicadora."})).slice(0,1)).forEach(x=>w.push(`<div class="note ${x.s==="contra"?"bad":"warn"}">${esc(x.l)}</div>`));
         if(cc&&!cc.fototipo)w.push(`<div class="note warn">Fototipo não avaliado.</div>`);
-        if(cc){const last=S.ags.filter(a=>a.clienteId===cc.id&&a.status==="realizado"&&a.id!==ag.id&&a.data<fd.get("data")).sort(byHora).pop();
+        if(cc){const last=(grupo(S.ags,"clienteId").get(cc.id)||[]).filter(a=>a.status==="realizado"&&a.id!==ag.id&&a.data<fd.get("data")).sort(byHora).pop();
           if(last){const dias=Math.round((parseYmd(fd.get("data"))-parseYmd(last.data))/864e5);if(dias<28)w.push(`<div class="note warn">Última sessão foi há ${dias} dias (${fmtDate(last.data)}). O intervalo usual é de 30 a 45 dias.</div>`);else w.push(`<div class="note info">Última sessão: ${fmtDate(last.data)}, há ${dias} dias.</div>`)}}
         $("#g_warn").innerHTML=w.join("")};
       fillPkg();recalc();
       form.addEventListener("input",e=>{if(e.target.name==="duracao")durTouched=true;if(e.target.name==="valor")valTouched=true});
       form.addEventListener("change",e=>{if(e.target.name==="clienteId"){form.pacoteId.value="";fillPkg()}
-        if(e.target.name==="pacoteId"&&form.pacoteId.value){const p=S.pacotes.find(x=>x.id===form.pacoteId.value);if(p){form.querySelectorAll('input[name=areas]').forEach(i=>i.checked=(p.areas||[]).includes(i.value));valTouched=false}}
+        if(e.target.name==="pacoteId"&&form.pacoteId.value){const p=(grupo(S.pacotes,"id").get(form.pacoteId.value)||[]).find(x=>true);if(p){form.querySelectorAll('input[name=areas]').forEach(i=>i.checked=(p.areas||[]).includes(i.value));valTouched=false}}
         if(e.target.name==="areas")durTouched=durTouched&&!n?durTouched:false;recalc()});
       const delB=$("#agDel");if(delB)delB.onclick=async()=>{if(delB.dataset.sure){await logExclusao("agendamento",`${cli(ag.clienteId)?.nome||"Cliente"} · ${fmtDate(ag.data)} ${ag.hora} · ${agDesc(ag)} · ${prof(ag.profissionalId)?.nome||"sem profissional"} · ${ST_AG[ag.status]||ag.status}`,{clienteId:ag.clienteId||"",data:ag.data||""});if(await del("agendamentos",ag.id)){toast("Agendamento excluído");closeModal();if(ABERTO(ag.status))avisarEspera(ag)}}else{delB.dataset.sure="1";delB.textContent="Confirmar exclusão"}};
       const chB=$("#agChegou");if(chB)chB.onclick=async()=>{if(await patch("agendamentos",ag.id,{status:"compareceu",chegouEm:new Date().toISOString()})){toast("Chegada registrada");closeModal()}};
       const inB=$("#agIni");if(inB)inB.onclick=async()=>{if(await patch("agendamentos",ag.id,{status:"andamento",inicioEm:new Date().toISOString()})){toast("Atendimento iniciado");closeModal()}};
       const mB=$("#agMulti");if(mB)mB.onclick=()=>{const fd=new FormData(form);closeModal();multiAgModal({cli:fd.get("clienteId"),date:fd.get("data"),hora:fd.get("hora"),prof:fd.get("profissionalId"),sala:fd.get("salaId")})};
-      const regB=$("#agReg");if(regB)regB.onclick=()=>{const cur=S.ags.find(x=>x.id===ag.id);closeModal();if(!cur)return;if(cur.tipo==="avaliacao")A.compareceu({id:cur.id});else registroModal(cur)}},
+      const regB=$("#agReg");if(regB)regB.onclick=()=>{const cur=(grupo(S.ags,"id").get(ag.id)||[]).find(x=>true);closeModal();if(!cur)return;if(cur.tipo==="avaliacao")A.compareceu({id:cur.id});else registroModal(cur)}},
     onSubmit:async fd=>{const areas=fd.getAll("areas");const tipo=fd.get("tipo")||"sessao";if(!areas.length&&tipo!=="avaliacao"){toast("Escolha pelo menos uma área");return false}
       const d={...ag};delete d.id;Object.assign(d,{tipo,clienteId:fd.get("clienteId"),pacoteId:fd.get("pacoteId")||"",data:fd.get("data"),hora:fd.get("hora"),duracao:+fd.get("duracao")||30,status:fd.get("status"),profissionalId:fd.get("profissionalId")||"",salaId:fd.get("salaId")||"",areas,obs:String(fd.get("obs")||"")});
       if(tipo==="avaliacao")d.pacoteId="";
       d.valor=tipo==="avaliacao"||d.pacoteId?null:(fd.get("valor")===null||fd.get("valor")===""?priceOf(areas):+fd.get("valor"));
-      if(d.pacoteId){const p=S.pacotes.find(x=>x.id===d.pacoteId);if(p&&n&&saldo(p)-reservadas(p)<=0)toast("Atenção: todas as sessões deste pacote já estão agendadas ou feitas")}
+      if(d.pacoteId){const p=(grupo(S.pacotes,"id").get(d.pacoteId)||[]).find(x=>true);if(p&&n&&saldo(p)-reservadas(p)<=0)toast("Atenção: todas as sessões deste pacote já estão agendadas ou feitas")}
       if(n)d.criadoEm=new Date().toISOString();
       const id=await save("agendamentos",n?null:ag.id,d);if(!id)return false;toast(n?(tipo==="avaliacao"?"Avaliação agendada":"Sessão agendada"):"Agendamento salvo");
       if(!n&&(d.status==="cancelado"||d.status==="faltou")&&ABERTO(ag.status))avisarEspera(d);
       if(tipo==="avaliacao"){const et={agendado:"agendado",confirmado:"confirmado",compareceu:"compareceu",andamento:"compareceu",realizado:"compareceu"}[d.status];if(et)await syncLead(d.clienteId,et,`Avaliação ${ST_AG[d.status].toLowerCase()} para ${fmtDate(d.data)} ${d.hora}`);return}
-      if(d.status==="realizado"&&ag.status!=="realizado"&&!d.registro){setTimeout(()=>{const cur=S.ags.find(x=>x.id===id)||{id,...d};registroModal(cur)},60)}}})}
+      if(d.status==="realizado"&&ag.status!=="realizado"&&!d.registro){setTimeout(()=>{const cur=(grupo(S.ags,"id").get(id)||[]).find(x=>true)||{id,...d};registroModal(cur)},60)}}})}
 const durOf=areas=>Math.max(15,areas.reduce((s,i)=>s+(Number(area(i)?.duracao)||15),0));
 const priceOf=areas=>areas.reduce((s,i)=>s+(Number(area(i)?.preco)||0),0);
 
 function registroModal(ag){const c=cli(ag.clienteId);const r=ag.registro||{};
-  const lastFor=aid=>{const prev=S.ags.filter(a=>a.clienteId===ag.clienteId&&a.id!==ag.id&&a.status==="realizado"&&a.registro).sort(byHora).reverse();for(const p of prev){const x=(p.registro.params||[]).find(y=>y.areaId===aid);if(x)return x}return null};
+  const lastFor=aid=>{const prev=(grupo(S.ags,"clienteId").get(ag.clienteId)||[]).filter(a=>a.id!==ag.id&&a.status==="realizado"&&a.registro).sort(byHora).reverse();for(const p of prev){const x=(p.registro.params||[]).find(y=>y.areaId===aid);if(x)return x}return null};
   const al=alertas(c).filter(x=>x.s==="contra");
   const rows=(ag.areas||[]).map(aid=>{const cur=(r.params||[]).find(p=>p.areaId===aid)||lastFor(aid)||{};
     return `<tr><td><b>${esc(area(aid)?.nome||"Área")}</b></td>${["fluencia","pulso","spot","freq"].map(k=>`<td><input type="text" inputmode="decimal" name="${k}_${esc(aid)}" value="${esc(cur[k]||"")}" style="width:84px" aria-label="${k}"></td>`).join("")}</tr>`}).join("");
@@ -1393,12 +1400,12 @@ function registroModal(ag){const c=cli(ag.clienteId);const r=ag.registro||{};
     ${ag.status!=="realizado"&&S.produtos.some(p=>p.ativo!==false)?(()=>{const ps=S.produtos.filter(p=>p.ativo!==false);const pad=ps.filter(p=>+p.consumoSessao>0),out=ps.filter(p=>!(+p.consumoSessao>0));const inp=p=>fld("ri_"+p.id,`${esc(p.nome)} (${esc(p.unidade||"un")})`,`<input type="number" id="ri_${esc(p.id)}" name="ins_${esc(p.id)}" min="0" step="0.5" value="${+p.consumoSessao>0?esc(p.consumoSessao):""}">`);
       return `<div class="fsec"><h3>Insumos usados</h3>${pad.length?`<div class="fgrid">${pad.map(inp).join("")}</div>`:""}${out.length?`<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--muted)">Outros produtos</summary><div class="fgrid" style="margin-top:8px">${out.map(inp).join("")}</div></details>`:""}<p style="margin:6px 0 0;color:var(--muted);font-size:.82rem">As quantidades saem do estoque ao concluir a sessão.</p></div>`})():""}
     ${fld("r_obs","Observações da sessão",`<textarea id="r_obs" name="obs" placeholder="Ex.: cliente relatou dor 4/10; reduzir fluência na virilha">${esc(r.obs||"")}</textarea>`)}
-    ${!ag.pacoteId&&!S.pags.some(p=>p.agendamentoId===ag.id)?`<div class="note info">Sessão avulsa: uma cobrança de ${BRL(ag.valor??priceOf(ag.areas||[]))} será criada em Pagamentos.</div>`:""}
-    ${ag.pacoteId?(()=>{const p=S.pacotes.find(x=>x.id===ag.pacoteId);return p?`<div class="note info">Esta sessão será descontada do pacote “${esc(p.nome)}” (${saldo(p)-(ag.status==="realizado"?0:1)} restantes depois).</div>`:""})():""}`,
+    ${!ag.pacoteId&&!(grupo(S.pags,"agendamentoId").get(ag.id)||[]).some(p=>true)?`<div class="note info">Sessão avulsa: uma cobrança de ${BRL(ag.valor??priceOf(ag.areas||[]))} será criada em Pagamentos.</div>`:""}
+    ${ag.pacoteId?(()=>{const p=(grupo(S.pacotes,"id").get(ag.pacoteId)||[]).find(x=>true);return p?`<div class="note info">Esta sessão será descontada do pacote “${esc(p.nome)}” (${saldo(p)-(ag.status==="realizado"?0:1)} restantes depois).</div>`:""})():""}`,
     onSubmit:async fd=>{const params=(ag.areas||[]).map(aid=>({areaId:aid,fluencia:fd.get("fluencia_"+aid)||"",pulso:fd.get("pulso_"+aid)||"",spot:fd.get("spot_"+aid)||"",freq:fd.get("freq_"+aid)||""}));
       const reg={params,equipamento:fd.get("equipamento")||"",resfriamento:fd.get("resfriamento")||"",reacao:fd.get("reacao")||"",obs:String(fd.get("obs")||""),em:new Date().toISOString()};
       const ok=await patch("agendamentos",ag.id,{status:"realizado",registro:reg});if(!ok)return false;
-      if(!ag.pacoteId&&!S.pags.some(p=>p.agendamentoId===ag.id)){await save("pagamentos",null,{clienteId:ag.clienteId,agendamentoId:ag.id,pacoteId:"",descricao:`Sessão avulsa: ${areasTxt(ag.areas)}`,valor:Number(ag.valor??priceOf(ag.areas||[])),vencimento:ag.data,status:"pendente",forma:"",criadoEm:today()})}
+      if(!ag.pacoteId&&!(grupo(S.pags,"agendamentoId").get(ag.id)||[]).some(p=>true)){await save("pagamentos",null,{clienteId:ag.clienteId,agendamentoId:ag.id,pacoteId:"",descricao:`Sessão avulsa: ${areasTxt(ag.areas)}`,valor:Number(ag.valor??priceOf(ag.areas||[])),vencimento:ag.data,status:"pendente",forma:"",criadoEm:today()})}
       if(ag.status!=="realizado")for(const p of S.produtos.filter(p=>p.ativo!==false)){const q=+fd.get("ins_"+p.id)||0;if(q>0)await save("movEstoque",null,{produtoId:p.id,tipo:"saida",qtd:-q,data:ag.data,obs:`Sessão de ${c?.nome||"cliente"}`,agendamentoId:ag.id,custo:0,por:euMembro()?.nome||"",criadoEm:new Date().toISOString()})}
       toast("Sessão registrada")}})}
 
@@ -1427,7 +1434,7 @@ function vendaModal(preCli,pre={}){if(needSetup())return;const clis=[...S.client
       const draw=()=>{$("#vi_list").innerHTML=items.map(row).join("");sum()};
       const sum=()=>{const sub=items.reduce((s,it)=>s+(+it.valor||0),0);const dg0=Math.min(sub,+form.descGeral.value||0);const cr=Math.max(0,Math.min(saldoCredito(form.clienteId.value),sub-dg0,+form.credito.value||0));const dg=dg0+cr;const tot=Math.round((sub-dg)*100)/100;const n=pc();
         $("#k_sum").innerHTML=`Subtotal ${BRL(sub)}${dg0?` · desconto ${BRL(dg0)}`:""}${cr?` · crédito ${BRL(cr)}`:""} · <b>Total ${BRL(tot)}</b> · ${n}x de ${BRL(tot/n)} no ${esc(FORMAS[form.forma.value])}`;form._tot=tot;form._sub=sub};
-      const hint=()=>{const id=form.clienteId.value;const sdc=saldoCredito(id);$("#v_crw").hidden=!sdc;$("#v_crs").textContent=BRL(sdc);if(!sdc)form.credito.value=0;sum();const ant=S.pacotes.filter(p=>p.clienteId===id&&p.status!=="cancelado");$("#v_hint").innerHTML=ant.length?`<div class="note info">Esta cliente já comprou ${ant.length} pacote${ant.length>1?"s":""}. Se for continuidade, use o tipo Renovação.</div>`:"";if(ant.length&&form.tipoVenda.value==="nova"&&!form._tipoTouched)form.tipoVenda.value="renovacao";else if(!ant.length&&!form._tipoTouched)form.tipoVenda.value="nova"};
+      const hint=()=>{const id=form.clienteId.value;const sdc=saldoCredito(id);$("#v_crw").hidden=!sdc;$("#v_crs").textContent=BRL(sdc);if(!sdc)form.credito.value=0;sum();const ant=(grupo(S.pacotes,"clienteId").get(id)||[]).filter(p=>p.status!=="cancelado");$("#v_hint").innerHTML=ant.length?`<div class="note info">Esta cliente já comprou ${ant.length} pacote${ant.length>1?"s":""}. Se for continuidade, use o tipo Renovação.</div>`:"";if(ant.length&&form.tipoVenda.value==="nova"&&!form._tipoTouched)form.tipoVenda.value="renovacao";else if(!ant.length&&!form._tipoTouched)form.tipoVenda.value="nova"};
       $("#vi_list").addEventListener("input",e=>{const r=e.target.closest(".vi-row");if(!r)return;const it=items[+r.dataset.i];const f=e.target.dataset.f;
         if(f==="valor"){it.valor=e.target.value;it.touched=true;const t=tabela(it,pc());const dsc=t-(+it.valor||0);r.querySelector(".vi-meta").innerHTML=`${it.areas.length?esc(areasTxt(it.areas)):"Escolha as áreas"} · tabela ${BRL(t)}${dsc>0.004?` · <b>desconto ${BRL(dsc)} (${Math.round(dsc/(t||1)*100)}%)</b>`:""}`;sum()}
         else if(f==="sessoes"){it.sessoes=+e.target.value||1;if(!it.touched){it.valor=tabela(it,pc());r.querySelector('[data-f=valor]').value=(+it.valor).toFixed(2)}sum()}
@@ -1442,7 +1449,7 @@ function vendaModal(preCli,pre={}){if(needSetup())return;const clis=[...S.client
       form.canal.addEventListener("change",canalInfo);canalInfo();draw();if(preCli)hint()},
     onSubmit:async(fd,form)=>{const cid=fd.get("clienteId");if(!cid){toast("Escolha a cliente");return false}
       if(items.some(it=>!it.areas.length)){toast("Todo item precisa de pelo menos uma área");return false}
-      const sub=items.reduce((s,it)=>s+(+it.valor||0),0);const dg0=Math.min(sub,+fd.get("descGeral")||0);const credUsado=Math.round(Math.max(0,Math.min(saldoCredito(cid),sub-dg0,+fd.get("credito")||0))*100)/100;const dg=dg0+credUsado;const total=Math.round((sub-dg)*100)/100;const primeira=!S.pacotes.some(p=>p.clienteId===cid&&p.status!=="cancelado");const pc=+fd.get("parcelas")||1;const forma=fd.get("forma");const canal=fd.get("canal")||"clinica";const dataV=fd.get("data")||today();const validade=fd.get("validade")||"";const tipo=fd.get("tipoVenda")||"nova";
+      const sub=items.reduce((s,it)=>s+(+it.valor||0),0);const dg0=Math.min(sub,+fd.get("descGeral")||0);const credUsado=Math.round(Math.max(0,Math.min(saldoCredito(cid),sub-dg0,+fd.get("credito")||0))*100)/100;const dg=dg0+credUsado;const total=Math.round((sub-dg)*100)/100;const primeira=!(grupo(S.pacotes,"clienteId").get(cid)||[]).some(p=>p.status!=="cancelado");const pc=+fd.get("parcelas")||1;const forma=fd.get("forma");const canal=fd.get("canal")||"clinica";const dataV=fd.get("data")||today();const validade=fd.get("validade")||"";const tipo=fd.get("tipoVenda")||"nova";
       const fins=items.map(it=>sub?Math.floor((+it.valor||0)*(total/sub)*100)/100:0);if(fins.length)fins[fins.length-1]=Math.round((total-fins.slice(0,-1).reduce((a,b)=>a+b,0))*100)/100;
       const vdoc={clienteId:cid,tipoVenda:tipo,data:dataV,subtotal:Math.round(sub*100)/100,desconto:dg,total,forma,canal,parcelas:pc,primeiroVenc:fd.get("primeiroVenc")||today(),validade,...(credUsado?{creditoUsado:credUsado}:{}),obs:String(fd.get("obs")||"").trim(),status:"ativa",contrato:{status:"pendente"},criadoEm:today(),criadoPor:euMembro()?.nome||(papelReal()==="admin"?"Administração":""),itens:[]};
       if(pre.orcamentoId)vdoc.orcamentoId=pre.orcamentoId;
@@ -1459,7 +1466,7 @@ function vendaModal(preCli,pre={}){if(needSetup())return;const clis=[...S.client
       const cc=cli(cid);if(cc?.prospect)await patch("clientes",cc.id,{prospect:false});
       await syncLead(cid,"convertido",`Comprou: ${resumo.map(r=>r.nome).join(" + ")} (${BRL(total)})`);
       setTimeout(()=>{const nv=venda(vid)||{id:vid,...vdoc,itens:resumo};contratoModal(nv)},150)}})}
-function vendaDetModal(v){const c=cli(v.clienteId);const st=vendaStatus(v);const ps=pacsVenda(v);const pg=S.pags.filter(p=>p.vendaId===v.id).sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||""));
+function vendaDetModal(v){const c=cli(v.clienteId);const st=vendaStatus(v);const ps=pacsVenda(v);const pg=(grupo(S.pags,"vendaId").get(v.id)||[]).filter(p=>true).sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||""));
   const rec=pg.filter(recebido).reduce((s,p)=>s+(+p.valor||0),0),abe=pg.filter(p=>p.status==="pendente").reduce((s,p)=>s+(+p.valor||0),0);const k=v.contrato||{};const podeFin=pode("pagamentos");
   openModal({title:`Venda · ${c?.nome||"Cliente removida"}`,wide:true,submit:"",
     left:v.status!=="cancelada"?`<button type="button" class="btn danger" data-act="cancVenda" data-id="${esc(v.id)}">Cancelar venda</button>${podeFin&&pg.some(p=>p.status==="pendente")?`<button type="button" class="btn" data-act="renegVenda" data-id="${esc(v.id)}">Renegociar parcelas</button>`:""}`:"",
@@ -1479,11 +1486,11 @@ function cancVendaModal(v){openModal({title:"Cancelar venda",submit:"Confirmar c
       <p style="margin:0;color:var(--muted);font-size:.82rem">Pagamentos já recebidos continuam registrados. Estorno ou devolução deve ser lançado como despesa no Financeiro.</p>`,
     onSubmit:async fd=>{const mot=String(fd.get("motivo")||"").trim();if(!mot){toast("Informe o motivo");return false}
       await patch("vendas",v.id,{status:"cancelada",canceladaEm:today(),motivoCancel:mot,canceladaPor:euMembro()?.nome||""});
-      for(const p of pacsVenda(v)){await patch("pacotes",p.id,{status:"cancelado"});if(fd.get("ags")==="on")for(const a of S.ags.filter(a=>a.pacoteId===p.id&&a.data>=today()&&ABERTO(a.status)))await patch("agendamentos",a.id,{status:"cancelado",obs:((a.obs||"")+" [venda cancelada]").trim()})}
-      if(fd.get("cobr")==="on")for(const p of S.pags.filter(p=>p.vendaId===v.id&&p.status==="pendente"))await patch("pagamentos",p.id,{status:"cancelado",canceladoEm:today()});
+      for(const p of pacsVenda(v)){await patch("pacotes",p.id,{status:"cancelado"});if(fd.get("ags")==="on")for(const a of (grupo(S.ags,"pacoteId").get(p.id)||[]).filter(a=>a.data>=today()&&ABERTO(a.status)))await patch("agendamentos",a.id,{status:"cancelado",obs:((a.obs||"")+" [venda cancelada]").trim()})}
+      if(fd.get("cobr")==="on")for(const p of (grupo(S.pags,"vendaId").get(v.id)||[]).filter(p=>p.status==="pendente"))await patch("pagamentos",p.id,{status:"cancelado",canceladoEm:today()});
       if(fd.get("cred")==="on")for(const x of S.creditos.filter(x=>x.vendaId===v.id&&x.tipo!=="estorno"))await lancarCredito({clienteId:x.clienteId,valor:-(+x.valor||0),tipo:"estorno",vendaId:v.id,motivo:"Venda cancelada"});
       toast("Venda cancelada")}})}
-function renegModal(v){const pend=S.pags.filter(p=>p.vendaId===v.id&&p.status==="pendente");const tot=Math.round(pend.reduce((s,p)=>s+(+p.valor||0),0)*100)/100;
+function renegModal(v){const pend=(grupo(S.pags,"vendaId").get(v.id)||[]).filter(p=>p.status==="pendente");const tot=Math.round(pend.reduce((s,p)=>s+(+p.valor||0),0)*100)/100;
   openModal({title:"Renegociar parcelas",submit:"Gerar novas parcelas",
     body:`<p style="margin:0">Em aberto: <b>${BRL(tot)}</b> em ${pend.length} parcela${pend.length>1?"s":""}. As parcelas atuais ficam como canceladas (renegociadas) e novas são geradas.</p>
       <div class="fgrid">${fld("rn_v","Novo valor total (R$)",`<input type="number" id="rn_v" name="valor" min="0" step="0.01" value="${tot.toFixed(2)}">`)}${fld("rn_f","Forma",`<select id="rn_f" name="forma">${Object.entries(FORMAS).map(([k,l])=>opt(k,l,k===(pend[0]?.forma||"pix"))).join("")}</select>`)}${fld("rn_p","Parcelas",`<select id="rn_p" name="parcelas">${[1,2,3,4,5,6,8,10,12].map(i=>opt(i,i+"x",i===pend.length)).join("")}</select>`)}${fld("rn_d","1º vencimento",`<input type="date" id="rn_d" name="v1" value="${esc(today())}">`)}</div>`,
@@ -1535,7 +1542,7 @@ function pkgModal(p,preCli,pre={}){if(needSetup())return;if(!p)return vendaModal
         if(pre.orcamentoId)await patch("orcamentos",pre.orcamentoId,{status:"aceito",pacoteId:id,aceitoEm:today()});
         const cc=cli(d.clienteId);if(cc?.prospect)await patch("clientes",cc.id,{prospect:false});
         await syncLead(d.clienteId,"convertido",`Comprou: ${d.nome} (${BRL(valor)})`);
-        setTimeout(()=>{const np=S.pacotes.find(x=>x.id===id);if(np)contratoModal(np)},120)}else toast("Pacote atualizado")}})}
+        setTimeout(()=>{const np=(grupo(S.pacotes,"id").get(id)||[]).find(x=>true);if(np)contratoModal(np)},120)}else toast("Pacote atualizado")}})}
 
 /* ----- contrato ----- */
 function contratoModal(p){const c=cli(p.clienteId)||{};const isV=!!p.itens;const texto=isV?contratoTextoVenda(p):contratoTexto(p);
@@ -1713,7 +1720,7 @@ function npsModal(x,ag){const n=!x;x=x?clone(x):{clienteId:ag?.clienteId||"",not
     <div class="field"><span class="flabel">De 0 a 10, quanto recomendaria a clínica? *</span><div class="nps-opts">${[...Array(11)].map((_,i)=>`<label class="nps-o ${npsClasse(i)}"><input type="radio" name="nota" value="${i}" ${x.nota===i?"checked":""}><span>${i}</span></label>`).join("")}</div></div>
     ${fld("np_p","Aplicadora",`<select id="np_p" name="profissionalId"><option value="">—</option>${S.config.profissionais.filter(p=>funcaoOf(p)==="aplicadora"||p.id===x.profissionalId).map(p=>opt(p.id,p.nome,p.id===x.profissionalId)).join("")}</select>`)}
     ${fld("np_o","Comentário da cliente",`<textarea id="np_o" name="comentario">${esc(x.comentario||"")}</textarea>`)}`,
-    onOpen:form=>{form.clienteId.addEventListener("change",()=>{if(form.profissionalId.value)return;const l=S.ags.filter(a=>a.clienteId===form.clienteId.value&&a.status==="realizado").sort(byHora).pop();if(l?.profissionalId)form.profissionalId.value=l.profissionalId});
+    onOpen:form=>{form.clienteId.addEventListener("change",()=>{if(form.profissionalId.value)return;const l=(grupo(S.ags,"clienteId").get(form.clienteId.value)||[]).filter(a=>a.status==="realizado").sort(byHora).pop();if(l?.profissionalId)form.profissionalId.value=l.profissionalId});
       const d=$("#npDel");if(d)d.onclick=async()=>{if(!d.dataset.sure){d.dataset.sure="1";d.textContent="Confirmar exclusão";return}if(await del("nps",x.id)){toast("Avaliação excluída");closeModal()}}},
     onSubmit:async fd=>{if(fd.get("nota")===null){toast("Escolha a nota");return false}const d={...x};delete d.id;Object.assign(d,{clienteId:fd.get("clienteId"),nota:+fd.get("nota"),data:fd.get("data")||today(),profissionalId:fd.get("profissionalId")||"",comentario:String(fd.get("comentario")||"").trim()});
       if(n)d.registradoPor=euMembro()?.nome||"";const id=await save("nps",n?null:x.id,d);if(id)toast("Avaliação registrada");return!!id}})}
@@ -1855,9 +1862,9 @@ function blqModal(b,preset={}){const n=!b;b=b?clone(b):{data:preset.date||S.agDa
 /* ---------- ações ---------- */
 const A={
   newAg:d=>agModal(null,{date:d.date,hora:d.hora,prof:d.prof,sala:d.sala,cli:d.cli,pkg:d.pkg}),
-  openAg:d=>{const a=S.ags.find(x=>x.id===d.id);if(a)agModal(a)},
-  registro:d=>{const a=S.ags.find(x=>x.id===d.id);if(a)registroModal(a)},
-  confirmar:async d=>{if(await patch("agendamentos",d.id,{status:"confirmado"})){toast("Confirmado");const a=S.ags.find(x=>x.id===d.id);if(a?.tipo==="avaliacao")await syncLead(a.clienteId,"confirmado","Avaliação confirmada")}},
+  openAg:d=>{const a=(grupo(S.ags,"id").get(d.id)||[]).find(x=>true);if(a)agModal(a)},
+  registro:d=>{const a=(grupo(S.ags,"id").get(d.id)||[]).find(x=>true);if(a)registroModal(a)},
+  confirmar:async d=>{if(await patch("agendamentos",d.id,{status:"confirmado"})){toast("Confirmado");const a=(grupo(S.ags,"id").get(d.id)||[]).find(x=>true);if(a?.tipo==="avaliacao")await syncLead(a.clienteId,"confirmado","Avaliação confirmada")}},
   goDay:d=>{S.agDate=d.date;S.agMode="dia";location.hash="agenda"},
   agNav:d=>{S.agDate=addDays(S.agDate,(S.agMode==="dia"?1:7)*Number(d.d));S._scrolled=false;render()},
   agToday:()=>{S.agDate=today();S._scrolled=false;render()},
@@ -1865,10 +1872,12 @@ const A={
   newCli:()=>cliModal(null),editCli:d=>cliModal(cli(d.id)),editAnam:d=>anamModal(cli(d.id)),
   openCli:(d,e)=>{e.preventDefault();S.selCli=d.id;S.cliTab="resumo";if(location.hash!=="#clientes")location.hash="clientes";else render();window.scrollTo(0,0)},
   backCli:()=>{S.selCli=null;render()},cliTab:d=>{S.cliTab=d.t;render()},
-  newPkg:d=>pkgModal(null,d.cli),editPkg:d=>pkgModal(S.pacotes.find(x=>x.id===d.id)),pkgFilter:d=>{S.pkgFilter=d.f;render()},
-  newPag:d=>pagModal(null,d.cli),editPag:d=>pagModal(S.pags.find(x=>x.id===d.id)),
-  pagar:d=>receberModal(S.pags.find(x=>x.id===d.id)),validar:d=>validarModal(S.pags.find(x=>x.id===d.id)),
-  pagStatus:d=>{S.pagStatus=d.f;S.pagSel=[];render()},pagLimpa:()=>{S.pagDe="";S.pagAte="";render()},pagSelLimpa:()=>{S.pagSel=[];render()},pagLote:()=>loteModal(),
+  newPkg:d=>pkgModal(null,d.cli),editPkg:d=>pkgModal((grupo(S.pacotes,"id").get(d.id)||[]).find(x=>true)),pkgFilter:d=>{S.pkgFilter=d.f;render()},
+  newPag:d=>pagModal(null,d.cli),editPag:d=>pagModal((grupo(S.pags,"id").get(d.id)||[]).find(x=>true)),
+  pagar:d=>receberModal((grupo(S.pags,"id").get(d.id)||[]).find(x=>true)),validar:d=>validarModal((grupo(S.pags,"id").get(d.id)||[]).find(x=>true)),
+  cliMais:()=>{S.cliLim=(S.cliLim||200)+500;render()},
+  pagMais:()=>{S.pagLim=(S.pagLim||300)+500;render()},
+  pagStatus:d=>{S.pagLim=300;S.pagStatus=d.f;S.pagSel=[];render()},pagLimpa:()=>{S.pagDe="";S.pagAte="";render()},pagSelLimpa:()=>{S.pagSel=[];render()},pagLote:()=>loteModal(),
   ldCsv:()=>{const l=leadsFiltrados();baixarCSV(`Leads ${today()}`,[["Cadastro","d"],["Nome","t"],["Telefone","t"],["E-mail","t"],["Mídia","t"],["Campanha","t"],["Temperatura","t"],["Etapa","t"],["Responsável","t"],["Cadastrado por","t"],["Próximo contato","d"],["Último contato","d"],["Motivo do descarte","t"]],l.map(x=>[x.criadoEm,x.nome,x.tel||"",x.email||"",x.origem||"",x.campanha||"",TEMPS[x.temperatura]||"",ETAPAS[ETAPA_IDX[x.etapa||"novo"]]?.[1]||"",prof(x.responsavelId)?.nome||"",x.cadastradoPor||"",x.proximoContato||"",x.ultimoContato||"",x.motivoDescarte||""]))},
   pagCsv:()=>{const l=pagsFiltradas();baixarCSV(`Contas a receber ${today()}`,[["Vencimento","d"],["Cliente","t"],["CPF","t"],["Descrição","t"],["Parcela","t"],["Forma prevista","t"],["Forma","t"],["Valor","$"],["Status","t"],["Pago em","d"],["Dias de atraso","n"],["Comprovante","t"]],l.map(p=>[p.vencimento,cli(p.clienteId)?.nome||"",cli(p.clienteId)?.cpf||"",p.descricao||"",p.parcela||"",FORMAS[p.formaPrevista]||"",FORMAS[p.forma]||"",+p.valor||0,pagStatus(p)==="vencido"?"Vencido":ST_PG[p.status]||p.status,p.pagoEm||"",pagStatus(p)==="vencido"?diasAtraso(p.vencimento):"",p.comprovante||""]))},
   cfgTab:d=>{S.cfgTab=d.t;render()},
@@ -1891,12 +1900,12 @@ const A={
   newProd:()=>prodModal(null),editProd:d=>{const p=prodById(d.id);if(p)prodModal(p)},movProd:d=>{const p=prodById(d.id);if(p)movModal(p,d.t)},
   delMov:async d=>{const b=document.querySelector(`[data-act=delMov][data-id="${CSS.escape(d.id)}"]`);if(b&&!b.dataset.sure){b.dataset.sure="1";b.textContent="Confirmar";return}if(await del("movEstoque",d.id))toast("Movimentação apagada")},
   rcTab:d=>{S.rcTab=d.t;render()},npsPer:d=>{S.npsPer=+d.p;render()},
-  newNps:d=>npsModal(null,d.ag?S.ags.find(a=>a.id===d.ag):null),editNps:d=>{const x=S.nps.find(n=>n.id===d.id);if(x)npsModal(x)},
+  newNps:d=>npsModal(null,d.ag?(grupo(S.ags,"id").get(d.ag)||[]).find(a=>true):null),editNps:d=>{const x=S.nps.find(n=>n.id===d.id);if(x)npsModal(x)},
   newCamp:()=>campModal(),campSel:d=>{S.campSel=d.id;render()},
   campEnv:d=>{const c=S.campanhas.find(x=>x.id===d.c);if(c)patch("campanhas",c.id,{enviados:{...(c.enviados||{}),[d.id]:today()}})},
   campDesm:d=>{const c=S.campanhas.find(x=>x.id===d.c);if(!c)return;const e={...(c.enviados||{})};delete e[d.id];patch("campanhas",c.id,{enviados:e})},
   delCamp:async d=>{const b=$("#delCampB");if(b&&!b.dataset.sure){b.dataset.sure="1";b.textContent="Confirmar exclusão";return}if(await del("campanhas",d.id)){S.campSel="";toast("Campanha excluída")}},
-  nfReg:d=>{const p=S.pags.find(x=>x.id===d.id);if(p)nfModal(p)},
+  nfReg:d=>{const p=(grupo(S.pags,"id").get(d.id)||[]).find(x=>true);if(p)nfModal(p)},
   nfCsv:()=>{const mes=S.finMes||mesAtual();const R=relDados("notas",mes+"-01",fimMes(mes));baixarCSV(`Notas fiscais ${mes}`,R.cols,R.rows,R.tot)},
   relPer:d=>{S.relDe=d.de;S.relAte=d.ate;render()},relVendas:()=>{S.relTab="vendas";S.relDe=today().slice(0,8)+"01";S.relAte=today()},
   relCsv:()=>{let de=S.relDe,ate=S.relAte;if(de>ate)[de,ate]=[ate,de];const k=REL.some(r=>r[0]===S.relTab)?S.relTab:"indicadores";const R=relDados(k,de,ate);baixarCSV(`${REL.find(r=>r[0]===k)[1]} ${de} a ${ate}`,R.cols,R.rows,R.tot)},
@@ -1909,15 +1918,15 @@ const A={
   openVenda:d=>{const v=venda(d.id);if(v)vendaDetModal(v);else toast("Venda não encontrada")},
   assinarVenda:d=>{const v=venda(d.id);if(v){closeModal();contratoModal(v)}},verContratoVenda:d=>{const v=venda(d.id);if(v){closeModal();verContratoModal(v)}},
   cancVenda:d=>{const v=venda(d.id);if(v){closeModal();cancVendaModal(v)}},renegVenda:d=>{const v=venda(d.id);if(v){closeModal();renegModal(v)}},
-  extraSes:d=>{const p=S.pacotes.find(x=>x.id===d.id);if(p){closeModal();extraSesModal(p)}},
+  extraSes:d=>{const p=(grupo(S.pacotes,"id").get(d.id)||[]).find(x=>true);if(p){closeModal();extraSesModal(p)}},
   vdCsv:()=>{const q=S.vdQ.trim().toLowerCase();const l=vendasLista().filter(r=>(!S.vdMes||r.data.startsWith(S.vdMes))&&(!S.vdSt||r.st===S.vdSt)&&(!S.vdVend||r.vends.includes(S.vdVend))&&(!q||(cli(r.clienteId)?.nome||"").toLowerCase().includes(q)||r.desc.toLowerCase().includes(q)));
     baixarCSV(`Vendas ${S.vdMes||"todas"}`,[["Data","t"],["Cliente","t"],["Itens","t"],["Tipo","t"],["Vendedora","t"],["Total","$"],["Status","t"],["Contrato","t"]],l.map(r=>[fmtDate(r.data),cli(r.clienteId)?.nome||"",r.desc,TIPO_VENDA[r.tipo]||"",r.vends.map(i=>prof(i)?.nome).filter(Boolean).join(", "),r.total,VST[r.st],!r.contrato?"":r.contrato.status==="assinado"?"Assinado":"Pendente"]))},
-  assinar:d=>{const p=S.pacotes.find(x=>x.id===d.id);if(p)contratoModal(p)},verContrato:d=>{const p=S.pacotes.find(x=>x.id===d.id);if(p)verContratoModal(p)},
-  compareceu:async d=>{const a=S.ags.find(x=>x.id===d.id);if(!a)return;if(await patch("agendamentos",a.id,{status:"realizado"})){toast("Comparecimento registrado");await syncLead(a.clienteId,"compareceu","Compareceu à avaliação")}},
+  assinar:d=>{const p=(grupo(S.pacotes,"id").get(d.id)||[]).find(x=>true);if(p)contratoModal(p)},verContrato:d=>{const p=(grupo(S.pacotes,"id").get(d.id)||[]).find(x=>true);if(p)verContratoModal(p)},
+  compareceu:async d=>{const a=(grupo(S.ags,"id").get(d.id)||[]).find(x=>true);if(!a)return;if(await patch("agendamentos",a.id,{status:"realizado"})){toast("Comparecimento registrado");await syncLead(a.clienteId,"compareceu","Compareceu à avaliação")}},
   ctReset:()=>{if(S.cfgDraft){S.cfgDraft.contratoTexto=CONTRATO_PADRAO;render()}},
   verComo:d=>{S.verComo=d.r||"";render()},
   buscaHor:()=>buscaHorModal(),agCli:()=>agCliModal(),multiAg:d=>{closeModal();multiAgModal({cli:d.cli})},
-  pickHor:d=>{closeModal();agModal(null,{date:d.date,hora:d.hora,prof:d.prof,cli:d.cli,pkg:d.cli?(S.pacotes.find(p=>p.clienteId===d.cli&&pacoteAtivo(p))?.id||""):""})},
+  pickHor:d=>{closeModal();agModal(null,{date:d.date,hora:d.hora,prof:d.prof,cli:d.cli,pkg:d.cli?((grupo(S.pacotes,"clienteId").get(d.cli)||[]).find(p=>pacoteAtivo(p))?.id||""):""})},
   horProf:d=>horProfModal(+d.i),dadosProf:d=>dadosProfModal(+d.i),
   cliCsv:()=>{const l=cliFiltradas();baixarCSV(`Clientes ${today()}`,CLI_CSV_COLS,cliCsvRows(l))},impCli:()=>importCliModal(),
   newBlk:d=>blqModal(null,{date:d.date}),openBlk:d=>{const b=S.bloqueios.find(x=>x.id===d.id);if(b)blqModal(b)},
@@ -1960,7 +1969,7 @@ function msgConfirmacao(ag){const c=cli(ag.clienteId);const p=prof(ag.profission
     .replace(/\{com\}/g,p?.nome&&!/exemplo/i.test(p.nome)?` com ${p.nome.split(" ")[0]}`:"")}
 // Próximo dia com atendimento (pula domingo e dias fechados).
 function proxDiaAtend(){let d=addDays(today(),1);for(let i=0;i<8;i++){if(intervalos(d,"").length)return d;d=addDays(d,1)}return addDays(today(),1)}
-const paraConfirmar=data=>S.ags.filter(a=>a.data===data&&(a.status==="agendado"||a.status==="confirmado")).sort(byHora);
+const paraConfirmar=data=>(grupo(S.ags,"data").get(data)||[]).filter(a=>(a.status==="agendado"||a.status==="confirmado")).sort(byHora);
 
 function confirmModal(data){data=data||proxDiaAtend();
   openModal({title:"Confirmar agendamentos",wide:true,submit:"",
@@ -1980,7 +1989,7 @@ function confirmModal(data){data=data||proxDiaAtend();
 
 /* Lista de espera: clientes que querem um horário antes do que havia livre. */
 const esperaAtivas=()=>S.espera.filter(e=>e.status!=="resolvido").sort((a,b)=>(a.desde||"").localeCompare(b.desde||""));
-const jaAgendada=e=>S.ags.filter(a=>a.clienteId===e.clienteId&&ABERTO(a.status)&&a.data>=today()&&(a.criadoEm||"")>=(e.criadoEm||"")).sort(byHora)[0];
+const jaAgendada=e=>(grupo(S.ags,"clienteId").get(e.clienteId)||[]).filter(a=>ABERTO(a.status)&&a.data>=today()&&(a.criadoEm||"")>=(e.criadoEm||"")).sort(byHora)[0];
 function combina(e,data,hora){const dw=parseYmd(data).getDay();if((e.dias||[]).length&&!e.dias.includes(dw))return false;if((e.periodos||[]).length&&!e.periodos.includes(periodoDe(hora)))return false;if(e.ate&&data>e.ate)return false;return!jaAgendada(e)}
 const prefTxt=e=>[(e.dias||[]).length?e.dias.map(d=>DIAS[d].slice(0,3)).join(", "):"Qualquer dia",(e.periodos||[]).length?e.periodos.map(p=>PERIODOS.find(x=>x[0]===p)[1].toLowerCase()).join(", "):"qualquer horário",e.profissionalId&&prof(e.profissionalId)?`com ${prof(e.profissionalId).nome}`:""].filter(Boolean).join(" · ");
 function esperaModal(livre){
@@ -2029,10 +2038,10 @@ Object.assign(A,{
   confirmar:d=>confirmModal(d.date),
   espera:()=>esperaModal(),
   buscaRapida:()=>buscaRapida(),
-  cfEnviou:async d=>{const a=S.ags.find(x=>x.id===d.id);if(!a)return;a.confirmacaoEnviada=new Date().toISOString();S._cfDesenhar&&S._cfDesenhar();await patch("agendamentos",a.id,{confirmacaoEnviada:a.confirmacaoEnviada})},
-  cfOk:async d=>{const a=S.ags.find(x=>x.id===d.id);if(!a)return;if(await patch("agendamentos",a.id,{status:"confirmado",confirmadoEm:new Date().toISOString()})){a.status="confirmado";S._cfDesenhar&&S._cfDesenhar();if(a.tipo==="avaliacao")await syncLead(a.clienteId,"confirmado",`Avaliação confirmada para ${fmtDate(a.data)} ${a.hora}`)}},
-  cfDesf:async d=>{const a=S.ags.find(x=>x.id===d.id);if(!a)return;if(await patch("agendamentos",a.id,{status:"agendado"})){a.status="agendado";S._cfDesenhar&&S._cfDesenhar()}},
-  cfAbrir:d=>{const a=S.ags.find(x=>x.id===d.id);if(a){closeModal();agModal(a)}},
+  cfEnviou:async d=>{const a=(grupo(S.ags,"id").get(d.id)||[]).find(x=>true);if(!a)return;a.confirmacaoEnviada=new Date().toISOString();S._cfDesenhar&&S._cfDesenhar();await patch("agendamentos",a.id,{confirmacaoEnviada:a.confirmacaoEnviada})},
+  cfOk:async d=>{const a=(grupo(S.ags,"id").get(d.id)||[]).find(x=>true);if(!a)return;if(await patch("agendamentos",a.id,{status:"confirmado",confirmadoEm:new Date().toISOString()})){a.status="confirmado";S._cfDesenhar&&S._cfDesenhar();if(a.tipo==="avaliacao")await syncLead(a.clienteId,"confirmado",`Avaliação confirmada para ${fmtDate(a.data)} ${a.hora}`)}},
+  cfDesf:async d=>{const a=(grupo(S.ags,"id").get(d.id)||[]).find(x=>true);if(!a)return;if(await patch("agendamentos",a.id,{status:"agendado"})){a.status="agendado";S._cfDesenhar&&S._cfDesenhar()}},
+  cfAbrir:d=>{const a=(grupo(S.ags,"id").get(d.id)||[]).find(x=>true);if(a){closeModal();agModal(a)}},
   esAgendar:d=>{const e=S.espera.find(x=>x.id===d.id);if(!e)return;closeModal();agModal(null,{cli:e.clienteId,prof:e.profissionalId||"",date:d.date||"",hora:d.hora||""})},
   esTirar:async d=>{const e=S.espera.find(x=>x.id===d.id);if(!e)return;if(await patch("espera",e.id,{status:"resolvido",resolvidoEm:new Date().toISOString()})){e.status="resolvido";S._esDesenhar&&S._esDesenhar();toast("Tirada da lista de espera")}},
 });
@@ -2058,8 +2067,8 @@ function fotosTab(c){const fs=fotosDe(c.id);const sel=(S.fotoSel||[]).filter(id=
     <div class="fotos-grade">${l.map(f=>`<figure class="foto-card ${sel.includes(f.id)?"on":""}"><button type="button" class="foto-img" data-act="fotoVer" data-id="${esc(f.id)}" aria-label="Ampliar foto de ${esc(fotoTit(f))}"><img src="${fotoUrl(f)}" alt="${esc(fotoTit(f))}" loading="lazy"></button>
       <figcaption><label class="foto-chk"><input type="checkbox" data-act="fotoSel" data-id="${esc(f.id)}" ${sel.includes(f.id)?"checked":""} aria-label="Marcar para comparar"></label><span><b>${esc(fmtDate(f.data))}</b><small>${esc([(MOMENTOS.find(m=>m[0]===f.momento)||[,""])[1],f.sessao?`${f.sessao}ª sessão`:""].filter(Boolean).join(" · "))}</small>${f.legenda?`<small>${esc(f.legenda)}</small>`:""}</span></figcaption></figure>`).join("")}</div></div>`).join("")
     :`<div class="card empty"><b>Nenhuma foto ainda</b>Registre a área antes da 1ª sessão e acompanhe a evolução a cada retorno. As fotos ficam no prontuário, visíveis só para quem tem acesso à anamnese.</div>`}`}
-function fotoUploadModal(cid,files){const c=cli(cid);const areasCli=[...new Set(S.pacotes.filter(p=>p.clienteId===cid).flatMap(p=>p.areas||[]))];const areas=[...areasCli.map(area).filter(Boolean),...S.config.areas.filter(a=>!areasCli.includes(a.id))];
-  const feitas=S.ags.filter(a=>a.clienteId===cid&&a.status==="realizado").length;const ult=fotosDe(cid).slice(-1)[0];
+function fotoUploadModal(cid,files){const c=cli(cid);const areasCli=[...new Set((grupo(S.pacotes,"clienteId").get(cid)||[]).filter(p=>true).flatMap(p=>p.areas||[]))];const areas=[...areasCli.map(area).filter(Boolean),...S.config.areas.filter(a=>!areasCli.includes(a.id))];
+  const feitas=(grupo(S.ags,"clienteId").get(cid)||[]).filter(a=>a.status==="realizado").length;const ult=fotosDe(cid).slice(-1)[0];
   const prev=[...files].map((f,i)=>`<div class="foto-prev"><img id="fp_${i}" alt="Prévia ${i+1}"><small>${esc(f.name)}</small></div>`).join("");
   openModal({title:`Fotos de ${c?.nome||"cliente"}`,wide:true,submit:files.length>1?`Enviar ${files.length} fotos`:"Enviar foto",
     body:`<div class="fotos-prevs">${prev}</div>
@@ -2106,7 +2115,7 @@ const saldoCredito=cid=>Math.max(0,Math.round(S.creditos.filter(x=>x.clienteId==
 const creditosDe=cid=>S.creditos.filter(x=>x.clienteId===cid).sort((a,b)=>(b.criadoEm||"").localeCompare(a.criadoEm||""));
 const indicadasPor=cid=>S.clientes.filter(c=>c.indicadaPor===cid);
 const TIPO_CRED={indicacao:"Bônus por indicação",cashback:"Cashback",manual:"Crédito lançado",uso:"Usado em compra",estorno:"Estorno"};
-const comprou=cid=>S.pacotes.some(p=>p.clienteId===cid&&p.status!=="cancelado");
+const comprou=cid=>(grupo(S.pacotes,"clienteId").get(cid)||[]).some(p=>p.status!=="cancelado");
 const bonusPendentes=()=>S.clientes.filter(c=>c.indicadaPor&&cli(c.indicadaPor)&&comprou(c.id)&&!S.creditos.some(x=>x.tipo==="indicacao"&&x.indicadaId===c.id));
 async function lancarCredito(d){return save("creditos",null,{data:today(),criadoEm:new Date().toISOString(),criadoPor:euMembro()?.nome||(papelReal()==="admin"?"Administração":""),...d})}
 async function creditarIndicacao(c){const pr=prog();if(!(+pr.bonusIndicacao>0)||!c?.indicadaPor||!cli(c.indicadaPor))return false;if(S.creditos.some(x=>x.tipo==="indicacao"&&x.indicadaId===c.id))return false;
