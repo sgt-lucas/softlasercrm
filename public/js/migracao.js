@@ -72,7 +72,7 @@ Object.assign(A,{
 });
 document.addEventListener("change",e=>{const m=migEstado();
   if(e.target.id==="migArq"){const fs=[...e.target.files];e.target.value="";if(!fs.length)return;
-    if(fs.reduce((t,f)=>t+f.size,0)>25*1024*1024){toast("Os arquivos somam mais de 25 MB");return}
+    if(fs.reduce((t,f)=>t+f.size,0)>45*1024*1024){toast("Os arquivos somam mais de 45 MB");return}
     fs.sort((a,b)=>a.name.localeCompare(b.name,"pt-BR",{numeric:true}));
     Promise.all(fs.map(f=>new Promise((ok,erro)=>{const fr=new FileReader();fr.onload=()=>ok({arquivo:String(fr.result).split(",")[1]||"",nome:f.name});fr.onerror=erro;fr.readAsDataURL(f)})))
       .then(arqs=>{m.arquivos=arqs;m.nome=arqs.length>1?`${arqs.length} arquivos (${arqs[0].nome} … ${arqs[arqs.length-1].nome})`:arqs[0].nome;m.mapa=null;m.leitura=null;m.planilha="";m.linhaCabecalho=undefined;migEnviar()})

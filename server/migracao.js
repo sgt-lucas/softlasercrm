@@ -93,7 +93,7 @@ function statusParcela(v, pagoEm) {
   const n = norm(v);
   if (/cancel|estorn|excluid/.test(n)) return 'cancelado';
   if (/^(pago|paga|quitad|recebid|liquidad|baixad|confirmad|faturad)/.test(n) || n === 'sim') return 'pago';
-  if (/aberto|pendente|vencid|atras|aguard|avencer|inadimpl|naopago/.test(n)) return 'pendente';
+  if (/abert|pendente|vencid|atras|aguard|avencer|inadimpl|naopago/.test(n)) return 'pendente';
   return pagoEm ? 'pago' : 'pendente';
 }
 const ETAPAS = [
@@ -107,6 +107,15 @@ const ETAPAS = [
 ];
 const etapaLead = (v) => { const n = norm(v); if (!n) return 'novo'; for (const [k, al] of ETAPAS) if (al.some((a) => n.includes(a))) return k; return 'novo'; };
 const genero = (v) => { const n = norm(v); if (!n) return ''; if (n.startsWith('f')) return 'Feminino'; if (n.startsWith('m')) return 'Masculino'; return texto(v); };
+
+// Tags do cadastro escritas por extenso na planilha ("intercorrência, bloqueada").
+const TAGS = [['intercorrencia', 'intercorr'], ['faltaResultado', 'faltaderesultado|faltaresultado|semresultado'], ['retida', 'retid'], ['transferencia', 'transfer'], ['bloqueada', 'bloque'], ['migradaRecorrente', 'migradarecorr|migradorecorr|recorrente']];
+function tagsCliente(v) {
+  const partes = String(v ?? '').split(/[,;|/]/).map(norm).filter(Boolean);
+  const out = {};
+  for (const [k, re] of TAGS) if (partes.some((p) => new RegExp(re).test(p))) out[k] = true;
+  return out;
+}
 
 // ---------- campos de cada tipo de planilha ----------
 // [chave, rótulo, apelidos de cabeçalho, obrigatório]
@@ -142,6 +151,7 @@ export const TIPOS = {
       C('cidade', 'Cidade', ['cidade', 'municipio']),
       C('uf', 'UF', ['uf', 'estado']),
       C('obs', 'Observações', ['observacao', 'observacoes', 'obs']),
+      C('tags', 'Tags (intercorrência, bloqueada...)', ['tags', 'etiquetas', 'marcadores']),
       C('criadoEm', 'Cliente desde', ['datacadastro', 'cadastro', 'clientedesde', 'dtcadastro', 'criadoem', 'datadecadastro']),
     ],
   },
@@ -183,6 +193,7 @@ export const TIPOS = {
   receber: {
     nome: 'Contas a receber',
     campos: [
+      C('codigo', 'Código da parcela', ['codigoparcela', 'idparcela', 'idtitulo', 'codigotitulo']),
       C('codigoVenda', 'Código da venda', ['codigovenda', 'codvenda', 'idvenda', 'venda', 'numerovenda', 'pedido']),
       ...CLIENTE_REF,
       C('descricao', 'Descrição', ['descricao', 'historico', 'referente', 'item', 'servico']),
@@ -191,7 +202,8 @@ export const TIPOS = {
       C('vencimento', 'Vencimento', ['vencimento', 'datavencimento', 'dtvencimento', 'datadevencimento']),
       C('pagoEm', 'Data do pagamento', ['pagamento', 'datapagamento', 'pagoem', 'dtpagamento', 'datarecebimento', 'recebidoem', 'databaixa', 'datadepagamento']),
       C('status', 'Situação', ['status', 'situacao']),
-      C('forma', 'Forma de pagamento', ['formapagamento', 'forma', 'meiopagamento', 'formadepagamento', 'tipo']),
+      C('forma', 'Forma de pagamento', ['formapagamento', 'forma', 'meiopagamento', 'formadepagamento', 'formarealizada', 'tipo']),
+      C('formaPrevista', 'Forma prevista', ['formaprevista', 'formapagamentoprevista']),
       C('obs', 'Observações', ['observacao', 'observacoes', 'obs']),
     ],
   },
@@ -421,8 +433,9 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
         email: email && emailOk(email) ? email : '', instagram: texto(r.instagram).replace(/^@?/, r.instagram ? '@' : ''),
         origem: texto(r.origem), campanha: texto(r.campanha),
         end: { cep: digitos(r.cep).replace(/^(\d{5})(\d{3})$/, '$1-$2'), logradouro: texto(r.logradouro), numero: texto(r.numero), complemento: texto(r.complemento), bairro: texto(r.bairro), cidade: texto(r.cidade), uf: texto(r.uf).toUpperCase().slice(0, 2) },
-        obs: texto(r.obs), codigoAntigo: texto(r.codigo), criadoEm: dataISO(r.criadoEm) || hoje,
+        obs: texto(r.obs), codigoAntigo: texto(r.codigo), criadoEm: dataISO(r.criadoEm) || hoje, tags: tagsCliente(r.tags),
       };
+      if (!Object.keys(novo.tags).length) delete novo.tags;
       if (!novo.instagram || novo.instagram === '@') novo.instagram = '';
       const chaves = [novo.codigoAntigo && 'c:' + norm(novo.codigoAntigo), cpfOk && 'p:' + cpfD, telChave(novo.tel) && 't:' + telChave(novo.tel)].filter(Boolean);
       const repetida = chaves.map((k) => vistos.get(k)).find(Boolean);
@@ -436,6 +449,9 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
           if (k === 'end') {
             junto.end = junto.end || {};
             for (const [ek, ev] of Object.entries(v)) if (ev && !junto.end[ek]) { junto.end[ek] = ev; preenchidos.push(ek); }
+          } else if (k === 'tags') {
+            junto.tags = junto.tags || {};
+            for (const [tk, tv] of Object.entries(v)) if (tv && !junto.tags[tk]) { junto.tags[tk] = true; preenchidos.push('tag ' + tk); }
           } else if (k === 'criadoEm') {
             if (v && (!junto.criadoEm || v < junto.criadoEm)) junto.criadoEm = v;
           } else if (v && !junto[k]) { junto[k] = v; preenchidos.push(k); }
@@ -577,17 +593,19 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
         if (!vencimento) aviso(n, `Sem vencimento reconhecido (${texto(r.vencimento) || 'vazio'})`, nomeCli);
         const pagoEm = dataISO(r.pagoEm);
         const status = statusParcela(r.status, pagoEm);
-        const forma = formaPagamento(r.forma);
+        const forma = formaPagamento(r.forma) || (status === 'pago' ? '' : formaPagamento(r.formaPrevista));
+        const formaPrev = formaPagamento(r.formaPrevista) || forma;
         const doc = {
           clienteId, vendaId, pacoteId: '', agendamentoId: '', descricao: texto(r.descricao) || (vendaId ? 'Venda do sistema antigo' : 'Cobrança do sistema antigo'),
-          parcela: texto(r.parcela), valor, vencimento, forma, formaPrevista: forma, status, pagoEm: status === 'pago' ? pagoEm || vencimento || hoje : '',
+          parcela: texto(r.parcela), valor, vencimento, forma, formaPrevista: formaPrev, status, pagoEm: status === 'pago' ? pagoEm || vencimento || hoje : '',
           obs: texto(r.obs), criadoEm: hoje, importado: true, migracao: marca,
         };
         if (status === 'pago') {
           const conta = contas.find((c) => c.formas?.includes?.(forma)) || contas[0];
           if (conta?.id) doc.contaId = conta.id;
         }
-        let id = 'mig-r-' + hash(texto(r.codigoVenda), doc.parcela, vencimento, valor, clienteId);
+        if (texto(r.codigo)) doc.codigoAntigo = texto(r.codigo);
+        let id = texto(r.codigo) ? 'mig-r-' + hash('c', norm(r.codigo)) : 'mig-r-' + hash(texto(r.codigoVenda), doc.parcela, vencimento, valor, clienteId);
         // Duas linhas iguais na mesma planilha são duas cobranças diferentes.
         if (porId.has(`pagamentos/${id}`)) id = 'mig-r-' + hash(texto(r.codigoVenda), doc.parcela, vencimento, valor, clienteId, n);
         const ja = base.pagamentos.has(id);
@@ -601,17 +619,17 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
 }
 
 // ---------- rotas ----------
-const MAX_ARQUIVO = 25 * 1024 * 1024;
+const MAX_ARQUIVO = 45 * 1024 * 1024;
 export default async function rotasMigracao(app, { db, store }) {
   // Recebe o arquivo em base64. Sem "aplicar", só simula.
-  app.post('/api/admin/migracao', { bodyLimit: 40 * 1024 * 1024 }, async (req, reply) => {
+  app.post('/api/admin/migracao', { bodyLimit: 70 * 1024 * 1024 }, async (req, reply) => {
     const b = req.body || {};
     // Um arquivo (arquivo + nome) ou vários do mesmo tipo (arquivos: [{arquivo, nome}]), ex.: a lista exportada em partes.
     const lista = Array.isArray(b.arquivos) && b.arquivos.length ? b.arquivos : b.arquivo ? [{ arquivo: b.arquivo, nome: b.nome }] : [];
     if (!lista.length || lista.some((a) => !a || typeof a.arquivo !== 'string')) return reply.code(400).send({ erro: 'Escolha o arquivo exportado do sistema antigo.' });
     if (lista.length > 500) return reply.code(400).send({ erro: 'Escolha no máximo 500 arquivos de uma vez.' });
     const bufs = lista.map((a) => Buffer.from(a.arquivo, 'base64'));
-    if (bufs.some((x) => !x.length) || bufs.reduce((s, x) => s + x.length, 0) > MAX_ARQUIVO) return reply.code(400).send({ erro: 'Arquivo vazio, ou arquivos somando mais de 25 MB.' });
+    if (bufs.some((x) => !x.length) || bufs.reduce((s, x) => s + x.length, 0) > MAX_ARQUIVO) return reply.code(400).send({ erro: 'Arquivo vazio, ou arquivos somando mais de 45 MB.' });
     let lido;
     try { lido = lerArquivo(bufs[0], lista[0].nome, b.planilha); } catch (e) { return reply.code(400).send({ erro: `${lista[0].nome || 'Arquivo'}: ${e.message}` }); }
     const { linhas } = lido;
