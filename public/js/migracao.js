@@ -3,11 +3,12 @@
    O arquivo fica só na memória desta tela; o servidor também não guarda o arquivo. */
 "use strict";
 window.SLMigracao=function({S,A,esc,opt,toast,render,openModal,baixarCSV,today}){
-const MIG_TIPOS=[["clientes","1. Clientes","Cadastro das clientes. Comece por aqui: as outras planilhas procuram a cliente por CPF, celular, código ou nome."],
-  ["vendas","2. Vendas e pacotes","Pacotes vendidos e quantas sessões a cliente já fez. É o que garante que ninguém perca sessões."],
-  ["receber","3. Contas a receber","Parcelas pagas e em aberto, ligadas à venda pelo código da venda."],
-  ["agenda","4. Agenda","Agendamentos passados e futuros. Os futuros ficam ligados ao pacote da venda; os já feitos aparecem no histórico sem descontar sessão de novo."],
-  ["leads","5. Leads","Contatos que ainda não compraram."]];
+const MIG_TIPOS=[["catalogo","1. Catálogo","Áreas (com preço e duração) e pacotes da tabela de preços. Importe antes das vendas e da agenda, para elas já entrarem com as áreas certas."],
+  ["clientes","2. Clientes","Cadastro das clientes. As outras planilhas procuram a cliente por CPF, celular, código ou nome."],
+  ["vendas","3. Vendas e pacotes","Pacotes vendidos e quantas sessões a cliente já fez. É o que garante que ninguém perca sessões."],
+  ["receber","4. Contas a receber","Parcelas pagas e em aberto, ligadas à venda pelo código da venda."],
+  ["agenda","5. Agenda","Agendamentos passados e futuros. Os futuros ficam ligados ao pacote da venda; os já feitos aparecem no histórico sem descontar sessão de novo."],
+  ["leads","6. Leads","Contatos que ainda não compraram."]];
 const MIG_ACAO={novo:["Novo","realizado"],juntar:["Completa cadastro","pendente"],atualizar:["Atualiza","pendente"],igual:["Já existe","cancelado"]};
 function migEstado(){return S.mig||(S.mig={tipo:"clientes",criarClientes:false})}
 function migCarregarLotes(forcar){const m=migEstado();if(m._lotes&&!forcar)return;m._lotes=true;
@@ -39,7 +40,7 @@ function migracaoTab(){const m=migEstado();migCarregarLotes();const L=m.leitura;
       ${m.faltam?.length?`<div class="note bad" style="margin-top:10px">Falta escolher: ${esc(m.faltam.join(", "))}.</div>`:""}
       <div class="row" style="margin-top:12px"><button class="btn primary" data-act="migTestar" ${m.carregando?"disabled":""}>Testar (não grava nada)</button></div></div>`;
     const R=L.relatorio;
-    if(R){const gr=L.gravou||L.gravaria||{};const nomesCol={agendamentos:"agendamentos",clientes:"clientes",vendas:"vendas",pacotes:"pacotes",pagamentos:"parcelas",leads:"leads"};
+    if(R){const gr=L.gravou||L.gravaria||{};const nomesCol={config:"catálogo",agendamentos:"agendamentos",clientes:"clientes",vendas:"vendas",pacotes:"pacotes",pagamentos:"parcelas",leads:"leads"};
       h+=`<div class="card"><div class="card-head"><h2>${L.lote?"Importação concluída":L.gravou?"Nada para gravar":"Resultado do teste"}</h2><span>${R.total} linha${R.total===1?"":"s"} lidas</span></div>
         <div class="kpis" style="margin-bottom:12px"><div class="kpi"><label>Novos</label><b>${R.novos}</b></div><div class="kpi"><label>Já existiam (completados ou atualizados)</label><b>${R.juntados+R.atualizados}</b></div><div class="kpi"><label>Sem nada novo</label><b>${R.ignorados}</b></div><div class="kpi"><label>Com erro (não entram)</label><b class="${R.erros.length?"neg":""}">${R.erros.length}</b></div><div class="kpi"><label>Avisos</label><b>${R.avisos.length}</b></div></div>
         ${Object.keys(gr).length?`<p style="margin:0 0 10px">${L.lote?"Gravado":"Vai gravar"}: ${Object.entries(gr).map(([c,n])=>`${n} ${nomesCol[c]||c}`).join(", ")}.</p>`:""}

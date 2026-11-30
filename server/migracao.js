@@ -157,6 +157,21 @@ export const TIPOS = {
       C('criadoEm', 'Cliente desde', ['datacadastro', 'cadastro', 'clientedesde', 'dtcadastro', 'criadoem', 'datadecadastro']),
     ],
   },
+  catalogo: {
+    nome: 'Catálogo de áreas e pacotes',
+    campos: [
+      C('tipo', 'Tipo (Área ou Pacote)', ['tipo'], true),
+      C('nome', 'Nome', ['nome', 'servico', 'pacote', 'pacoteservico', 'descricao'], true),
+      C('codigo', 'Código no sistema antigo', ['codigo', 'id', 'cod']),
+      C('areas', 'Áreas do pacote', ['areas', 'itens', 'servicos']),
+      C('sessoes', 'Sessões', ['sessoes', 'quantidade', 'qtd']),
+      C('preco', 'Preço (à vista)', ['preco', 'valor', 'precoavista', 'tabela1']),
+      C('precoPrazo', 'Preço parcelado', ['precoparcelado', 'precoprazo', 'aprazo', 'tabela2']),
+      C('duracao', 'Duração (min)', ['duracaomin', 'duracao', 'tempo', 'minutos']),
+      C('ativo', 'Ativo', ['ativo', 'situacao', 'status']),
+      C('categoria', 'Categoria', ['categoria']),
+    ],
+  },
   agenda: {
     nome: 'Agenda',
     campos: [
@@ -318,6 +333,7 @@ export function sugerirTipo(cabecalhos) {
   const h = cabecalhos.map(norm).join(' ');
   if (/vencimento|parcela/.test(h) && /valor/.test(h)) return 'receber';
   if (/datahorainicio|agenda|horario/.test(h)) return 'agenda';
+  if (/^tipo /.test(h) && /preco|valor/.test(h) && /sessoes|duracao/.test(h)) return 'catalogo';
   if (/pacote|sessoes|servico|item|vendedor/.test(h) && /valor|data/.test(h)) return 'vendas';
   if (/lead|etapa|funil|temperatura/.test(h)) return 'leads';
   return 'clientes';
@@ -380,7 +396,20 @@ function acharAreas(cfg, ...textos) {
     const n = norm(a.nome);
     if (resto.includes(n)) { achadas.push(a.id); resto = resto.split(n).join('#'); }
   }
+  // "Braços Inteiros - Feminino" no catálogo, mas "braços inteiros" na venda: tenta sem o gênero.
+  if (!achadas.length) {
+    const semGen = (x) => norm(String(x).replace(/\s*-\s*(feminino|masculino)\s*$/i, ''));
+    for (const a of [...areas].filter((x) => semGen(x.nome)).sort((x, y) => semGen(y.nome).length - semGen(x.nome).length)) {
+      const n = semGen(a.nome);
+      if (n.length >= 4 && resto.includes(n)) { achadas.push(a.id); resto = resto.split(n).join('#'); }
+    }
+  }
   return achadas;
+}
+// Modelo de pacote do catálogo com o mesmo nome do item vendido.
+function acharModelo(cfg, nome) {
+  const n = norm(nome);
+  return n ? (cfg.pacotesModelo || []).find((m) => norm(m.nome) === n) : null;
 }
 function acharMembro(cfg, nome) {
   const n = norm(nome);
@@ -521,6 +550,63 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
     }
   }
 
+  if (tipo === 'catalogo') {
+    // Grava no catálogo das configurações: áreas primeiro (os pacotes apontam para elas).
+    const nova = structuredClone(cfg);
+    nova.areas = Array.isArray(nova.areas) ? nova.areas : [];
+    nova.pacotesModelo = Array.isArray(nova.pacotesModelo) ? nova.pacotesModelo : [];
+    const inativo = (v) => /^(nao|n|inativ|false|0)/.test(norm(v));
+    const duracaoMin = (v) => { const t = texto(v); const m = t.match(/^(\d{1,2}):(\d{2})/); if (m) return +m[1] * 60 + +m[2]; const n = inteiro(t); return n || null; };
+    const linhasA = dados.filter((d) => /^area|^servic/.test(norm(d.r.tipo)));
+    const linhasP = dados.filter((d) => /^pacot/.test(norm(d.r.tipo)));
+    for (const d of dados) if (!linhasA.includes(d) && !linhasP.includes(d)) erro(d.n, `Tipo "${texto(d.r.tipo)}" não reconhecido: use Área ou Pacote`, texto(d.r.nome));
+    const vistasA = new Set();
+    // Ativas e com preço primeiro: entre nomes repetidos, fica a versão em uso.
+    linhasA.sort((x, y) => (inativo(x.r.ativo) - inativo(y.r.ativo)) || ((dinheiro(y.r.preco) || 0) - (dinheiro(x.r.preco) || 0)));
+    for (const { n, r } of linhasA) {
+      const nome = texto(r.nome);
+      if (!nome) { erro(n, 'Sem nome'); continue; }
+      if (inativo(r.ativo)) { rel.ignorados++; amostra(n, 'igual', `${nome}: inativa no sistema antigo, não entra`); continue; }
+      if (/^avaliac/.test(norm(nome))) { rel.ignorados++; amostra(n, 'igual', `${nome}: avaliação não é área do catálogo`); continue; }
+      if (vistasA.has(norm(nome))) { rel.ignorados++; aviso(n, 'Área repetida na planilha: ficou a primeira ativa com preço', nome); continue; }
+      vistasA.add(norm(nome));
+      const preco = dinheiro(r.preco); const dur = duracaoMin(r.duracao);
+      const atual = nova.areas.find((a) => norm(a.nome) === norm(nome));
+      if (atual) {
+        const muda = [];
+        if (preco != null && preco !== +atual.preco) { atual.preco = preco; muda.push('preço'); }
+        if (dur && dur !== +atual.duracao) { atual.duracao = dur; muda.push('duração'); }
+        if (texto(r.codigo) && !atual.codigoAntigo) atual.codigoAntigo = texto(r.codigo);
+        if (muda.length) { rel.atualizados++; amostra(n, 'atualizar', `Área ${nome}: atualiza ${muda.join(' e ')}`); } else { rel.ignorados++; amostra(n, 'igual', `Área ${nome}: já existe igual`); }
+      } else {
+        nova.areas.push({ id: 'mig-ar-' + hash(norm(nome)), nome, preco: preco ?? 0, duracao: dur || 15, codigoAntigo: texto(r.codigo), categoria: texto(r.categoria) });
+        rel.novos++; amostra(n, 'novo', `Área ${nome} · R$ ${(preco ?? 0).toFixed(2).replace('.', ',')} · ${dur || 15} min`);
+      }
+    }
+    const vistasP = new Set();
+    for (const { n, r } of linhasP) {
+      const nome = texto(r.nome);
+      if (!nome) { erro(n, 'Sem nome'); continue; }
+      if (inativo(r.ativo)) { rel.ignorados++; amostra(n, 'igual', `${nome}: inativo no sistema antigo, não entra`); continue; }
+      if (vistasP.has(norm(nome))) { rel.ignorados++; aviso(n, 'Pacote repetido na planilha', nome); continue; }
+      vistasP.add(norm(nome));
+      const nomesAreas = texto(r.areas).split(/\s*\+\s*|\s*,\s*|\s*;\s*/).filter(Boolean);
+      const areas = []; const faltam = [];
+      for (const na of nomesAreas) { const a = nova.areas.find((x) => norm(x.nome) === norm(na)); if (a) areas.push(a.id); else faltam.push(na); }
+      if (!nomesAreas.length) { const ach = acharAreas(nova, nome); areas.push(...ach); }
+      if (faltam.length) aviso(n, `Área(s) não encontrada(s) no catálogo: ${faltam.join(', ')}`, nome);
+      if (!areas.length) aviso(n, 'Pacote sem área: escolha as áreas dele em Configurações → Catálogo', nome);
+      const sessoes = inteiro(r.sessoes) || (semAcento(nome).match(/(\d+)\s*sess/i) ? +semAcento(nome).match(/(\d+)\s*sess/i)[1] : 1);
+      const preco = dinheiro(r.preco) ?? 0; const prazo = dinheiro(r.precoPrazo);
+      const modelo = { nome, areas: [...new Set(areas)], sessoes, precoVista: preco, precoPrazo: prazo != null && prazo >= preco * 0.5 ? prazo : preco, codigoAntigo: texto(r.codigo) };
+      if (prazo != null && prazo < preco * 0.5) aviso(n, `Preço parcelado (${prazo}) muito menor que o à vista (${preco}): usei o à vista para os dois`, nome);
+      const atual = nova.pacotesModelo.find((m) => norm(m.nome) === norm(nome));
+      if (atual) { Object.assign(atual, modelo); rel.atualizados++; amostra(n, 'atualizar', `Pacote ${nome}: atualizado`); }
+      else { nova.pacotesModelo.push({ id: 'mig-pm-' + hash(norm(nome)), ...modelo }); rel.novos++; amostra(n, 'novo', `Pacote ${nome} · ${sessoes} sessões · R$ ${preco.toFixed(2).replace('.', ',')}`); }
+    }
+    if (rel.novos || rel.atualizados) escrever('config', 'clinica', nova, cfg && Object.keys(cfg).length ? cfg : null);
+  }
+
   if (tipo === 'vendas' || tipo === 'receber' || tipo === 'agenda') {
     const resolverCliente = (n, r) => {
       const ref = { clienteCodigo: texto(r.clienteCodigo), clienteCpf: texto(r.clienteCpf), clienteTel: texto(r.clienteTel), clienteNome: texto(r.clienteNome) };
@@ -561,7 +647,8 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
         let subtotal = 0;
         itens.forEach(({ n: ni, r: ri }, idx) => {
           const nome = texto(ri.item) || texto(ri.areas) || 'Pacote do sistema antigo';
-          const areas = acharAreas(cfg, ri.areas, ri.item);
+          const modelo = acharModelo(cfg, ri.item);
+          const areas = modelo?.areas?.length ? [...modelo.areas] : acharAreas(cfg, ri.areas, ri.item);
           if (!areas.length) aviso(ni, `Nenhuma área do catálogo reconhecida em "${[texto(ri.item), texto(ri.areas)].filter(Boolean).join(' / ')}": escolha as áreas no pacote antes de agendar`, nomeCli);
           let sessoes = inteiro(ri.sessoes);
           if (!sessoes) { const m = semAcento(nome).match(/(\d+)\s*sess/i); sessoes = m ? +m[1] : 1; }
@@ -575,6 +662,7 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
             clienteId, vendaId: vid, nome, areas, sessoes, jaRealizadas: feitas, valor, valorTabela: valor, vendedorId: acharMembro(cfg, ri.vendedor),
             validade: dataISO(ri.validade), criadoEm: data || hoje, status: cancelada ? 'cancelado' : 'ativo', importado: true, migracao: marca,
           };
+          if (modelo) pk.modeloId = modelo.id;
           if (!areas.length) pk.areasTexto = [texto(ri.item), texto(ri.areas)].filter(Boolean).join(' / ');
           escrever('pacotes', pid, pk, base.pacotes.get(pid) || null);
           resumo.push({ pacoteId: pid, nome, valor, valorTabela: valor, vendedorId: pk.vendedorId, sessoes });
@@ -774,6 +862,7 @@ export default async function rotasMigracao(app, { db, store }) {
       );
     });
     await store.registrar({ usuario: req.usuario, acao: `importou ${TIPOS[tipo].nome.toLowerCase()} do sistema antigo (${rel.novos} novos, ${rel.juntados + rel.atualizados} atualizados, ${rel.erros.length} com erro)`, ip: req.ip });
+    await store.carregarConfig();
     store.avisarTodos('recarregar', {});
     return { ...resposta, relatorio: rel, gravou: resumoCol, lote };
   });
@@ -807,6 +896,7 @@ export default async function rotasMigracao(app, { db, store }) {
       await q.query('update importacoes set desfeito_em = now() where id = $1', [l.id]);
     });
     await store.registrar({ usuario: req.usuario, acao: `desfez a importação de ${TIPOS[l.tipo]?.nome.toLowerCase() || l.tipo} "${l.arquivo}" (${apagados} apagados, ${restaurados} restaurados)`, ip: req.ip });
+    await store.carregarConfig();
     store.avisarTodos('recarregar', {});
     return { ok: true, apagados, restaurados };
   });
