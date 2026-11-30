@@ -283,3 +283,16 @@ test('catálogo: cria e atualiza áreas, monta pacotes com várias áreas e as v
   assert.ok(pk, 'venda ligada ao pacote do catálogo');
   assert.deepEqual(pk.areas.sort(), pm.areas.sort());
 });
+
+test('vendas: venda sem pacote (cancelada) entra só como venda, com o valor total, e as parcelas se ligam a ela', async () => {
+  const r = await req('POST', '/api/admin/migracao', { arquivo: csv('Código da venda;Data da venda;Cliente;Celular;Pacote;Sessões contratadas;Sessões realizadas;Valor do item;Situação\nV500;05/02/2025;Cida Cancelada;(11) 95555-4321;;;;800;Cancelado\n'), nome: 'v.csv', tipo: 'vendas', criarClientes: true, aplicar: true });
+  assert.equal(r.statusCode, 200, r.body);
+  const v = (await todos('vendas')).find((x) => x.codigoAntigo === 'V500');
+  assert.equal(v.itens.length, 0);
+  assert.equal(v.total, 800);
+  assert.equal(v.status, 'cancelada');
+  assert.ok(!(await todos('pacotes')).some((p) => p.vendaId === v.id));
+  const p = await req('POST', '/api/admin/migracao', { arquivo: csv('Código da parcela;Código da venda;Cliente;Celular;Valor;Vencimento;Situação\nP1;V500;Cida Cancelada;(11) 95555-4321;400;05/03/2025;Pago\n'), nome: 'r.csv', tipo: 'receber', aplicar: true });
+  assert.equal(p.statusCode, 200, p.body);
+  assert.equal((await todos('pagamentos')).find((x) => x.vendaId === v.id)?.valor, 400);
+});
