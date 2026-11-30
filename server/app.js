@@ -21,6 +21,7 @@ import rotasMercadoPago from './routes/mercadopago.js';
 import rotasNotas from './routes/notas.js';
 import rotasSite from './routes/site.js';
 import rotasFotos from './routes/fotos.js';
+import rotasContratosArquivos from './routes/contratosArquivos.js';
 import rotasPaginas, { NAO_INDEXAR } from './paginas.js';
 import { criarSegredos } from './segredos.js';
 
@@ -144,6 +145,7 @@ export async function criarApp(cfg) {
   app.decorate('rodadaPedidosSite', () => ctx.site.rodada());
   await app.register(async (sub) => rotasNotas(sub, ctx));
   await app.register(async (sub) => rotasFotos(sub, ctx));
+  await app.register(async (sub) => rotasContratosArquivos(sub, ctx));
   await app.register(async (sub) => { await rotasAdmin(sub, ctx); await rotasMigracao(sub, ctx); });
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.

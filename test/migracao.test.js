@@ -326,3 +326,28 @@ test('equipe: cria colaboradoras (inclusive inativas), completa quem já existe 
   assert.equal(vs.find((x) => x.codigoAntigo === 'V901').contrato.status, 'assinado');
   assert.equal((await todos('pacotes')).find((x) => x.vendaId === p.id).vendedorId, w.id);
 });
+
+test('contratos em PDF: liga à venda pelo número no nome do arquivo e só aceita PDF', async () => {
+  await req('POST', '/api/admin/migracao', { arquivo: csv('Código da venda;Data da venda;Cliente;Celular;Pacote;Sessões contratadas;Valor do item\n16400;01/03/2025;Paula Pdf;(11) 93111-2222;Axila;10;900\n'), nome: 'v.csv', tipo: 'vendas', criarClientes: true, aplicar: true });
+  const pdf = Buffer.from('%PDF-1.4\n% teste inventado\n%%EOF').toString('base64');
+  const r = await req('POST', '/api/admin/migracao/contratos', { aplicar: true, arquivos: [
+    { nome: 'venda-16400-contrato.pdf', arquivo: pdf },
+    { nome: 'venda-16400-termo.pdf', arquivo: pdf },
+    { nome: 'venda-99999-contrato.pdf', arquivo: pdf },
+    { nome: 'venda-16400-falso.pdf', arquivo: Buffer.from('não é pdf').toString('base64') },
+  ] });
+  assert.equal(r.statusCode, 200, r.body);
+  const j = r.json();
+  assert.equal(j.ok, 2);
+  assert.equal(j.semVenda.length, 1);
+  assert.equal(j.invalidos.length, 1);
+  const v = (await todos('vendas')).find((x) => x.codigoAntigo === '16400');
+  assert.equal(v.contrato.arquivos.length, 2);
+  const de2 = await req('POST', '/api/admin/migracao/contratos', { aplicar: true, arquivos: [{ nome: 'venda-16400-contrato.pdf', arquivo: pdf }] });
+  assert.equal(de2.json().repetidos, 1);
+  assert.equal((await todos('vendas')).find((x) => x.codigoAntigo === '16400').contrato.arquivos.length, 2, 'não duplica');
+  const g = await app.inject({ method: 'GET', url: '/api/contratos-arquivos/' + v.contrato.arquivos[0].id, headers: { cookie: admin } });
+  assert.equal(g.statusCode, 200);
+  assert.equal(g.headers['content-type'], 'application/pdf');
+  assert.ok((await req('GET', '/api/dados')).json().colecoes.contratosArquivos === undefined, 'PDFs não vêm no carregamento geral');
+});
