@@ -18,11 +18,56 @@ export function agoraLocal(d = new Date()) {
   return { dia: `${p.year}-${p.month}-${p.day}`, hora: Number(p.hour) };
 }
 
+// Lê todos os documentos em lotes, do banco direto para o texto da cópia, sem montar tudo na memória
+// (com centenas de milhares de registros, montar de uma vez derrubava o servidor).
+async function* lotesDocs(db, lote = 3000) {
+  let ultimo = ['', ''];
+  for (;;) {
+    const { rows } = await db.query('select col, id, data::text as data from docs where (col, id) > ($1, $2) order by col, id limit $3', [ultimo[0], ultimo[1], lote]);
+    if (!rows.length) return;
+    yield rows;
+    const u = rows[rows.length - 1]; ultimo = [u.col, u.id];
+    if (rows.length < lote) return;
+  }
+}
+
+// Texto JSON da cópia, aos pedaços. Mesmo formato de antes: { sistema, versao, geradoEm, colecoes, registros }.
+export async function* textoCopia(db, contagem = {}) {
+  yield `{"sistema":"softlasercrm","versao":1,"geradoEm":${JSON.stringify(new Date().toISOString())},"colecoes":{`;
+  let atual = null; let n = 0;
+  for await (const rows of lotesDocs(db)) {
+    let parte = '';
+    for (const r of rows) {
+      if (r.col !== atual) { parte += `${atual === null ? '' : '],'}${JSON.stringify(r.col)}:[`; atual = r.col; } else parte += ',';
+      const resto = r.data.trim().slice(1); // tira o "{" inicial para pôr o id na frente
+      parte += `{"id":${JSON.stringify(r.id)}${resto.trim() === '}' ? '' : ','}${resto}`;
+      n++;
+    }
+    yield parte;
+  }
+  contagem.registros = n;
+  yield `${atual === null ? '' : ']'}},"registros":${n}}`;
+}
+
 export async function montarCopia(db) {
-  const { rows } = await db.query('select col, id, data from docs order by col, id');
-  const colecoes = {};
-  for (const r of rows) (colecoes[r.col] ||= []).push({ id: r.id, ...r.data });
-  return { sistema: 'softlasercrm', versao: 1, geradoEm: new Date().toISOString(), registros: rows.length, colecoes };
+  let txt = '';
+  for await (const p of textoCopia(db)) txt += p;
+  return JSON.parse(txt);
+}
+
+// Cópia já compactada (gzip), gerada aos pedaços.
+async function copiaCompactada(db) {
+  const contagem = {};
+  const gz = zlib.createGzip();
+  const partes = [];
+  gz.on('data', (c) => partes.push(c));
+  const fim = new Promise((ok, falha) => { gz.on('end', ok); gz.on('error', falha); });
+  for await (const t of textoCopia(db, contagem)) {
+    if (!gz.write(t)) await new Promise((ok) => gz.once('drain', ok));
+  }
+  gz.end();
+  await fim;
+  return { corpo: Buffer.concat(partes), registros: contagem.registros };
 }
 
 export function s3Ligado(cfg) {
@@ -53,8 +98,8 @@ export function enviarS3(cfg, nome, corpo) {
 
 // Cria uma cópia e guarda no banco; se houver armazenamento externo, envia também.
 export async function gerarCopia(db, cfg, { motivo = 'manual', usuario = null, log = console } = {}) {
-  const dados = await montarCopia(db);
-  const corpo = await gzip(Buffer.from(JSON.stringify(dados)));
+  const dados = await copiaCompactada(db);
+  const corpo = dados.corpo;
   const { rows } = await db.query(
     'insert into copias (motivo, registros, tamanho, conteudo, criado_por) values ($1,$2,$3,$4,$5) returning id, em',
     [motivo, dados.registros, corpo.length, corpo, usuario?.nome || null],

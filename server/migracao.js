@@ -343,8 +343,14 @@ export function sugerirTipo(cabecalhos) {
 function indice() { return new Map(); }
 function adicionar(m, k, v) { if (!k) return; if (!m.has(k)) m.set(k, v); }
 
-async function carregarBase(db) {
-  const { rows } = await db.query("select col, id, data from docs where col in ('clientes','leads','vendas','pacotes','pagamentos','agendamentos','config')");
+// Cada tipo carrega só as coleções de que precisa (a agenda e as parcelas são enormes).
+const BASE_DO_TIPO = {
+  clientes: ['clientes', 'leads'], leads: ['clientes', 'leads'], catalogo: [],
+  vendas: ['clientes', 'vendas', 'pacotes'], agenda: ['clientes', 'pacotes', 'agendamentos'], receber: ['clientes', 'vendas', 'pagamentos'],
+};
+async function carregarBase(db, tipo) {
+  const cols = ['config', ...(BASE_DO_TIPO[tipo] || ['clientes', 'leads', 'vendas', 'pacotes', 'pagamentos', 'agendamentos'])];
+  const { rows } = await db.query('select col, id, data from docs where col = any($1::text[])', [cols]);
   const base = { clientes: new Map(), leads: new Map(), vendas: new Map(), pacotes: new Map(), pagamentos: new Map(), agendamentos: new Map(), config: {} };
   for (const r of rows) {
     if (r.col === 'config') { if (r.id === 'clinica') base.config = r.data || {}; continue; }
@@ -841,7 +847,7 @@ export default async function rotasMigracao(app, { db, store }) {
     if (faltam.length) return { ...resposta, faltam };
 
     const lote = b.aplicar ? 'L' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex') : 'simulacao';
-    const base = await carregarBase(db);
+    const base = await carregarBase(db, tipo);
     const { rel, escritas } = processar({ tipo, linhas, cab, mapa, opcoes: { criarClientes: !!b.criarClientes }, base, lote, rotulos });
     const resumoCol = {};
     for (const e of escritas) resumoCol[e.col] = (resumoCol[e.col] || 0) + 1;

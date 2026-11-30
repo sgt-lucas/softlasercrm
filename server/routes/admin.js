@@ -1,10 +1,11 @@
+import { Readable } from 'node:stream';
 // Área da administração: logins da equipe, histórico, cópia de segurança e integrações.
 import { gerarHash, senhaTemporaria, novoId } from '../seguranca.js';
 import { papelDoUsuario, COLECOES, colecaoValida } from '../permissions.js';
 import { idValido } from '../store.js';
 import { normalizarLogin } from './auth.js';
 import {
-  montarCopia, gerarCopia, lerCopia, listarCopias, restaurar, s3Ligado,
+  textoCopia, gerarCopia, lerCopia, listarCopias, restaurar, s3Ligado,
 } from '../copias.js';
 import { exportarCliente, anonimizarCliente } from '../lgpd.js';
 
@@ -102,11 +103,10 @@ export default async function rotasAdmin(app, { db, store, cfg }) {
 
   // Cópia de segurança completa (exceto senhas), baixada na hora.
   app.get('/api/admin/backup', async (req, reply) => {
-    const dados = await montarCopia(db);
     await store.registrar({ usuario: req.usuario, acao: 'baixou a cópia de segurança', ip: req.ip });
     const nome = `softlaser-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    reply.header('Content-Disposition', `attachment; filename="${nome}"`);
-    return dados;
+    reply.header('Content-Disposition', `attachment; filename="${nome}"`).type('application/json; charset=utf-8');
+    return reply.send(Readable.from(textoCopia(db)));
   });
 
   // Cópias guardadas no servidor (automáticas de todo dia e manuais).

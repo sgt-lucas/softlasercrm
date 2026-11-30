@@ -2,6 +2,7 @@
 import {
   COLECOES, colecaoValida, podeLer, podeEscrever, soCriar, mascarar, protegerEscrita, protegerConfig, papelDoUsuario,
 } from '../permissions.js';
+import { Readable } from 'node:stream';
 import { idValido, mesclar } from '../store.js';
 
 const objeto = (v) => v && typeof v === 'object' && !Array.isArray(v);
@@ -20,17 +21,38 @@ export default async function rotasDados(app, { store }) {
   }
 
   // Tudo o que o perfil pode ver, numa resposta só.
-  app.get('/api/dados', async (req) => {
+  // A resposta é montada e enviada aos pedaços, lendo o banco em lotes: com o volume real (centenas de
+  // milhares de registros) montar tudo de uma vez estourava a memória do servidor.
+  app.get('/api/dados', async (req, reply) => {
     const papel = papelDe(req);
     const config = store.config();
-    const colecoes = {};
-    for (const col of Object.keys(COLECOES)) {
-      if (col === 'config' || col === 'fotosArquivos') continue; // imagens vêm uma a uma por /api/fotos
-      if (!podeLer(col, papel, config)) { colecoes[col] = []; continue; }
-      colecoes[col] = (await store.listar(col)).map((r) => ({ id: r.id, ...mascarar(col, r.data, papel, config) }));
-    }
     const temConfig = (await store.obter('config', 'clinica')) !== null;
-    return { config: temConfig ? config : null, colecoes };
+    async function* corpo() {
+      yield `{"config":${JSON.stringify(temConfig ? config : null)},"colecoes":{`;
+      let primeira = true;
+      for (const col of Object.keys(COLECOES)) {
+        if (col === 'config' || col === 'fotosArquivos') continue; // imagens vêm uma a uma por /api/fotos
+        yield `${primeira ? '' : ','}${JSON.stringify(col)}:[`;
+        primeira = false;
+        if (podeLer(col, papel, config)) {
+          // Só clientes podem ter campos escondidos (saúde); as outras coleções vão como estão no banco, sem remontar.
+          const cru = col !== 'clientes';
+          let n = 0;
+          for await (const rows of store.paginar(col, { lote: 5000, texto: cru })) {
+            yield rows.map((r) => {
+              const sep = n++ ? ',' : '';
+              if (!cru) return sep + JSON.stringify({ id: r.id, ...mascarar(col, r.data, papel, config) });
+              const resto = r.data.trim().slice(1);
+              return `${sep}{"id":${JSON.stringify(r.id)}${resto.trim() === '}' ? '' : ','}${resto}`;
+            }).join('');
+          }
+        }
+        yield ']';
+      }
+      yield '}}';
+    }
+    reply.type('application/json; charset=utf-8').header('Cache-Control', 'no-store');
+    return reply.send(Readable.from(corpo()));
   });
 
   // Mudanças ao vivo (Server-Sent Events): outras pessoas veem na hora o que foi salvo.

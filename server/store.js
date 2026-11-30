@@ -72,6 +72,29 @@ export function criarStore(db) {
       return rows;
     },
 
+    // Lê uma coleção (ou todas, com col = null) em lotes, para não carregar centenas de milhares de
+    // documentos na memória de uma vez. texto = true devolve o JSON cru (sem montar objetos).
+    async *paginar(col, { lote = 2000, texto = false } = {}) {
+      let ultimo = ['', ''];
+      const campo = texto ? 'data::text as data' : 'data';
+      for (;;) {
+        const { rows } = col
+          ? await db.query(`select col, id, ${campo} from docs where col = $1 and id > $2 order by id limit $3`, [col, ultimo[1], lote])
+          : await db.query(`select col, id, ${campo} from docs where (col, id) > ($1, $2) order by col, id limit $3`, [ultimo[0], ultimo[1], lote]);
+        if (!rows.length) return;
+        yield rows;
+        const u = rows[rows.length - 1]; ultimo = [u.col, u.id];
+        if (rows.length < lote) return;
+      }
+    },
+
+    // Documentos de uma coleção com um campo igual a um valor (ex.: agendamentos de um dia).
+    async listarPor(col, campo, valor) {
+      if (!/^[A-Za-z]+$/.test(campo)) throw new Error('campo inválido');
+      const { rows } = await db.query(`select id, data from docs where col = $1 and data->>'${campo}' = $2`, [col, String(valor)]);
+      return rows;
+    },
+
     async obter(col, id) {
       const { rows } = await db.query('select data from docs where col = $1 and id = $2', [col, id]);
       return rows[0]?.data ?? null;
