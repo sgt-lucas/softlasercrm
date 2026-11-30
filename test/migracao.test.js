@@ -168,8 +168,9 @@ test('contas a receber: liga à venda e entende pago e em aberto', async () => {
   const p1 = pags.find((p) => p.parcela === '1/2');
   const v1 = (await todos('vendas')).find((v) => v.codigoAntigo === 'V1');
   assert.equal(p1.vendaId, v1.id);
-  assert.equal(p1.status, 'pago');
+  assert.equal(p1.status, 'validado');
   assert.equal(p1.pagoEm, '2026-01-10');
+  assert.equal(p1.validadoEm, '2026-01-10');
   assert.equal(p1.forma, 'credito');
   assert.equal(pags.find((p) => p.parcela === '2/2').status, 'pendente');
 });

@@ -105,6 +105,9 @@ const MIGRACOES = [
      itens jsonb not null,
      desfeito_em timestamptz
    );`,
+  // Parcelas pagas importadas do sistema antigo já foram confirmadas lá: passam a "conferidas" (validado).
+  `update docs set data = data || jsonb_build_object('status', 'validado', 'validadoEm', coalesce(nullif(data->>'pagoEm', ''), data->>'vencimento', ''))
+     where col = 'pagamentos' and data->>'importado' = 'true' and data->>'status' = 'pago';`,
 ];
 
 function envolver(exec, query, tx, close, tipo) {
