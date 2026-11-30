@@ -146,6 +146,12 @@ export default async function rotasMercadoPago(app, ctx) {
       await registrarEvento(true, r.resultado, b, cab);
       return { ok: true, ...r };
     } catch (e) {
+      // Aviso de um pagamento que não existe nesta conta (ex.: "Simular notificação" do painel do MP,
+      // que manda um id fictício): responde 200 para o teste aparecer como entregue, sem dar baixa em nada.
+      if (e instanceof ErroMP && e.status === 404) {
+        await registrarEvento(true, `aviso recebido; pagamento ${id} não existe nesta conta (teste do painel?)`, b, cab);
+        return { ok: true, resultado: 'pagamento não encontrado nesta conta' };
+      }
       await registrarEvento(true, `erro: ${e.message}`, b, cab);
       // 500 faz o Mercado Pago tentar de novo mais tarde.
       return reply.code(500).send({ erro: 'Falha ao consultar o Mercado Pago.' });

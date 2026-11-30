@@ -22,7 +22,7 @@ export function criarMP({ token, base = 'https://api.mercadopago.com' }) {
     if (!r.ok) {
       const det = j.cause?.[0]?.description || j.message || j.error || `erro ${r.status}`;
       if (r.status === 401) throw new ErroMP('O Mercado Pago recusou a credencial (Access Token). Confira em Configurações > Integrações.');
-      throw new ErroMP(`Mercado Pago: ${det}`);
+      throw Object.assign(new ErroMP(`Mercado Pago: ${det}`), { status: r.status });
     }
     return j;
   }
