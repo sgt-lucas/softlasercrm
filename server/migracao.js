@@ -621,7 +621,7 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
         if (m && mf) { const dmin = (+mf[1] * 60 + +mf[2]) - (+m[1] * 60 + +m[2]); if (dmin > 0 && dmin < 600) duracao = dmin; }
         const st = norm(r.status);
         const status = /cancel|exclu|desmarc|remarc/.test(st) ? 'cancelado' : /falt|naocompar/.test(st) ? 'faltou' : /realiz|conclu|finaliz/.test(st) ? 'realizado'
-          : /andamento|atendimento/.test(st) ? 'andamento' : /compareceu|chegou/.test(st) ? 'compareceu' : /confirm/.test(st) ? 'confirmado' : 'agendado';
+          : /andamento|atendimento/.test(st) ? 'andamento' : /comparec|chegou/.test(st) ? 'compareceu' : /confirm/.test(st) ? 'confirmado' : 'agendado';
         const tipoAg = /avalia/.test(norm(r.tipo)) || /avalia/.test(norm(linhasG.map((x) => x.r.servico).join(' '))) ? 'avaliacao' : 'sessao';
         const areas = [...new Set(linhasG.flatMap((x) => acharAreas(cfg, x.r.servico)))];
         const servicos = [...new Set(linhasG.map((x) => texto(x.r.servico)).filter(Boolean))];
