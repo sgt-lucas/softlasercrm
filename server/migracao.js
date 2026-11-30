@@ -157,6 +157,21 @@ export const TIPOS = {
       C('criadoEm', 'Cliente desde', ['datacadastro', 'cadastro', 'clientedesde', 'dtcadastro', 'criadoem', 'datadecadastro']),
     ],
   },
+  equipe: {
+    nome: 'Equipe (colaboradores)',
+    campos: [
+      C('nome', 'Nome', ['nome', 'colaborador', 'nomecolaborador', 'funcionario'], true),
+      C('codigo', 'Código no sistema antigo', ['codigo', 'id', 'cod']),
+      C('funcao', 'Função / cargo', ['funcao', 'cargo', 'perfil', 'tipo', 'tipocolaborador']),
+      C('ativo', 'Ativo', ['ativo', 'situacao', 'status']),
+      C('cpf', 'CPF', ['cpf']),
+      C('tel', 'Celular', ['celular', 'telefone', 'whatsapp', 'fone']),
+      C('email', 'E-mail', ['email', 'e-mail']),
+      C('nasc', 'Data de nascimento', ['datanascimento', 'nascimento', 'datadenascimento']),
+      C('admissao', 'Data de admissão', ['dataadmissao', 'admissao', 'datadeadmissao']),
+      C('comissao', 'Comissão (%)', ['comissao', 'percentualcomissao', 'comissaopercentual']),
+    ],
+  },
   catalogo: {
     nome: 'Catálogo de áreas e pacotes',
     campos: [
@@ -220,6 +235,8 @@ export const TIPOS = {
       C('vendedor', 'Vendedora', ['vendedor', 'vendedora', 'consultor', 'consultora', 'responsavel']),
       C('status', 'Situação da venda', ['status', 'situacao']),
       C('validade', 'Validade do pacote', ['validade', 'vencimentopacote', 'expiracao']),
+      C('contratoAssinado', 'Contrato assinado?', ['contratoassinado', 'contrato', 'assinaturacontrato']),
+      C('termoAssinado', 'Termo de ciência assinado?', ['termoassinado', 'termodeciencia', 'termociencia', 'termodecienciaassinado']),
     ],
   },
   receber: {
@@ -334,6 +351,7 @@ export function sugerirTipo(cabecalhos) {
   if (/vencimento|parcela/.test(h) && /valor/.test(h)) return 'receber';
   if (/datahorainicio|agenda|horario/.test(h)) return 'agenda';
   if (/^tipo /.test(h) && /preco|valor/.test(h) && /sessoes|duracao/.test(h)) return 'catalogo';
+  if (/admissao|cargo|colaborador/.test(h) && !/vencimento|pacote/.test(h)) return 'equipe';
   if (/pacote|sessoes|servico|item|vendedor/.test(h) && /valor|data/.test(h)) return 'vendas';
   if (/lead|etapa|funil|temperatura/.test(h)) return 'leads';
   return 'clientes';
@@ -345,7 +363,7 @@ function adicionar(m, k, v) { if (!k) return; if (!m.has(k)) m.set(k, v); }
 
 // Cada tipo carrega só as coleções de que precisa (a agenda e as parcelas são enormes).
 const BASE_DO_TIPO = {
-  clientes: ['clientes', 'leads'], leads: ['clientes', 'leads'], catalogo: [],
+  clientes: ['clientes', 'leads'], leads: ['clientes', 'leads'], catalogo: [], equipe: [],
   vendas: ['clientes', 'vendas', 'pacotes'], agenda: ['clientes', 'pacotes', 'agendamentos'], receber: ['clientes', 'vendas', 'pagamentos'],
 };
 async function carregarBase(db, tipo) {
@@ -556,6 +574,48 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
     }
   }
 
+  if (tipo === 'equipe') {
+    // Grava na equipe das configurações. Quem já existe (mesmo nome) só ganha os dados que faltam.
+    const nova = structuredClone(cfg);
+    nova.profissionais = Array.isArray(nova.profissionais) ? nova.profissionais : [];
+    const inativo = (v) => /^(nao|n|inativ|false|0|deslig|demit|bloq)/.test(norm(v));
+    const funcaoDe = (v) => {
+      const t = norm(v);
+      if (/agenda|encaixe|sala|equipament|aparelho/.test(t)) return 'agenda';
+      if (/aplic|estetic|biomed|enferm|tecnic|terapeut|laser|fisio|depil|profission|injet/.test(t)) return 'aplicadora';
+      if (/gerent|gestor|coorden|supervis|franquead|socio|dono|diretor/.test(t)) return 'gerente';
+      if (/admin|financ|recep|secret|atend|backoffice|rh/.test(t)) return 'admin';
+      return 'vendas';
+    };
+    const cores = ['#0D7A72', '#C23E69', '#2A64A8', '#A86B12', '#6B4FB8'];
+    const vistos = new Set();
+    for (const { n, r } of dados) {
+      const nome = texto(r.nome).replace(/\s+/g, ' ');
+      if (!nome) { erro(n, 'Sem nome'); continue; }
+      if (vistos.has(norm(nome))) { rel.ignorados++; aviso(n, 'Repetida na planilha', nome); continue; }
+      vistos.add(norm(nome));
+      const dados0 = { cpf: cpfValido(cpfLimpo(r.cpf)) ? cpfFormatado(cpfLimpo(r.cpf)) : '', tel: telLimpo(r.tel).length >= 10 ? telFormatado(telLimpo(r.tel)) : '', email: texto(r.email), nasc: dataISO(r.nasc) || '', admissao: dataISO(r.admissao) || '' };
+      const atual = nova.profissionais.find((p) => norm(p.nome) === norm(nome));
+      if (atual) {
+        const muda = [];
+        atual.dados = atual.dados || {};
+        for (const [k, v] of Object.entries(dados0)) if (v && !atual.dados[k]) { atual.dados[k] = v; muda.push(k); }
+        if (texto(r.codigo) && !atual.codigoAntigo) { atual.codigoAntigo = texto(r.codigo); muda.push('código'); }
+        if (muda.length) { rel.atualizados++; amostra(n, 'atualizar', `${nome}: completa ${muda.join(', ')}`); } else { rel.ignorados++; amostra(n, 'igual', `${nome}: já está na equipe`); }
+        continue;
+      }
+      const ativo = texto(r.ativo) ? !inativo(r.ativo) : true;
+      const funcao = funcaoDe(r.funcao);
+      const com = dinheiro(r.comissao);
+      const membro = { id: 'mig-m-' + hash(norm(nome)), nome, funcao, ativo, cor: cores[nova.profissionais.length % cores.length], comissao: com != null && com > 0 && com <= 100 ? com : null, codigoAntigo: texto(r.codigo), cargoAntigo: texto(r.funcao), userId: '' };
+      const dd = Object.fromEntries(Object.entries(dados0).filter(([, v]) => v));
+      if (Object.keys(dd).length) membro.dados = dd;
+      nova.profissionais.push(membro);
+      rel.novos++; amostra(n, 'novo', `${nome} · ${funcao}${texto(r.funcao) ? ' (' + texto(r.funcao) + ')' : ''}${ativo ? '' : ' · inativa'}`);
+    }
+    if (rel.novos || rel.atualizados) escrever('config', 'clinica', nova, cfg && Object.keys(cfg).length ? cfg : null);
+  }
+
   if (tipo === 'catalogo') {
     // Grava no catálogo das configurações: áreas primeiro (os pacotes apontam para elas).
     const nova = structuredClone(cfg);
@@ -678,10 +738,16 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
         });
         if (texto(r.vendedor) && !acharMembro(cfg, r.vendedor)) aviso(n, `Vendedora "${texto(r.vendedor)}" não está na equipe: venda fica sem vendedora`, nomeCli);
         const desconto = Math.max(0, dinheiro(r.desconto) || 0);
+        // Contrato: se a planilha diz que falta assinar (contrato ou termo), a venda fica nas pendências.
+        const nao = (v) => texto(v) && /^(nao|n|false|0|pendente|sem)/.test(norm(v));
+        const faltaContrato = nao(r.contratoAssinado), faltaTermo = nao(r.termoAssinado);
+        const contrato = faltaContrato || faltaTermo
+          ? { status: 'pendente', migrado: true, obs: 'No sistema antigo faltava assinar: ' + [faltaContrato && 'contrato', faltaTermo && 'termo de ciência'].filter(Boolean).join(' e ') }
+          : { status: 'assinado', migrado: true, obs: 'Contrato do sistema antigo' };
         const vdoc = {
           clienteId, tipoVenda: 'migracao', data: data || hoje, subtotal: Math.round(subtotal * 100) / 100, desconto, total: Math.round(Math.max(0, subtotal - desconto) * 100) / 100,
           forma: formaPagamento(r.forma), parcelas: inteiro(r.parcelas) || 1, status: cancelada ? 'cancelada' : 'ativa',
-          contrato: { status: 'assinado', migrado: true, obs: 'Contrato do sistema antigo' }, itens: resumo,
+          contrato, itens: resumo,
           codigoAntigo: texto(r.codigoVenda), obs: 'Importada do sistema antigo', criadoEm: data || hoje, importado: true, migracao: marca,
         };
         if (cancelada) vdoc.motivoCancel = texto(r.status);
