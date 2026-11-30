@@ -651,7 +651,10 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
         const vid = 'mig-v-' + hash(k);
         const resumo = [];
         let subtotal = 0;
-        itens.forEach(({ n: ni, r: ri }, idx) => {
+        // Venda sem pacote (ex.: cancelada antes de ter itens): entra só a venda, com o valor total, para as parcelas se ligarem a ela.
+        const comItem = itens.filter(({ r: ri }) => texto(ri.item) || texto(ri.areas) || inteiro(ri.sessoes));
+        if (!comItem.length) subtotal = dinheiro(r.valor) ?? 0;
+        comItem.forEach(({ n: ni, r: ri }, idx) => {
           const nome = texto(ri.item) || texto(ri.areas) || 'Pacote do sistema antigo';
           const modelo = acharModelo(cfg, ri.item);
           const areas = modelo?.areas?.length ? [...modelo.areas] : acharAreas(cfg, ri.areas, ri.item);
@@ -685,7 +688,7 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
         const ja = base.vendas.has(vid);
         escrever('vendas', vid, vdoc, base.vendas.get(vid) || null);
         if (ja) rel.atualizados++; else rel.novos++;
-        amostra(n, ja ? 'atualizar' : 'novo', `${base.clientes.get(clienteId)?.nome || nomeCli} · ${resumo.map((x) => x.nome).join(' + ')} · R$ ${vdoc.total.toFixed(2).replace('.', ',')}`);
+        amostra(n, ja ? 'atualizar' : 'novo', `${base.clientes.get(clienteId)?.nome || nomeCli} · ${resumo.map((x) => x.nome).join(' + ') || 'venda sem pacote'} · R$ ${vdoc.total.toFixed(2).replace('.', ',')}`);
       }
     }
 
