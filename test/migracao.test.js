@@ -247,3 +247,38 @@ test('agenda: junta áreas do mesmo horário, liga só os futuros ao pacote e n�
   assert.equal(futuro.status, 'agendado');
   assert.equal(ags.find((a) => a.data === '2026-04-01').status, 'faltou');
 });
+
+test('catálogo: cria e atualiza áreas, monta pacotes com várias áreas e as vendas usam o pacote', async () => {
+  const arq = csv([
+    'Tipo;Código;Nome;Áreas;Sessões;Preço;Preço parcelado;Duração (min);Ativo;Categoria',
+    'Área;10;AXILA;;;R$ 90,00;R$ 95,00;10;Sim;Corporal',
+    'Área;11;Virilha;;;120;130;15;Sim;Corporal',
+    'Área;12;Virilha;;;80;80;15;Não;Corporal',
+    'Área;13;AVALIAÇÃO;;;0;0;30;Sim;',
+    'Pacote;50;Combo Axila e Virilha 10 sessões;AXILA + Virilha;;1.500,00;1.800,00;;Sim;',
+  ].join('\n'));
+  const sim = await req('POST', '/api/admin/migracao', { arquivo: arq, nome: 'catalogo.csv', tipo: 'catalogo' });
+  assert.equal(sim.statusCode, 200, sim.body);
+  let cfg = (await req('GET', '/api/dados')).json().config;
+  assert.equal(cfg.areas.find((a) => a.id === 'a1').preco, undefined, 'simulação não grava');
+  const r = await req('POST', '/api/admin/migracao', { arquivo: arq, nome: 'catalogo.csv', tipo: 'catalogo', aplicar: true });
+  assert.equal(r.statusCode, 200, r.body);
+  cfg = (await req('GET', '/api/dados')).json().config;
+  assert.equal(cfg.areas.find((a) => a.id === 'a1').preco, 90);
+  const vir = cfg.areas.filter((a) => a.nome === 'Virilha');
+  assert.equal(vir.length, 1, 'repetida inativa fica de fora');
+  assert.equal(vir[0].preco, 120);
+  assert.ok(!cfg.areas.some((a) => /avalia/i.test(a.nome)));
+  const pm = cfg.pacotesModelo.find((p) => p.nome.startsWith('Combo'));
+  assert.deepEqual(pm.areas.sort(), ['a1', vir[0].id].sort());
+  assert.equal(pm.sessoes, 10);
+  assert.equal(pm.precoVista, 1500);
+  assert.equal(pm.precoPrazo, 1800);
+  const de2 = await req('POST', '/api/admin/migracao', { arquivo: arq, nome: 'catalogo.csv', tipo: 'catalogo', aplicar: true });
+  assert.equal((await req('GET', '/api/dados')).json().config.pacotesModelo.filter((p) => p.nome.startsWith('Combo')).length, 1, 'idempotente');
+  assert.equal(de2.statusCode, 200);
+  await req('POST', '/api/admin/migracao', { arquivo: csv('Código Venda;Data;Cliente;Celular;Pacote;Sessões;Realizadas;Valor\nV77;10/01/2026;Bia Catálogo;(11) 96666-1234;Combo Axila e Virilha 10 sessões;10;0;1500\n'), nome: 'v.csv', tipo: 'vendas', criarClientes: true, aplicar: true });
+  const pk = (await todos('pacotes')).find((p) => p.modeloId === pm.id);
+  assert.ok(pk, 'venda ligada ao pacote do catálogo');
+  assert.deepEqual(pk.areas.sort(), pm.areas.sort());
+});
