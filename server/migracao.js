@@ -99,6 +99,7 @@ function statusParcela(v, pagoEm) {
 const ETAPAS = [
   ['descartado', ['descart', 'perdid', 'semintere', 'desist', 'naoconvert']],
   ['convertido', ['convert', 'ganho', 'fechad', 'vendid', 'cliente']],
+  ['andamento', ['ligar', 'naoatendeu', 'excluid', 'falta']],
   ['compareceu', ['compareceu', 'avaliacaorealizada']],
   ['confirmado', ['confirmad']],
   ['agendado', ['agendad', 'avaliacao']],
@@ -193,7 +194,7 @@ export const TIPOS = {
   receber: {
     nome: 'Contas a receber',
     campos: [
-      C('codigo', 'Código da parcela', ['codigoparcela', 'idparcela', 'idtitulo', 'codigotitulo']),
+      C('codigo', 'Código da parcela', ['codigodaparcela', 'codigoparcela', 'idparcela', 'idtitulo', 'codigotitulo']),
       C('codigoVenda', 'Código da venda', ['codigovenda', 'codvenda', 'idvenda', 'venda', 'numerovenda', 'pedido']),
       ...CLIENTE_REF,
       C('descricao', 'Descrição', ['descricao', 'historico', 'referente', 'item', 'servico']),
