@@ -157,6 +157,21 @@ export const TIPOS = {
       C('criadoEm', 'Cliente desde', ['datacadastro', 'cadastro', 'clientedesde', 'dtcadastro', 'criadoem', 'datadecadastro']),
     ],
   },
+  agenda: {
+    nome: 'Agenda',
+    campos: [
+      C('inicio', 'Data e hora', ['datahorainicio', 'inicio', 'datahora', 'data', 'dataagendamento'], true),
+      C('fim', 'Hora do fim', ['datahorafim', 'fim', 'termino']),
+      ...CLIENTE_REF,
+      C('servico', 'Área / serviço', ['servico', 'area', 'areas', 'procedimento', 'pacote']),
+      C('status', 'Situação', ['status', 'situacao']),
+      C('profissional', 'Aplicadora / agenda', ['agenda', 'agendanome', 'profissional', 'aplicadora', 'colaborador']),
+      C('realizadoPor', 'Realizado por', ['realizadopor', 'colaboradorrealizado']),
+      C('tipo', 'Tipo (sessão ou avaliação)', ['tipo', 'tipoagendamento']),
+      C('codigoVenda', 'Código da venda', ['codigovenda', 'codvenda', 'idvenda', 'venda']),
+      C('obs', 'Observações', ['observacao', 'observacoes', 'obs']),
+    ],
+  },
   leads: {
     nome: 'Leads',
     campos: [
@@ -302,6 +317,7 @@ export function sugerirMapa(cabecalhos, tipo) {
 export function sugerirTipo(cabecalhos) {
   const h = cabecalhos.map(norm).join(' ');
   if (/vencimento|parcela/.test(h) && /valor/.test(h)) return 'receber';
+  if (/datahorainicio|agenda|horario/.test(h)) return 'agenda';
   if (/pacote|sessoes|servico|item|vendedor/.test(h) && /valor|data/.test(h)) return 'vendas';
   if (/lead|etapa|funil|temperatura/.test(h)) return 'leads';
   return 'clientes';
@@ -312,8 +328,8 @@ function indice() { return new Map(); }
 function adicionar(m, k, v) { if (!k) return; if (!m.has(k)) m.set(k, v); }
 
 async function carregarBase(db) {
-  const { rows } = await db.query("select col, id, data from docs where col in ('clientes','leads','vendas','pacotes','pagamentos','config')");
-  const base = { clientes: new Map(), leads: new Map(), vendas: new Map(), pacotes: new Map(), pagamentos: new Map(), config: {} };
+  const { rows } = await db.query("select col, id, data from docs where col in ('clientes','leads','vendas','pacotes','pagamentos','agendamentos','config')");
+  const base = { clientes: new Map(), leads: new Map(), vendas: new Map(), pacotes: new Map(), pagamentos: new Map(), agendamentos: new Map(), config: {} };
   for (const r of rows) {
     if (r.col === 'config') { if (r.id === 'clinica') base.config = r.data || {}; continue; }
     base[r.col].set(r.id, r.data);
@@ -505,7 +521,7 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
     }
   }
 
-  if (tipo === 'vendas' || tipo === 'receber') {
+  if (tipo === 'vendas' || tipo === 'receber' || tipo === 'agenda') {
     const resolverCliente = (n, r) => {
       const ref = { clienteCodigo: texto(r.clienteCodigo), clienteCpf: texto(r.clienteCpf), clienteTel: texto(r.clienteTel), clienteNome: texto(r.clienteNome) };
       const c = acharCliente(base, ref);
@@ -576,6 +592,64 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
         escrever('vendas', vid, vdoc, base.vendas.get(vid) || null);
         if (ja) rel.atualizados++; else rel.novos++;
         amostra(n, ja ? 'atualizar' : 'novo', `${base.clientes.get(clienteId)?.nome || nomeCli} · ${resumo.map((x) => x.nome).join(' + ')} · R$ ${vdoc.total.toFixed(2).replace('.', ',')}`);
+      }
+    }
+
+    if (tipo === 'agenda') {
+      // Uma linha por área: junta as áreas da mesma cliente, no mesmo horário e na mesma agenda.
+      const pacPorVenda = new Map();
+      for (const [id, p] of base.pacotes) if (p.vendaId) { if (!pacPorVenda.has(p.vendaId)) pacPorVenda.set(p.vendaId, []); pacPorVenda.get(p.vendaId).push({ id, ...p }); }
+      const grupos = new Map();
+      for (const d of dados) {
+        const ini = texto(d.r.inicio);
+        const k = [norm(d.r.clienteCodigo) || cpfLimpo(d.r.clienteCpf) || telChave(d.r.clienteTel) || norm(d.r.clienteNome), ini, norm(d.r.profissional), norm(d.r.tipo)].join('|');
+        if (!grupos.has(k)) grupos.set(k, []);
+        grupos.get(k).push(d);
+      }
+      for (const [k, linhasG] of grupos) {
+        const { n, r } = linhasG[0];
+        const nomeCli = texto(r.clienteNome);
+        const m = String(texto(r.inicio)).match(/(\d{1,2}):(\d{2})/);
+        const data = dataISO(r.inicio);
+        if (!data) { erro(n, `Data não reconhecida (${texto(r.inicio) || 'vazia'})`, nomeCli); continue; }
+        const clienteId = resolverCliente(n, r);
+        if (!clienteId) continue;
+        const hora = m ? `${pad(+m[1])}:${m[2]}` : '';
+        if (!hora) aviso(n, 'Sem horário: ficou às 00:00', nomeCli);
+        const mf = String(texto(r.fim)).match(/(\d{1,2}):(\d{2})\s*(?::\d{2})?\s*$/) || String(texto(r.fim)).match(/T(\d{2}):(\d{2})/);
+        let duracao = 30;
+        if (m && mf) { const dmin = (+mf[1] * 60 + +mf[2]) - (+m[1] * 60 + +m[2]); if (dmin > 0 && dmin < 600) duracao = dmin; }
+        const st = norm(r.status);
+        const status = /cancel|exclu|desmarc|remarc/.test(st) ? 'cancelado' : /falt|naocompar/.test(st) ? 'faltou' : /realiz|conclu|finaliz/.test(st) ? 'realizado'
+          : /andamento|atendimento/.test(st) ? 'andamento' : /compareceu|chegou/.test(st) ? 'compareceu' : /confirm/.test(st) ? 'confirmado' : 'agendado';
+        const tipoAg = /avalia/.test(norm(r.tipo)) || /avalia/.test(norm(linhasG.map((x) => x.r.servico).join(' '))) ? 'avaliacao' : 'sessao';
+        const areas = [...new Set(linhasG.flatMap((x) => acharAreas(cfg, x.r.servico)))];
+        const servicos = [...new Set(linhasG.map((x) => texto(x.r.servico)).filter(Boolean))];
+        if (tipoAg === 'sessao' && !areas.length && servicos.length) aviso(n, `Área "${servicos.join(', ')}" não está no catálogo: o agendamento fica sem área`, nomeCli);
+        const profissionalId = acharMembro(cfg, r.profissional) || acharMembro(cfg, r.realizadoPor);
+        const doc = {
+          tipo: tipoAg, clienteId, data, hora, duracao, status, profissionalId, salaId: '', areas, valor: 0, pacoteId: '',
+          obs: [servicos.length && !areas.length ? `Serviço no sistema antigo: ${servicos.join(', ')}` : '', texto(r.profissional) && !profissionalId ? `Agenda no sistema antigo: ${texto(r.profissional)}` : '', texto(r.realizadoPor) ? `Realizado por: ${texto(r.realizadoPor)}` : '', texto(r.obs)].filter(Boolean).join('\n'),
+          criadoEm: new Date().toISOString(), importado: true, migracao: marca,
+        };
+        // Só agendamentos ainda por fazer ficam ligados ao pacote: as sessões já feitas estão no
+        // "já realizadas" do pacote importado e não podem contar duas vezes.
+        const cod = texto(r.codigoVenda);
+        if (cod) {
+          const vid = 'mig-v-' + hash('v' + norm(cod));
+          if (['agendado', 'confirmado'].includes(status) && data >= hoje) {
+            const ps = (pacPorVenda.get(vid) || []).filter((p) => p.status !== 'cancelado');
+            const p = ps.find((x) => (x.areas || []).some((a) => areas.includes(a))) || (ps.length === 1 ? ps[0] : null);
+            if (p) doc.pacoteId = p.id;
+          }
+          doc.vendaAntiga = cod;
+        }
+        if (status === 'realizado' && data <= hoje) doc.registro = { em: data, obs: 'Sessão do sistema antigo' };
+        const id = 'mig-a-' + hash(k);
+        const ja = base.agendamentos?.has(id);
+        escrever('agendamentos', id, doc, base.agendamentos?.get(id) || null);
+        if (ja) rel.atualizados++; else rel.novos++;
+        amostra(n, ja ? 'atualizar' : 'novo', `${base.clientes.get(clienteId)?.nome || nomeCli} · ${data.split('-').reverse().join('/')} ${hora} · ${servicos.join(', ') || tipoAg} · ${status}`);
       }
     }
 
@@ -671,7 +745,7 @@ export default async function rotasMigracao(app, { db, store }) {
       cabecalhos, exemplos, mapa,
     };
     const faltam = TIPOS[tipo].campos.filter((f) => f.obrig && mapa[f.k] == null).map((f) => f.rotulo);
-    if (tipo === 'vendas' || tipo === 'receber') {
+    if (tipo === 'vendas' || tipo === 'receber' || tipo === 'agenda') {
       if (!['clienteCodigo', 'clienteNome', 'clienteCpf', 'clienteTel'].some((k) => mapa[k] != null)) faltam.push('alguma coluna que identifique a cliente (nome, CPF, celular ou código)');
     }
     if (faltam.length) return { ...resposta, faltam };
@@ -715,7 +789,7 @@ export default async function rotasMigracao(app, { db, store }) {
     const l = rows[0];
     if (!l) return reply.code(404).send({ erro: 'Importação não encontrada.' });
     if (l.desfeito_em) return reply.code(409).send({ erro: 'Essa importação já foi desfeita.' });
-    const { rows: depois } = await db.query("select id from importacoes where em > $1 and desfeito_em is null and tipo in ('vendas', 'receber')", [l.em]);
+    const { rows: depois } = await db.query("select id from importacoes where em > $1 and desfeito_em is null and tipo in ('vendas', 'receber', 'agenda')", [l.em]);
     if (l.tipo === 'clientes' && depois.length && !req.body?.mesmoAssim) {
       return reply.code(409).send({ erro: 'Depois desta importação de clientes foram importadas vendas ou contas a receber ligadas a elas. Desfaça essas primeiro.', codigo: 'dependencias' });
     }

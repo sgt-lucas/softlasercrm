@@ -221,3 +221,29 @@ test('vários arquivos da mesma lista são juntados, mesmo com colunas em outra 
   const ruim = await req('POST', '/api/admin/migracao', { arquivos: [{ arquivo: p1, nome: 'a.xlsx' }, { arquivo: csv('X;Y\n1;2\n'), nome: 'b.csv' }], tipo: 'clientes' });
   assert.equal(ruim.statusCode, 400);
 });
+
+test('agenda: junta áreas do mesmo horário, liga só os futuros ao pacote e não conta sessão feita duas vezes', async () => {
+  await req('POST', '/api/admin/migracao', { arquivo: csv('Código Venda;Data;Cliente;Celular;Pacote;Sessões;Realizadas;Valor\nV9;10/01/2026;Ana Teste;(11) 97777-6666;Axila;10;3;500\n'), nome: 'v.csv', tipo: 'vendas', aplicar: true });
+  const arq = csv([
+    'Data Hora Inicio;Data Hora Fim;Cliente;Telefone;Servico;Status;Agenda;Codigo Venda',
+    '2026-03-01T09:00:00;2026-03-01T09:20:00;Ana Teste;(11) 97777-6666;Axilas;Realizado;Vera Vendas;V9',
+    '2026-03-01T09:00:00;2026-03-01T09:20:00;Ana Teste;(11) 97777-6666;Buço;Realizado;Vera Vendas;V9',
+    '2099-05-02T14:00:00;2099-05-02T14:30:00;Ana Teste;(11) 97777-6666;Axilas;Agendado;Vera Vendas;V9',
+    '2026-04-01T10:00:00;;Ana Teste;(11) 97777-6666;Axilas;Faltou;Outra Pessoa;V9',
+  ].join('\n'));
+  const r = await req('POST', '/api/admin/migracao', { arquivo: arq, nome: 'agenda.csv', tipo: 'agenda', aplicar: true });
+  assert.equal(r.statusCode, 200, r.body);
+  assert.equal(r.json().relatorio.novos, 3);
+  const ags = await todos('agendamentos');
+  const feito = ags.find((a) => a.data === '2026-03-01');
+  assert.equal(feito.hora, '09:00');
+  assert.equal(feito.duracao, 20);
+  assert.deepEqual(feito.areas.sort(), ['a1', 'a2']);
+  assert.equal(feito.status, 'realizado');
+  assert.equal(feito.pacoteId, '', 'sessão feita não se liga ao pacote (já está em jaRealizadas)');
+  assert.equal(feito.profissionalId, 'm1');
+  const futuro = ags.find((a) => a.data === '2099-05-02');
+  assert.ok(futuro.pacoteId.startsWith('mig-p-'));
+  assert.equal(futuro.status, 'agendado');
+  assert.equal(ags.find((a) => a.data === '2026-04-01').status, 'faltou');
+});
