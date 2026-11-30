@@ -123,7 +123,7 @@ function tagsCliente(v) {
 // [chave, rótulo, apelidos de cabeçalho, obrigatório]
 const C = (k, rotulo, apelidos, obrig = false) => ({ k, rotulo, apelidos: apelidos.map(norm), obrig });
 const CLIENTE_REF = [
-  C('clienteCodigo', 'Código da cliente', ['codigocliente', 'codcliente', 'idcliente', 'clientecodigo']),
+  C('clienteCodigo', 'Código da cliente', ['codigocliente', 'codigodacliente', 'codigodocliente', 'codcliente', 'idcliente', 'clientecodigo']),
   C('clienteNome', 'Nome da cliente', ['cliente', 'nomecliente', 'nomedocliente', 'nomedacliente', 'paciente', 'nome']),
   C('clienteCpf', 'CPF da cliente', ['cpf', 'cpfcliente', 'cpfdocliente', 'documento']),
   C('clienteTel', 'Celular da cliente', ['celular', 'telefone', 'whatsapp', 'fone', 'telefonecliente']),
