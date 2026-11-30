@@ -765,6 +765,8 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
           obs: texto(r.obs), criadoEm: hoje, importado: true, migracao: marca,
         };
         if (status === 'pago') {
+          // Pagamento já confirmado no sistema antigo: entra como conferido, sem ir para "Aguardando validação".
+          doc.status = 'validado'; doc.validadoEm = doc.pagoEm;
           const conta = contas.find((c) => c.formas?.includes?.(forma)) || contas[0];
           if (conta?.id) doc.contaId = conta.id;
         }
