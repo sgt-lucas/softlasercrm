@@ -53,6 +53,13 @@ function migracaoTab(){const m=migEstado();migCarregarLotes();const L=m.leitura;
         ${R.avisos.length?`<h3 class="det-h">Avisos (${R.avisos.length})</h3><p style="margin:0 0 6px;color:var(--muted);font-size:.85rem">Estas linhas entram, mas vale conferir depois.</p>${migTabela(R.avisos)}`:""}
         ${R.amostra.length?`<h3 class="det-h">O que ${L.lote?"entrou":"vai entrar"}${R.amostra.length>=200?" (primeiras 200 linhas)":""}</h3><div class="tbl-wrap" style="max-height:320px;overflow:auto"><table><thead><tr><th>Linha</th><th></th><th>Registro</th></tr></thead><tbody>${R.amostra.map(a=>`<tr><td class="num">${a.linha}</td><td><span class="pill ${MIG_ACAO[a.acao]?.[1]||""}">${esc(MIG_ACAO[a.acao]?.[0]||a.acao)}</span></td><td>${esc(a.resumo)}</td></tr>`).join("")}</tbody></table></div>`:""}
       </div>`}}
+  const ct=S.migCt||{};
+  h+=`<div class="card"><div class="card-head"><h2>8. Contratos assinados (PDF)</h2></div>
+    <p style="margin:0 0 10px;color:var(--muted);max-width:78ch">Contratos e termos de ciência baixados do sistema antigo. Escolha os PDFs ou o arquivo .zip com eles. Cada um é ligado à venda pelo número que está no nome do arquivo (ex.: <b>venda-16400-contrato.pdf</b>) e aparece no detalhe da venda. Importe as vendas antes. Enviar de novo não duplica.</p>
+    <div class="row"><label class="btn primary">Escolher PDFs ou .zip<input type="file" id="migCtArq" multiple accept=".pdf,.zip,application/pdf,application/zip" hidden></label>
+      ${ct.total?`<span>${ct.feitos||0} de ${ct.total} enviados${ct.rodando?"…":""}</span>`:""}</div>
+    ${ct.total&&!ct.rodando?`<div class="note ${ct.semVenda?.length||ct.invalidos?.length?"info":"ok"}" style="margin-top:10px">${ct.ok} PDF(s) ligados às vendas.${ct.semVenda?.length?` ${ct.semVenda.length} sem venda correspondente (importe as vendas antes e envie de novo).`:""}${ct.invalidos?.length?` ${ct.invalidos.length} com problema: ${esc(ct.invalidos.slice(0,5).map(x=>x.nome+" ("+x.motivo+")").join("; "))}${ct.invalidos.length>5?"…":""}`:""}</div>`:""}
+  </div>`;
   const lotes=m.lotes||[];const nomeT=Object.fromEntries(MIG_TIPOS.map(([k,l])=>[k,l.replace(/^\d\.\s*/,"")]));
   h+=`<div class="card"><div class="card-head"><h2>Importações feitas</h2></div>
     ${lotes.length?`<div class="list">${lotes.map(l=>`<div class="li"><div class="who"><b>${esc(nomeT[l.tipo]||l.tipo)} · ${esc(l.arquivo||"")}</b><small>${new Date(l.em).toLocaleString("pt-BR")} · ${esc(l.usuario_nome||"")} · ${l.resumo?`${l.resumo.novos} novos, ${(l.resumo.juntados||0)+(l.resumo.atualizados||0)} atualizados, ${l.resumo.erros} com erro`:""}${l.desfeito_em?` · <b>desfeita em ${new Date(l.desfeito_em).toLocaleString("pt-BR")}</b>`:""}</small></div>${l.desfeito_em?"":`<button class="btn sm ghost" data-act="migDesfazer" data-id="${esc(l.id)}">Desfazer</button>`}</div>`).join("")}</div>`:`<div class="empty">Nenhuma importação ainda.</div>`}
@@ -73,7 +80,27 @@ Object.assign(A,{
   migCsv:()=>{const R=migEstado().leitura?.relatorio;if(!R)return;
     baixarCSV(`Migracao ${migEstado().tipo} erros e avisos ${today()}`,[["Linha da planilha","t"],["Tipo","t"],["Nome","t"],["O que houve","t"]],[...R.erros.map(e=>[e.linha,"Erro (não entrou)",e.nome,e.motivo]),...R.avisos.map(e=>[e.linha,"Aviso",e.nome,e.motivo])])},
 });
+// Lê um .zip no navegador (com ou sem compressão) e devolve os PDFs de dentro.
+async function migLerZip(buf){const u=new Uint8Array(buf),dv=new DataView(buf);let e=-1;
+  for(let i=u.length-22;i>=Math.max(0,u.length-70000);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0)throw new Error("zip");const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out=[];const td=new TextDecoder();
+  for(let k=0;k<n;k++){if(dv.getUint32(p,true)!==0x02014b50)break;const met=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+    const nome=td.decode(u.subarray(p+46,p+46+nl));p+=46+nl+xl+cl;if(!/\.pdf$/i.test(nome))continue;
+    const ini=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);const dados=u.subarray(ini,ini+cs);
+    let bytes;if(met===0)bytes=dados;else if(met===8){bytes=new Uint8Array(await new Response(new Blob([dados]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).arrayBuffer())}else continue;
+    out.push({nome,bytes})}
+  return out}
+function migB64(b){let s="";for(let i=0;i<b.length;i+=0x8000)s+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000));return btoa(s)}
+async function migEnviarContratos(fs){const ct=S.migCt={rodando:true,feitos:0,total:0,ok:0,semVenda:[],invalidos:[]};render();
+  try{const pdfs=[];for(const f of fs){const buf=await f.arrayBuffer();if(/\.zip$/i.test(f.name)){try{pdfs.push(...await migLerZip(buf))}catch{ct.invalidos.push({nome:f.name,motivo:"não consegui abrir o .zip"})}}else pdfs.push({nome:f.name,bytes:new Uint8Array(buf)})}
+    ct.total=pdfs.length;render();
+    for(let i=0;i<pdfs.length;i+=30){const lote=pdfs.slice(i,i+30).map(x=>({nome:x.nome,arquivo:migB64(x.bytes)}));
+      const r=await SL.api("POST","/api/admin/migracao/contratos",{arquivos:lote,aplicar:true});ct.ok+=r.ok;ct.semVenda.push(...r.semVenda);ct.invalidos.push(...r.invalidos);ct.feitos=Math.min(pdfs.length,i+30);render()}
+    toast(`${ct.ok} contrato(s) anexados`)}
+  catch(e){toast(e.userMessage||"Falhou no meio. Envie de novo: o que já foi não duplica")}
+  finally{ct.rodando=false;render()}}
 document.addEventListener("change",e=>{const m=migEstado();
+  if(e.target.id==="migCtArq"){const fs=[...e.target.files];e.target.value="";if(fs.length&&!S.migCt?.rodando)migEnviarContratos(fs);return}
   if(e.target.id==="migArq"){const fs=[...e.target.files];e.target.value="";if(!fs.length)return;
     if(fs.reduce((t,f)=>t+f.size,0)>45*1024*1024){toast("Os arquivos somam mais de 45 MB");return}
     fs.sort((a,b)=>a.name.localeCompare(b.name,"pt-BR",{numeric:true}));
