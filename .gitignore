@@ -3,3 +3,9 @@ dados/
 .env
 *.log
 .DS_Store
+
+# Planilhas exportadas do sistema antigo (dados pessoais de clientes): nunca subir
+*.xlsx
+*.xls
+*.csv
+migracao/

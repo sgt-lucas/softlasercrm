@@ -14,6 +14,7 @@ import { papelDoUsuario } from './permissions.js';
 import rotasAuth from './routes/auth.js';
 import rotasDados from './routes/dados.js';
 import rotasAdmin from './routes/admin.js';
+import rotasMigracao from './migracao.js';
 import rotasIntegracoes from './routes/integracoes.js';
 import rotasMercadoPago from './routes/mercadopago.js';
 import rotasNotas from './routes/notas.js';
@@ -140,7 +141,7 @@ export async function criarApp(cfg) {
   app.decorate('rodadaPedidosSite', () => ctx.site.rodada());
   await app.register(async (sub) => rotasNotas(sub, ctx));
   await app.register(async (sub) => rotasFotos(sub, ctx));
-  await app.register(async (sub) => rotasAdmin(sub, ctx));
+  await app.register(async (sub) => { await rotasAdmin(sub, ctx); await rotasMigracao(sub, ctx); });
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.
   app.addHook('onSend', async (req, reply, payload) => {

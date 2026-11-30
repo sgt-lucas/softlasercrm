@@ -952,7 +952,7 @@ function loteModal(){const ps=S.pags.filter(p=>S.pagSel.includes(p.id)&&p.status
 
 /* ----- Configurações ----- */
 V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacotesModelo=S.cfgDraft.pacotesModelo||[];S.cfgDraft.contas=S.cfgDraft.contas||[];S.cfgDraft.categoriasTxt=categorias().join("\n");S.cfgDraft.horarios=horarios();S.cfgDraft.permissoes=permissoes();S.cfgDraft.perfisComissao=S.cfgDraft.perfisComissao||[];S.cfgDraft.origensTxt=origens().join("\n");S.cfgDraft.campanhasTxt=campanhasMkt().join("\n");S.cfgDraft.site={...SITE_PADRAO,...(S.cfgDraft.site||{})}}const d=S.cfgDraft;const tab=S.cfgTab;
-  const tabs=[["clinica","Clínica e salas"],["equipe","Equipe e acesso"],["catalogo","Catálogo e preços"],["horarios","Horários e bloqueios"],["site","Site"],["midias","Mídias e campanhas"],["financeiro","Financeiro"],...(papelReal()==="admin"?[["integracoes","Integrações"],["seguranca","Segurança"]]:[])];
+  const tabs=[["clinica","Clínica e salas"],["equipe","Equipe e acesso"],["catalogo","Catálogo e preços"],["horarios","Horários e bloqueios"],["site","Site"],["midias","Mídias e campanhas"],["financeiro","Financeiro"],...(papelReal()==="admin"?[["migracao","Migração"],["integracoes","Integrações"],["seguranca","Segurança"]]:[])];
   const pend=0;
   let body="";
   if(tab==="clinica"){
@@ -1046,7 +1046,8 @@ V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacote
       ${blqs.length?`<div class="list">${blqs.map(b=>`<div class="li"><div class="who"><b>${esc(b.motivo||"Bloqueio")}</b><small>${b.semanal?`Toda ${DIAS[parseYmd(b.data).getDay()].toLowerCase()}, desde ${fmtDate(b.data)}${b.dataFim?" até "+fmtDate(b.dataFim):""}`:`${fmtDate(b.data)}${b.dataFim&&b.dataFim!==b.data?" a "+fmtDate(b.dataFim):""}`} · ${b.diaInteiro?"dia inteiro":esc(b.horaIni+" às "+b.horaFim)} · ${b.profissionalId?esc(prof(b.profissionalId)?.nome||"profissional removida"):"clínica toda"}</small></div><button class="btn sm ghost" data-act="openBlk" data-id="${esc(b.id)}">Editar</button></div>`).join("")}</div>`:`<div class="empty">Nenhum bloqueio futuro.</div>`}</div>`}
   else if(tab==="integracoes")body=integracoesTab();
   else if(tab==="seguranca")body=segurancaTab();
-  const semSalvar=tab==="integracoes"||tab==="seguranca";
+  else if(tab==="migracao")body=MIG?MIG.tab():"";
+  const semSalvar=tab==="integracoes"||tab==="seguranca"||tab==="migracao";
   return `<div class="page-head"><div><h1>Configurações</h1><p>Clínica, equipe, catálogo e horários usados em todo o sistema.</p></div>${semSalvar?"":`<div class="row"><button class="btn" data-act="cfgReset">Descartar alterações</button><button class="btn primary" data-act="cfgSave">Salvar configurações</button></div>`}</div>
   <div class="tabs" role="tablist" style="margin-top:0">${tabs.map(([k,l])=>`<button role="tab" class="${tab===k?"on":""}" data-act="cfgTab" data-t="${k}">${esc(l)}${k==="equipe"&&pend?` <span class="badge">${pend}</span>`:""}</button>`).join("")}</div>
   <div class="stack">${body}</div>`};
@@ -2191,5 +2192,7 @@ route();
   SL.aoMudarConexao(on=>{S.offline=!on;render()});
   subscribe();
 })();
+/* Migração do sistema antigo (public/js/migracao.js, carregado antes deste arquivo). */
+const MIG=window.SLMigracao?window.SLMigracao({S,A,esc,opt,toast,render,openModal,baixarCSV,today}):null;
 setInterval(()=>{if(S.view==="agenda"||S.view==="painel")render()},5*60*1000);
 })();
