@@ -704,6 +704,7 @@ function render(){
   else if(S.offline)html=`<div class="banner note warn">Sem conexão com o servidor. Tentando reconectar… O que você salvar agora pode não ser gravado.</div>`;
   else if(S.slow)html=`<div class="banner note warn">O servidor ainda não respondeu. Os dados podem estar desatualizados.</div>`;
   if(S.readOnly)html+=`<div class="banner note info">Você está com acesso somente de leitura.</div>`;
+  if(S.novaVersao)html+=`<div class="banner note info row" style="justify-content:space-between;gap:12px">O sistema foi atualizado. Termine o que está fazendo e clique em “Atualizar agora” (nada do que já foi salvo se perde).<button type="button" class="btn sm primary" data-act="atualizarVersao">Atualizar agora</button></div>`;
   if(S.verComo)html+=`<div class="banner note info view-banner"><span>Pré-visualização: você está vendo o sistema como <b>${esc(FUNCOES[S.verComo])}</b>.</span><button class="btn sm" data-act="verComo" data-r="">Voltar para administração</button></div>`;
   if(papel()==="sem")html+=V.acesso();
   else{if(!pode(VIEW_MOD[S.view]))S.view="painel";html+=(V[S.view]||V.painel)()}
@@ -1315,7 +1316,12 @@ function openModal({title,body,submit="Salvar",wide=false,left="",onSubmit,onOpe
   if(onOpen)onOpen(form);
   const f=form.querySelector("input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select,textarea");if(f)f.focus();
 }
-function closeModal(){$("#modalRoot").innerHTML=""}
+function closeModal(){$("#modalRoot").innerHTML="";if(S.novaVersao)setTimeout(tentarNovaVersao,300)}
+/* Versão nova publicada: a página recarrega sozinha quando ninguém está no meio de algo
+   (sem janela aberta, sem digitar, fora das configurações e da migração). Se estiver, mostra o aviso. */
+function ocupado(){const ae=document.activeElement;const digitando=ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&ae.type!=="search"&&ae.value;
+  return !!($("#modalRoot").innerHTML.trim()||document.querySelector(".ovl")||digitando||S.view==="config"||S.view==="migracao")}
+function tentarNovaVersao(){if(!S.novaVersao)return;if(!ocupado()||document.hidden&&!S.cfgDraft&&!$("#modalRoot").innerHTML.trim())location.reload();else render()}
 /* Busca em toda lista de escolha comprida (clientes, pacotes, colaboradoras…): com 8 mil clientes ninguém
    deve rolar a lista. Um campo "Buscar" aparece em cima da lista; ao digitar, ela mostra só o que combina
    e já deixa marcada a primeira opção. Vale para as janelas e as telas, inclusive o que aparecer depois. */
@@ -2015,6 +2021,7 @@ const A={
   cfgDel:d=>{const k=d.k,i=+d.i;const it=S.cfgDraft[k][i];const used=k==="profissionais"?S.ags.some(a=>a.profissionalId===it.id):k==="salas"?S.ags.some(a=>a.salaId===it.id):k==="pacotesModelo"||k==="perfisComissao"?false:k==="contas"?(S.pags.some(p=>p.contaId===it.id)||S.despesas.some(x=>x.contaId===it.id)):S.ags.some(a=>(a.areas||[]).includes(it.id))||S.pacotes.some(p=>(p.areas||[]).includes(it.id));
     if(used)toast(k==="contas"?"Conta com movimentos. Eles passam para “sem conta”.":"Item usado em agendamentos. O histórico mostrará “removido”.");S.cfgDraft[k].splice(i,1);render()},
   cfgReset:()=>{S.cfgDraft=null;render()},
+  atualizarVersao:()=>location.reload(),
   catMais:d=>{S[d.k]=true;render()},
   excluirLote:d=>excluirLoteModal(d.t),vdSelLimpa:()=>{S.vdSel=[];render()},
   verMais:d=>{if(/^[a-zA-Z]+Lim$/.test(d.k)){S[d.k]=(S[d.k]||+d.b||100)+200;render()}},
@@ -2295,6 +2302,8 @@ route();
   if(me.trocarSenha){location.href="/entrar?trocar=1";return}
   S.userNs={};S.me=me;S.db=SL.db;S.dl=SL.downloads;S.dbState="ok";
   SL.aoMudarConexao(on=>{S.offline=!on;render()});
+  SL.aoNovaVersao(()=>{S.novaVersao=true;tentarNovaVersao()});
+  setInterval(tentarNovaVersao,30000);
   subscribe();
 })();
 /* Migração do sistema antigo (public/js/migracao.js, carregado antes deste arquivo). */

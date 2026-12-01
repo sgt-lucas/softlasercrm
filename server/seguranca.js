@@ -65,7 +65,8 @@ export function gravarCookie(reply, cfg, t, expira) {
   });
 }
 
-// Lê a sessão do cookie e renova o prazo quando passou da metade.
+// Lê a sessão do cookie e renova o prazo (no máximo a cada 5 min): a sessão só vence
+// depois de "sessaoHoras" sem uso, e não mais no meio do expediente.
 export async function sessaoDaRequisicao(db, cfg, req, reply) {
   const t = req.cookies?.[COOKIE];
   if (!t) return null;
@@ -77,7 +78,7 @@ export async function sessaoDaRequisicao(db, cfg, req, reply) {
   const u = rows[0];
   if (!u || !u.ativo) return null;
   const restante = new Date(u.expira_em).getTime() - Date.now();
-  if (restante < (cfg.sessaoHoras * 3600e3) / 2) {
+  if (restante < cfg.sessaoHoras * 3600e3 - 5 * 60e3) {
     const expira = new Date(Date.now() + cfg.sessaoHoras * 3600e3);
     await db.query('update sessoes set expira_em = $1 where token_hash = $2', [expira, u.token_hash]);
     if (reply) gravarCookie(reply, cfg, t, expira);
