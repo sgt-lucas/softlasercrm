@@ -1,5 +1,7 @@
 (function () {
   "use strict";
+  // Volta para a tela em que a pessoa estava quando a sessão venceu.
+  const destino = () => { let h = ""; try { h = sessionStorage.getItem("sl_volta") || ""; sessionStorage.removeItem("sl_volta"); } catch (e) { /* segue */ } return "/sistema" + (/^#[\w\-/=&%.]*$/.test(h) ? h : ""); };
   const $ = (s) => document.querySelector(s);
   const msg = (t, tipo = "erro") => { const m = $("#msg"); m.textContent = t || ""; m.className = "msg " + tipo; m.hidden = !t; };
   async function post(url, corpo) {
@@ -19,17 +21,17 @@
   enviar($("#fEntrar"), async (d) => {
     const r = await post("/api/entrar", { login: d.login, senha: d.senha });
     if (r.trocarSenha) { $("#fTrocar").atual.value = d.senha; mostrar("#fTrocar"); msg("Senha temporária aceita. Agora crie a sua.", "info"); }
-    else location.href = "/sistema";
+    else location.href = destino();
   });
   enviar($("#fConfigurar"), async (d) => {
     if (d.senha !== d.conf) throw new Error("As senhas não são iguais.");
     await post("/api/configurar", { nome: d.nome, login: d.login, senha: d.senha, codigo: d.codigo || "" });
-    location.href = "/sistema";
+    location.href = destino();
   });
   enviar($("#fTrocar"), async (d) => {
     if (d.nova !== d.conf) throw new Error("As senhas novas não são iguais.");
     await post("/api/eu/senha", { atual: d.atual, nova: d.nova });
-    location.href = "/sistema";
+    location.href = destino();
   });
   (async () => {
     try {

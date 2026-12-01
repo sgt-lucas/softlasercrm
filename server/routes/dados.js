@@ -7,7 +7,7 @@ import { idValido, mesclar } from '../store.js';
 
 const objeto = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
-export default async function rotasDados(app, { store }) {
+export default async function rotasDados(app, { store, cfg }) {
   const papelDe = (req) => papelDoUsuario(req.usuario, store.config());
 
   function checar(req, reply, escrita) {
@@ -56,6 +56,10 @@ export default async function rotasDados(app, { store }) {
   });
 
   // Mudanças ao vivo (Server-Sent Events): outras pessoas veem na hora o que foi salvo.
+  // Ao desligar (atualização do sistema), fecha as ligações ao vivo para o servidor não ficar esperando
+  // por elas; as telas religam sozinhas no servidor novo.
+  app.addHook('preClose', async () => { for (const a of store.assinantes) { try { a.fechar(); } catch { /* segue */ } } });
+
   app.get('/api/ao-vivo', (req, reply) => {
     reply.hijack();
     const res = reply.raw;
@@ -68,10 +72,13 @@ export default async function rotasDados(app, { store }) {
     const a = {
       usuario: req.usuario,
       enviar: (evento, dados) => res.write(`event: ${evento}\ndata: ${JSON.stringify(dados)}\n\n`),
+      fechar: () => res.end(),
     };
     store.assinantes.add(a);
-    res.write(': ok\n\n');
-    const ping = setInterval(() => res.write(': ping\n\n'), 25000);
+    // "ola" leva a versão do sistema: se mudar numa religação, a tela sabe que há versão nova.
+    // "sinal" a cada 25 s mantém a ligação aberta e deixa a tela perceber se ela morreu.
+    res.write(`retry: 3000\nevent: ola\ndata: ${JSON.stringify({ versao: cfg.versao })}\n\n`);
+    const ping = setInterval(() => res.write('event: sinal\ndata: 1\n\n'), 25000);
     req.raw.on('close', () => { clearInterval(ping); store.assinantes.delete(a); });
   });
 
