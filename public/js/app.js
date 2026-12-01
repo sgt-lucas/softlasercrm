@@ -1151,11 +1151,11 @@ V.financeiro=function(){const t=today(),mes=S.finMes||mesAtual();const tab=S.fin
       <td><span class="pill ${st==="pago"?"realizado":st==="vencido"?"vencido":"pendente"}">${st==="pago"?"Paga":st==="vencido"?"Vencida":"A pagar"}</span>${x.pagoEm?`<br><small style="color:var(--muted)">${fmtDate(x.pagoEm)}</small>`:""}</td><td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">${x.status==="pendente"?`<button class="btn sm primary" data-act="pagarDesp" data-id="${esc(x.id)}">Pagar</button>`:""}<button class="btn sm ghost" data-act="openDesp" data-id="${esc(x.id)}">Editar</button></div></td></tr>`}).join("")}</tbody></table></div>`:`<div class="card empty"><b>Nenhuma conta aqui</b>Lance aluguel, energia, insumos e salários para acompanhar o que sai.</div>`}</div>
       <div class="card"><div class="card-head"><h2>Por categoria</h2><span>${esc(monthName(mes))}</span></div>${Object.keys(porCat).length?Object.entries(porCat).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="hbar"><span>${esc(k)}</span><div class="bar"><i style="width:${v/mxc*100}%"></i></div><span>${BRL(v)}</span></div>`).join(""):`<div class="empty">Sem despesas no mês.</div>`}</div></div>`}
   else if(tab==="inad"){const venc=S.pags.filter(p=>p.status==="pendente"&&p.vencimento&&p.vencimento<t);const grp={};venc.forEach(p=>{(grp[p.clienteId]=grp[p.clienteId]||[]).push(p)});
-    const rows=Object.entries(grp).map(([cid,ps])=>({cid,ps,tot:sumV(ps),dias:Math.max(...ps.map(p=>diasAtraso(p.vencimento)))})).sort((a,b)=>b.dias-a.dias);
+    const rows=Object.entries(grp).map(([cid,ps])=>({cid,ps,tot:sumV(ps),dias:Math.max(...ps.map(p=>diasAtraso(p.vencimento)))})).sort((a,b)=>b.dias-a.dias);const nq=norm(S.inadQ||"").trim();const rowsF=nq?rows.filter(r=>norm(cli(r.cid)?.nome||"").includes(nq)||digits(cli(r.cid)?.tel).includes(digits(nq)||"x")):rows;
     const faixa=[["1 a 15 dias",1,15],["16 a 30 dias",16,30],["31 a 60 dias",31,60],["Mais de 60 dias",61,1e9]].map(([l,a,b])=>[l,sumV(venc.filter(p=>{const d=diasAtraso(p.vencimento);return d>=a&&d<=b}))]);
     body=`<div class="kpis"><div class="kpi alert"><label>Total vencido</label><b>${BRL(sumV(venc))}</b><small>${venc.length} parcela${venc.length===1?"":"s"}</small></div><div class="kpi"><label>Clientes</label><b>${rows.length}</b><small>com algo vencido</small></div>${faixa.map(([l,v])=>`<div class="kpi"><label>${l}</label><b>${BRL(v)}</b></div>`).join("")}</div>
-    ${rows.length?`<div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th class="num">Parcelas</th><th class="num">Valor</th><th class="num">Maior atraso</th><th>Formas</th><th></th></tr></thead><tbody>${rows.map(r=>{const c=cli(r.cid);const msg=`Olá, ${(c?.nome||"").split(" ")[0]}! Tudo bem? Aqui é da ${S.config.nome||"clínica"}. Identificamos ${r.ps.length>1?r.ps.length+" parcelas":"uma parcela"} em aberto no valor total de ${BRL(r.tot)}, com vencimento desde ${fmtDate(r.ps.map(p=>p.vencimento).sort()[0])}. Podemos te ajudar a regularizar? Se já pagou, por favor desconsidere e nos envie o comprovante.`;const wa=waTo(c?.tel,msg);
-      return `<tr><td><a href="#clientes" data-act="openCli" data-id="${esc(r.cid)}">${esc(c?.nome||"Cliente removida")}</a></td><td class="num">${r.ps.length}</td><td class="num"><b>${BRL(r.tot)}</b></td><td class="num ${r.dias>30?"neg":""}">${r.dias} dias</td><td>${esc([...new Set(r.ps.map(p=>FORMAS[p.forma]||"—"))].join(", "))}</td><td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">Cobrar no WhatsApp</a>`:""}<button class="btn sm primary" data-act="pagar" data-id="${esc(r.ps.sort((a,b)=>a.vencimento.localeCompare(b.vencimento))[0].id)}">Receber a mais antiga</button></div></td></tr>`}).join("")}</tbody></table></div>`:`<div class="card empty"><b>Nenhuma parcela vencida</b>Tudo em dia.</div>`}`}
+    <div class="row" style="margin:12px 0 8px"><input type="search" id="inadQ" placeholder="Buscar cliente" value="${esc(S.inadQ||"")}" style="max-width:280px" autocomplete="off"></div>${rows.length?`<div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th class="num">Parcelas</th><th class="num">Valor</th><th class="num">Maior atraso</th><th>Formas</th><th></th></tr></thead><tbody>${rowsF.slice(0,S.inadLim||100).map(r=>{const c=cli(r.cid);const msg=`Olá, ${(c?.nome||"").split(" ")[0]}! Tudo bem? Aqui é da ${S.config.nome||"clínica"}. Identificamos ${r.ps.length>1?r.ps.length+" parcelas":"uma parcela"} em aberto no valor total de ${BRL(r.tot)}, com vencimento desde ${fmtDate(r.ps.map(p=>p.vencimento).sort()[0])}. Podemos te ajudar a regularizar? Se já pagou, por favor desconsidere e nos envie o comprovante.`;const wa=waTo(c?.tel,msg);
+      return `<tr><td><a href="#clientes" data-act="openCli" data-id="${esc(r.cid)}">${esc(c?.nome||"Cliente removida")}</a></td><td class="num">${r.ps.length}</td><td class="num"><b>${BRL(r.tot)}</b></td><td class="num ${r.dias>30?"neg":""}">${r.dias} dias</td><td>${esc([...new Set(r.ps.map(p=>FORMAS[p.forma]||"—"))].join(", "))}</td><td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">Cobrar no WhatsApp</a>`:""}<button class="btn sm primary" data-act="pagar" data-id="${esc(r.ps.sort((a,b)=>a.vencimento.localeCompare(b.vencimento))[0].id)}">Receber a mais antiga</button></div></td></tr>`}).join("")}</tbody></table></div>${rowsF.length>(S.inadLim||100)?`<div class="row lista-mais"><span>Mostrando ${S.inadLim||100} de ${rowsF.length}.</span><button class="btn sm" data-act="verMais" data-k="inadLim" data-b="100">Mostrar mais</button></div>`:""}`:`<div class="card empty"><b>Nenhuma parcela vencida</b>Tudo em dia.</div>`}`}
   else if(tab==="comissoes"){const de=mes+"-01",ate=fimMes(mes);
     const rows=comissionados().map(m=>{const r=comissaoCalc(m,de,ate);const f=S.comissoes.find(c=>c.id===`${mes}_${m.id}`);return{m,r,f}});
     const tot=rows.reduce((s,x)=>s+(x.f?+x.f.valor:x.r.valor),0);const pago=rows.filter(x=>comStatus(x.f)==="paga").reduce((s,x)=>s+(+x.f.valor||0),0);const abertas=rows.filter(x=>!x.f&&x.r.valor>0).length;
@@ -1316,6 +1316,31 @@ function openModal({title,body,submit="Salvar",wide=false,left="",onSubmit,onOpe
   const f=form.querySelector("input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select,textarea");if(f)f.focus();
 }
 function closeModal(){$("#modalRoot").innerHTML=""}
+/* Busca em toda lista de escolha comprida (clientes, pacotes, colaboradoras…): com 8 mil clientes ninguém
+   deve rolar a lista. Um campo "Buscar" aparece em cima da lista; ao digitar, ela mostra só o que combina
+   e já deixa marcada a primeira opção. Vale para as janelas e as telas, inclusive o que aparecer depois. */
+const SEL_MIN=12;
+function buscaEmSelects(raiz){raiz.querySelectorAll("select:not([data-busca]):not([multiple])").forEach(sel=>{if(sel.options.length<=SEL_MIN||sel.dataset.nobusca!=null)return;sel.dataset.busca="1";
+  const q=document.createElement("input");q.type="search";q.className="sel-q";q.placeholder="Buscar na lista…";q.setAttribute("aria-label","Buscar na lista");q.autocomplete="off";
+  sel.parentNode.insertBefore(q,sel);let tm;
+  q.addEventListener("input",()=>{clearTimeout(tm);tm=setTimeout(()=>filtrarSelect(sel,q.value),sel.options.length>800?150:40)});
+  q.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();sel.size=0;sel.focus()}else if(e.key==="ArrowDown"&&sel.size>1){e.preventDefault();sel.focus()}});
+  sel.addEventListener("change",()=>{if(sel.size>1)sel.size=0});sel.addEventListener("blur",()=>{if(sel.size>1)setTimeout(()=>{if(document.activeElement!==q)sel.size=0},150)})})}
+function filtrarSelect(sel,txt){const n=norm(txt.trim());let vis=0,primeira=null;const d=digits(txt);
+  for(const o of sel.options){if(!o.value&&!n){o.hidden=false;continue}const ok=!n||norm(o.textContent).includes(n)||(d.length>=4&&digits(o.textContent).includes(d));o.hidden=!ok||(!o.value&&!!n);if(!o.hidden&&o.value){vis++;if(!primeira)primeira=o}}
+  sel.querySelectorAll("optgroup").forEach(g=>{g.hidden=![...g.children].some(o=>!o.hidden)});
+  sel.size=n&&vis>1?Math.min(7,vis):0;
+  if(n&&primeira&&(sel.selectedOptions[0]?.hidden||!sel.value)){sel.value=primeira.value;sel.dispatchEvent(new Event("change",{bubbles:true}))}
+  const w=sel.previousElementSibling;if(w?.classList.contains("sel-q"))w.classList.toggle("sem",!!n&&!vis)}
+/* Tabelas e listas compridas das telas que ainda não têm busca própria (financeiro, relatórios, estoque…)
+   ganham um campo "Buscar nesta lista" que esconde as linhas que não combinam. */
+const BUSCA_PROPRIA="#cliSearch,#pagQ,#vdQ,#comQ,#estQ,#catAq,#catPq,#inadQ";
+function buscaEmTabelas(raiz){if(!raiz||raiz.querySelector(BUSCA_PROPRIA))return;
+  raiz.querySelectorAll(".tbl-wrap:not([data-busca]), .list:not([data-busca])").forEach(w=>{const linhas=w.matches(".tbl-wrap")?[...w.querySelectorAll("tbody tr")]:[...w.children].filter(x=>x.matches(".li"));if(linhas.length<=12)return;w.dataset.busca="1";
+    const q=document.createElement("input");q.type="search";q.className="tbl-q";q.placeholder=`Buscar nesta lista (${linhas.length})`;q.setAttribute("aria-label","Buscar nesta lista");q.autocomplete="off";
+    w.parentNode.insertBefore(q,w);const txt=linhas.map(l=>norm(l.textContent));let tm;
+    q.addEventListener("input",()=>{clearTimeout(tm);tm=setTimeout(()=>{const n=norm(q.value.trim());let vis=0;linhas.forEach((l,i)=>{const ok=!n||txt[i].includes(n);l.hidden=!ok;if(ok)vis++});q.classList.toggle("sem",!!n&&!vis)},60)})})}
+new MutationObserver(()=>{if(buscaEmSelects._t)return;buscaEmSelects._t=requestAnimationFrame(()=>{buscaEmSelects._t=0;buscaEmSelects(document.body);buscaEmTabelas($("#main"));const mr=$("#modalRoot .modal-b");if(mr)buscaEmTabelas(mr)})}).observe(document.body,{childList:true,subtree:true});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#ovl"))closeModal()});
 let toastT;function toast(m){let t=$(".toast");if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");document.body.appendChild(t)}t.textContent=m;clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),2600)}
 const opt=(v,l,sel)=>`<option value="${esc(v)}" ${sel?"selected":""}>${esc(l)}</option>`;
@@ -2225,6 +2250,7 @@ document.addEventListener("input",e=>{const t=e.target;
   else if(t.id==="estQ"){S.estQ=t.value;render()}
   else if(t.id==="vdQ"){S.vdQ=t.value;render()}
   else if(t.id==="catAq"){S.catAq=t.value;render()}
+  else if(t.id==="inadQ"){S.inadQ=t.value;S.inadLim=100;render()}
   else if(t.id==="catPq"){S.catPq=t.value;render()}
   else if(t.dataset.cfg&&S.cfgDraft&&t.type!=="checkbox"){const path=t.dataset.cfg.split(".");let o=S.cfgDraft;for(let i=0;i<path.length-1;i++)o=o[path[i]];o[path[path.length-1]]=t.value}});
 document.addEventListener("change",e=>{const t=e.target;

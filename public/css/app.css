@@ -364,3 +364,10 @@ td.var-down{color:var(--bad);font-weight:600}
 .cat-tbl input{width:100%}
 .cat-tbl small.sub{display:block;color:var(--muted);font-size:.8rem;margin-top:2px}
 .lista-mais{justify-content:center;gap:10px;margin:10px 0;color:var(--muted);font-size:.85rem}
+/* campo de busca em cima das listas de escolha compridas */
+.sel-q{margin-bottom:4px;font-size:.88rem;padding:6px 10px}
+.sel-q.sem{border-color:var(--bad,#c0392b)}
+select[size]:not([size="0"]):not([size="1"]){height:auto;padding:4px}
+.tbl-q{max-width:320px;margin:0 0 8px;font-size:.88rem;padding:6px 10px}
+.tbl-q.sem{border-color:var(--bad,#c0392b)}
+tr[hidden],.li[hidden]{display:none}
