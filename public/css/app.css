@@ -371,3 +371,17 @@ select[size]:not([size="0"]):not([size="1"]){height:auto;padding:4px}
 .tbl-q{max-width:320px;margin:0 0 8px;font-size:.88rem;padding:6px 10px}
 .tbl-q.sem{border-color:var(--bad,#c0392b)}
 tr[hidden],.li[hidden]{display:none}
+
+/* Ordenação e paginação das listas */
+th.ord{cursor:pointer;user-select:none;white-space:nowrap}
+th.ord i{font-style:normal;font-size:.7em;margin-left:4px;opacity:.35}
+th.ord:hover i,th.ord.on i{opacity:1}
+th.ord.on{color:var(--ink,inherit)}
+th.ord:focus-visible{outline:2px solid var(--brand,#0D7A72);outline-offset:-2px}
+tr.pg-x{display:none}
+.pager{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;margin:10px 0;color:var(--muted);font-size:.85rem}
+.pager .pg-nums{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.pager .pg-nums .btn{min-width:34px;justify-content:center}
+.pager .pg-gap{padding:0 4px}
+.pager .pg-por{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.pager .pg-por select{width:auto;padding:4px 8px;font-size:.85rem}
