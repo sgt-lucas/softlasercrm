@@ -364,8 +364,17 @@ function adicionar(m, k, v) { if (!k) return; if (!m.has(k)) m.set(k, v); }
 // Cada tipo carrega só as coleções de que precisa (a agenda e as parcelas são enormes).
 const BASE_DO_TIPO = {
   clientes: ['clientes', 'leads'], leads: ['clientes', 'leads'], catalogo: [], equipe: [],
-  vendas: ['clientes', 'vendas', 'pacotes'], agenda: ['clientes', 'pacotes', 'agendamentos'], receber: ['clientes', 'vendas', 'pagamentos'],
+  vendas: ['clientes', 'vendas', 'pacotes'], agenda: ['clientes', 'pacotes'], receber: ['clientes', 'vendas'],
 };
+// Coleções enormes (agenda, parcelas) não são carregadas inteiras: depois de uma primeira passada,
+// busca no banco só os registros que esta planilha vai tocar.
+const SOB_DEMANDA = { agenda: 'agendamentos', receber: 'pagamentos' };
+async function completarBase(db, base, col, ids) {
+  for (let i = 0; i < ids.length; i += 5000) {
+    const { rows } = await db.query('select id, data from docs where col = $1 and id = any($2::text[])', [col, ids.slice(i, i + 5000)]);
+    for (const r of rows) base[col].set(r.id, r.data);
+  }
+}
 async function carregarBase(db, tipo) {
   const cols = ['config', ...(BASE_DO_TIPO[tipo] || ['clientes', 'leads', 'vendas', 'pacotes', 'pagamentos', 'agendamentos'])];
   const { rows } = await db.query('select col, id, data from docs where col = any($1::text[])', [cols]);
@@ -916,8 +925,18 @@ export default async function rotasMigracao(app, { db, store }) {
     if (faltam.length) return { ...resposta, faltam };
 
     const lote = b.aplicar ? 'L' + Date.now().toString(36) + crypto.randomBytes(3).toString('hex') : 'simulacao';
-    const base = await carregarBase(db, tipo);
-    const { rel, escritas } = processar({ tipo, linhas, cab, mapa, opcoes: { criarClientes: !!b.criarClientes }, base, lote, rotulos });
+    let base = await carregarBase(db, tipo);
+    const args = { tipo, linhas, cab, mapa, opcoes: { criarClientes: !!b.criarClientes }, lote, rotulos };
+    let { rel, escritas } = processar({ ...args, base });
+    const grande = SOB_DEMANDA[tipo];
+    if (grande) {
+      const ids = escritas.filter((e) => e.col === grande).map((e) => e.id);
+      if (ids.length) {
+        base = await carregarBase(db, tipo);
+        await completarBase(db, base, grande, ids);
+        ({ rel, escritas } = processar({ ...args, base }));
+      }
+    }
     const resumoCol = {};
     for (const e of escritas) resumoCol[e.col] = (resumoCol[e.col] || 0) + 1;
     if (!b.aplicar) return { ...resposta, relatorio: rel, gravaria: resumoCol };

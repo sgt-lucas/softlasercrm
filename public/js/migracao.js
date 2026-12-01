@@ -15,11 +15,41 @@ function migEstado(){return S.mig||(S.mig={tipo:"clientes",criarClientes:false})
 function migCarregarLotes(forcar){const m=migEstado();if(m._lotes&&!forcar)return;m._lotes=true;
   SL.api("GET","/api/admin/migracao/lotes").then(l=>{m.lotes=l;render()}).catch(()=>{m.lotes=[]})}
 async function migEnviar(extra={}){const m=migEstado();if(!m.arquivos?.length){toast("Escolha o arquivo");return null}
+  if(m.partes&&m.tipo!=="vendas"&&m.leitura&&m.leitura.linhaCabecalho===0&&!m.faltam)return migEnviarPartes(extra);
   m.carregando=true;render();
   try{const r=await SL.api("POST","/api/admin/migracao",{arquivos:m.arquivos,tipo:m.tipo,planilha:m.planilha||"",linhaCabecalho:m.linhaCabecalho,mapa:m.mapa||null,criarClientes:!!m.criarClientes,...extra});
-    m.leitura=r;m.tipo=r.tipo;m.planilha=r.planilha;m.linhaCabecalho=r.linhaCabecalho;m.mapa={...r.mapa};m.faltam=r.faltam||null;return r}
+    m.leitura=r;m.tipo=r.tipo;m.planilha=r.planilha;m.linhaCabecalho=r.linhaCabecalho;m.mapa={...r.mapa};m.faltam=r.faltam||null;
+    if(m.partes&&m.tipo!=="vendas"&&r.linhaCabecalho===0&&!m.faltam&&!extra.aplicar){m.carregando=false;return migEnviarPartes(extra)}
+    return r}
   catch(e){toast(e.userMessage||"Não foi possível ler o arquivo");return null}
   finally{m.carregando=false;render()}}
+// Arquivo grande (ex.: agenda com 140 mil linhas): vai ao servidor em partes de 5 mil linhas, uma de cada vez,
+// para não estourar a memória da hospedagem. Corta só onde a 1ª coluna muda (mesmo horário fica junto).
+const MIG_PARTE=5000;
+function migDividir(txt){const recs=[];let ini=0,q=false;for(let i=0;i<txt.length;i++){const c=txt.charCodeAt(i);if(c===34)q=!q;else if(c===10&&!q){recs.push(txt.slice(ini,i).replace(/\r$/,""));ini=i+1}}
+  if(ini<txt.length)recs.push(txt.slice(ini).replace(/\r$/,""));
+  const dadosR=recs.slice(1).filter(r=>r.trim());if(dadosR.length<=MIG_PARTE*1.2)return null;
+  const prim=r=>{let q2=false;for(let i=0;i<r.length;i++){const c=r[i];if(c==='"')q2=!q2;else if((c===";"||c===","||c==="\t")&&!q2)return r.slice(0,i)}return r};
+  const partes=[];let cur=[],off=0,ant=null;
+  for(const r of dadosR){const k=prim(r);if(cur.length>=MIG_PARTE&&k!==ant){partes.push({off,linhas:cur});off+=cur.length;cur=[]}cur.push(r);ant=k}
+  if(cur.length)partes.push({off,linhas:cur});
+  const te=new TextEncoder();return partes.map(p=>({off:p.off,n:p.linhas.length,arquivo:migB64(te.encode("﻿"+recs[0]+"\r\n"+p.linhas.join("\r\n")))}))}
+async function migEnviarPartes(extra={}){const m=migEstado();const P=m.partes;const aplicar=!!extra.aplicar;const ini=aplicar?(m.retomar||0):0;
+  m.carregando=true;m.progresso=`${ini}/${P.length}`;render();
+  const ag={total:0,novos:0,juntados:0,atualizados:0,ignorados:0,erros:[],avisos:[],amostra:[]};const cols={};let ult=null,lotes=[];
+  const fix=(l,off)=>l.map(e=>({...e,linha:typeof e.linha==="number"?e.linha+off:e.linha}));
+  try{for(let i=ini;i<P.length;i++){const p=P[i];
+      const r=await SL.api("POST","/api/admin/migracao",{arquivos:[{arquivo:p.arquivo,nome:`parte ${i+1} de ${P.length} - ${m.nomeBase}`}],tipo:m.tipo,planilha:"",linhaCabecalho:0,mapa:m.mapa||null,criarClientes:!!m.criarClientes,...extra});
+      ult=r;if(r.faltam?.length){m.leitura=r;m.faltam=r.faltam;return r}
+      const R=r.relatorio||{};for(const k of ["total","novos","juntados","atualizados","ignorados"])ag[k]+=R[k]||0;
+      if(ag.erros.length<5000)ag.erros.push(...fix(R.erros||[],p.off));if(ag.avisos.length<5000)ag.avisos.push(...fix(R.avisos||[],p.off));
+      if(ag.amostra.length<200)ag.amostra.push(...fix(R.amostra||[],p.off).slice(0,200-ag.amostra.length));
+      for(const [c,n] of Object.entries(r.gravou||r.gravaria||{}))cols[c]=(cols[c]||0)+n;if(r.lote)lotes.push(r.lote);
+      if(aplicar)m.retomar=i+1;m.progresso=`${i+1}/${P.length}`;render()}
+    m.retomar=0;
+    m.leitura={...ult,arquivo:m.nome,relatorio:ag,[aplicar?"gravou":"gravaria"]:cols,lote:aplicar?(lotes[lotes.length-1]||null):undefined};return m.leitura}
+  catch(e){toast((e.userMessage||"A conexão caiu")+(aplicar?`. Parou na parte ${(m.retomar||0)+1} de ${P.length}: clique em Importar de novo para continuar de onde parou.`:""));return null}
+  finally{m.carregando=false;m.progresso="";render()}}
 function migracaoTab(){const m=migEstado();migCarregarLotes();const L=m.leitura;
   const tipoInfo=MIG_TIPOS.find(t=>t[0]===m.tipo);
   let h=`<div class="card"><div class="card-head"><h2>Trazer dados do sistema antigo</h2></div>
@@ -27,7 +57,7 @@ function migracaoTab(){const m=migEstado();migCarregarLotes();const L=m.leitura;
     <div class="tabs" role="tablist" style="margin:6px 0 10px">${MIG_TIPOS.map(([k,l])=>`<button role="tab" class="${m.tipo===k?"on":""}" data-act="migTipo" data-t="${k}">${esc(l)}</button>`).join("")}</div>
     <p style="margin:0 0 10px">${esc(tipoInfo[2])}</p><p style="margin:0 0 10px;color:var(--muted);font-size:.85rem">Se a lista foi exportada em partes (várias páginas), selecione todos os arquivos de uma vez: eles são juntados num só.</p>
     <div class="row"><label class="btn primary">${m.nome?"Trocar arquivos":"Escolher arquivo(s) (.xlsx, .xls ou .csv)"}<input type="file" id="migArq" multiple accept=".xlsx,.xls,.csv,.txt,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden></label>
-      ${m.nome?`<span><b>${esc(m.nome)}</b></span><button class="btn ghost sm" data-act="migLimpar">Limpar</button>`:""}${m.carregando?`<span class="pill">Lendo…</span>`:""}</div>
+      ${m.nome?`<span><b>${esc(m.nome)}</b></span><button class="btn ghost sm" data-act="migLimpar">Limpar</button>`:""}${m.carregando?`<span class="pill">${m.progresso?"Parte "+esc(m.progresso):"Lendo…"}</span>`:""}${m.partes&&!m.carregando?`<span style="color:var(--muted);font-size:.85rem">Arquivo grande: vai em ${m.partes.length} partes${m.retomar?`, parou na parte ${m.retomar+1}`:""}</span>`:""}</div>
     ${m.tipo==="vendas"||m.tipo==="receber"||m.tipo==="agenda"?`<label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="migCriar" ${m.criarClientes?"checked":""} style="width:auto"> Cadastrar as clientes que não forem encontradas (só com nome, CPF e celular da linha)</label>`:""}
   </div>`;
   if(L&&L.tipo===m.tipo){const campos=L.tipos[m.tipo].campos;
@@ -69,7 +99,7 @@ function migTabela(l){return`<div class="tbl-wrap" style="max-height:240px;overf
 
 Object.assign(A,{
   migTipo:d=>{const m=migEstado();if(m.tipo===d.t)return;m.tipo=d.t;m.mapa=null;m.leitura=null;m.faltam=null;m.linhaCabecalho=undefined;if(m.arquivos?.length)migEnviar();else render()},
-  migLimpar:()=>{const m=migEstado();Object.assign(m,{arquivos:null,nome:"",leitura:null,mapa:null,faltam:null,planilha:"",linhaCabecalho:undefined});render()},
+  migLimpar:()=>{const m=migEstado();Object.assign(m,{partes:null,retomar:0,arquivos:null,nome:"",leitura:null,mapa:null,faltam:null,planilha:"",linhaCabecalho:undefined});render()},
   migTestar:()=>migEnviar(),
   migAplicar:()=>{const m=migEstado();const R=m.leitura?.relatorio;if(!R)return;
     openModal({title:"Importar de verdade?",submit:"Importar",body:`<p style="margin:0">Vão entrar <b>${R.novos}</b> registro(s) novo(s) e <b>${R.juntados+R.atualizados}</b> existente(s) serão completados ou atualizados.${R.erros.length?` ${R.erros.length} linha(s) com erro ficam de fora.`:""}</p><p style="margin:10px 0 0;color:var(--muted)">Se precisar, dá para desfazer depois em "Importações feitas".</p>`,
@@ -105,7 +135,10 @@ document.addEventListener("change",e=>{const m=migEstado();
     if(fs.reduce((t,f)=>t+f.size,0)>45*1024*1024){toast("Os arquivos somam mais de 45 MB");return}
     fs.sort((a,b)=>a.name.localeCompare(b.name,"pt-BR",{numeric:true}));
     Promise.all(fs.map(f=>new Promise((ok,erro)=>{const fr=new FileReader();fr.onload=()=>ok({arquivo:String(fr.result).split(",")[1]||"",nome:f.name});fr.onerror=erro;fr.readAsDataURL(f)})))
-      .then(arqs=>{m.arquivos=arqs;m.nome=arqs.length>1?`${arqs.length} arquivos (${arqs[0].nome} … ${arqs[arqs.length-1].nome})`:arqs[0].nome;m.mapa=null;m.leitura=null;m.planilha="";m.linhaCabecalho=undefined;migEnviar()})
+      .then(async arqs=>{m.partes=null;m.retomar=0;
+        if(fs.length===1&&/\.(csv|txt)$/i.test(fs[0].name)){const buf=await fs[0].arrayBuffer();let txt=new TextDecoder("utf-8").decode(buf);if((txt.match(/\uFFFD/g)||[]).length>20)txt=new TextDecoder("windows-1252").decode(buf);
+          const P=migDividir(txt.replace(/^\uFEFF/,""));if(P){m.partes=P;m.nomeBase=fs[0].name;arqs=[{arquivo:P[0].arquivo,nome:fs[0].name}]}}
+        m.arquivos=arqs;m.nome=m.partes?`${fs[0].name} (${m.partes.reduce((t,p)=>t+p.n,0)} linhas)`:arqs.length>1?`${arqs.length} arquivos (${arqs[0].nome} … ${arqs[arqs.length-1].nome})`:arqs[0].nome;m.mapa=null;m.leitura=null;m.planilha="";m.linhaCabecalho=undefined;migEnviar()})
       .catch(()=>toast("Não consegui ler um dos arquivos"));return}
   if(e.target.id==="migCriar"){m.criarClientes=e.target.checked;if(m.leitura?.relatorio){m.leitura.relatorio=null;render()}return}
   if(e.target.id==="migPlan"){m.planilha=e.target.value;m.mapa=null;m.linhaCabecalho=undefined;migEnviar();return}
