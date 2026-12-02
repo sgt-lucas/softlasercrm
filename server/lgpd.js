@@ -71,6 +71,9 @@ export async function anonimizarCliente(db, store, id, { usuario, ip, forcar = f
   // Fotos identificam a pessoa: são apagadas (imagem e dados da foto).
   for (const r of rel.filter((x) => x.col === 'fotos')) await store.apagar('fotos', r.id, { usuario, ip });
   await db.query("delete from docs where col = 'fotosArquivos' and data->>'clienteId' = $1", [id]);
+  // Arquivos anexados, assinaturas das sessões e prontuário (receitas, declarações) também identificam a pessoa.
+  for (const r of rel.filter((x) => x.col === 'arquivos' || x.col === 'prontuario')) await store.apagar(r.col, r.id, { usuario, ip });
+  await db.query("delete from docs where col in ('arquivosDados', 'assinaturasSessao') and data->>'clienteId' = $1", [id]);
   // Tira os dados pessoais também do histórico de alterações e dos links de assinatura.
   const ids = [id, ...rel.map((r) => r.id)];
   await db.query(
