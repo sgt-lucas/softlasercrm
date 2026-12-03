@@ -52,7 +52,7 @@ function cardMissao(m, modo) {
   const ult = (m.despachos || []).slice(-1)[0];
   const meu = m.resp === meuId() && m.status === "aberta";
   const confere = (gerir() || m.criadoPor === S.me?.id) && m.status !== "encerrada" && m.status !== "cancelada";
-  const passos = (m.passos || []).length ? `<div class="checks" style="margin:6px 0 2px">${m.passos.map((p, i) => `<label class="chk-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" ${p.ok ? "checked" : ""} ${meu ? `data-act="missPasso" data-id="${esc(m.id)}" data-i="${i}"` : "disabled"}> <span${p.ok ? ' style="text-decoration:line-through;color:var(--muted)"' : ""}>${esc(p.t)}</span></label>`).join("")}</div>` : "";
+  const passos = (m.passos || []).length ? `<div style="margin:6px 0 2px;display:flex;flex-direction:column;gap:4px">${m.passos.map((p, i) => `<label class="chk-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" ${p.ok ? "checked" : ""} ${meu ? `data-act="missPasso" data-id="${esc(m.id)}" data-i="${i}"` : "disabled"}> <span${p.ok ? ' style="text-decoration:line-through;color:var(--muted)"' : ""}>${esc(p.t)}</span></label>`).join("")}</div>` : "";
   return `<div class="card miss ${vencida(m) ? "miss-venc" : ""}" style="margin-bottom:10px">
     <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">
       <div style="min-width:0"><b class="click" data-act="missVer" data-id="${esc(m.id)}" style="cursor:pointer">${esc(m.titulo)}</b>
@@ -121,7 +121,7 @@ function novaModal(m, pre = {}) {
   let vinc = m.vinculo || null;
   openModal({
     title: ed ? "Editar missão" : "Nova missão", submit: ed ? "Salvar" : "Criar missão", wide: true,
-    body: `${ed ? "" : `<div class="seg" role="radiogroup" style="margin-bottom:10px"><label><input type="radio" name="tipo" value="tarefa" ${m.tipo !== "aviso" ? "checked" : ""}> Tarefa (pede despacho)</label> <label><input type="radio" name="tipo" value="aviso" ${m.tipo === "aviso" ? "checked" : ""}> Aviso (só confirmar leitura)</label></div>`}
+    body: `${ed ? "" : `<div class="row" role="radiogroup" style="margin-bottom:10px;gap:16px"><label><input type="radio" name="tipo" value="tarefa" ${m.tipo !== "aviso" ? "checked" : ""}> Tarefa (pede despacho)</label> <label><input type="radio" name="tipo" value="aviso" ${m.tipo === "aviso" ? "checked" : ""}> Aviso (só confirmar leitura)</label></div>`}
       ${fld("mn_tit", "Título *", `<input type="text" id="mn_tit" name="titulo" required maxlength="200" value="${esc(m.titulo || "")}" placeholder="Ex.: Ligar para as clientes que faltaram ontem">`)}
       ${fld("mn_desc", "Descrição", `<textarea id="mn_desc" name="desc" maxlength="4000" placeholder="O que precisa ser feito, detalhes, como fazer">${esc(m.desc || "")}</textarea>`)}
       ${ed ? fld("mn_resp", "Responsável", `<select id="mn_resp" name="resp">${pessoas.map((p) => opt(p.id, p.nome, p.id === m.resp)).join("")}</select>`) : souGerir ? `<div class="field"><span class="flabel">Para quem *</span>
@@ -186,7 +186,7 @@ function tabEquipe() {
   const n = (fn) => base.filter(fn).length;
   const chips = [["abertas", "Abertas", n((m) => m.status === "aberta")], ["vencidas", "Vencidas", n(vencida)], ["conferir", "Para conferir", n((m) => m.status === "conferir")], ["ajuda", "Pediram ajuda", n((m) => m.ajuda && m.status === "aberta")], ["encerradas", "Encerradas", null]];
   const ver = lista.slice(0, (S.missLim || 50));
-  return `<div class="row" style="margin-bottom:10px;gap:8px"><div class="chips">${chips.map(([k, l, c]) => `<button class="chip ${f.st === k ? "on" : ""}" data-act="missFil" data-k="st" data-v="${k}">${l}${c ? ` <span class="badge">${c}</span>` : ""}</button>`).join("")}</div>
+  return `<div class="row" style="margin-bottom:10px;gap:8px"><div class="chips">${chips.map(([k, l, c]) => `<button class="chip ${f.st === k ? "on" : ""}" data-act="missFil" data-k="st" data-v="${k}">${l}${c ? ` <span class="chip-n">${c}</span>` : ""}</button>`).join("")}</div>
       <select id="missFp" aria-label="Pessoa" style="width:auto"><option value="">Toda a equipe</option>${membros().map((p) => opt(p.id, p.nome, f.p === p.id)).join("")}</select><input type="search" id="missFq" placeholder="Buscar missão" value="${esc(f.q)}" style="width:auto;flex:1;min-width:160px"></div>
     ${ver.length ? ver.map((m) => cardMissao(m, "equipe")).join("") : `<div class="card empty">Nenhuma missão neste filtro.</div>`}
     ${lista.length > ver.length ? `<div class="row" style="justify-content:center"><button class="btn" data-act="missMais">Mostrar mais (${lista.length - ver.length})</button></div>` : ""}`;
@@ -278,6 +278,7 @@ function viewMissoes() {
   const ger = gerir();
   const criei = (S.missoes || []).some((m) => m.criadoPor === S.me?.id);
   const tabs = [["minhas", `Minhas missões${abertasMinhas().length ? ` (${abertasMinhas().length})` : ""}`], ...(ger || criei ? [["equipe", "Equipe"]] : []), ...(ger ? [["acomp", "Acompanhamento"], ["rotinas", "Rotinas e automáticas"]] : []), ["proc", "Procedimentos"]];
+  if (!S.missTab && !meuId() && ger) S.missTab = "equipe"; // administração sem cadastro na equipe não recebe missões
   if (!tabs.some(([k]) => k === S.missTab)) S.missTab = "minhas";
   const t = S.missTab;
   const body = t === "equipe" ? tabEquipe() : t === "acomp" ? tabAcomp() : t === "rotinas" ? tabRotinas() : t === "proc" ? tabProc() : tabMinhas();

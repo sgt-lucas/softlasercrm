@@ -408,3 +408,4 @@ canvas.sig-sm{max-height:140px}
 .com-card .li small{white-space:pre-wrap}
 .com-card{padding:10px 12px;margin-top:8px;border-radius:8px;background:var(--surface-2,rgba(0,0,0,.03))}
 .com-card.novo{border-left-color:var(--gold,#c9a227)}
+button.chip .chip-n{display:inline-block;min-width:18px;padding:0 5px;border:0;border-radius:99px;background:var(--navy);color:#fff;cursor:inherit;font-size:.72rem;line-height:18px;text-align:center}
