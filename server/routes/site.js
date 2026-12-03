@@ -412,6 +412,11 @@ export default async function rotasSite(app, ctx) {
     }
   }
   ctx.site.rodada = rodadaPedidos;
+  // Usados pelo robô do WhatsApp (mesmas regras do site).
+  Object.assign(ctx.site, {
+    horariosDoDia, duracaoDe, umPorVez, area, conf,
+    catalogo: () => ({ areas: areasVisiveis(), pacotes: pacotesVisiveis() }),
+  });
   if (cfg.dataDir !== 'memory://') {
     const t = setInterval(() => rodadaPedidos().catch(() => {}), 3 * 60e3);
     t.unref?.();
@@ -442,6 +447,8 @@ export default async function rotasSite(app, ctx) {
       .map((a) => ({ data: a.data, hora: a.hora, areas: (a.areas || []).map((id) => area(id)?.nome).filter(Boolean).join(', '), profissional: prof(a.profissionalId), status: a.status }));
     return { pacotes, proximas };
   }
+  ctx.site.resumoCliente = resumoCliente;
+  ctx.site.agendarPacote = (o) => agendarPacote(o);
 
   app.post('/api/publico/site/cliente/entrar', limite(8), async (req, reply) => {
     if (conf().agendamentoOnline !== true) return semAgenda(reply);
@@ -465,16 +472,14 @@ export default async function rotasSite(app, ctx) {
     return { token: tk, nome: String(c.nome || '').split(' ')[0], ...(await resumoCliente(c.id)) };
   });
 
-  app.post('/api/publico/site/cliente/agendar', limite(10), async (req, reply) => {
-    if (conf().agendamentoOnline !== true) return semAgenda(reply);
-    const ss = sessao(req.body?.token);
-    if (!ss) return reply.code(401).send({ erro: 'Sua sessão terminou. Entre de novo com CPF e data de nascimento.' });
-    const { pacoteId, data, hora } = req.body || {};
-    if (!idValido(pacoteId) || !DATA_OK.test(data) || !HORA_OK.test(hora)) return reply.code(400).send({ erro: 'Escolha o pacote, o dia e o horário.' });
-    const r = await umPorVez(async () => {
+  // Marca uma sessão do pacote da cliente (site e robô do WhatsApp): confere dono, saldo, validade,
+  // intervalo mínimo e se o horário está livre. Uma reserva por vez.
+  async function agendarPacote({ clienteId, pacoteId, data, hora, obs = 'Agendado pela própria cliente no site.', origem = 'site', usuario = SISTEMA, ip = null, acao = 'agendamento pelo site' }) {
+    if (!idValido(pacoteId) || !DATA_OK.test(data) || !HORA_OK.test(hora)) return { erro: 'Escolha o pacote, o dia e o horário.', codigo: 400 };
+    return umPorVez(async () => {
       const p = await store.obter('pacotes', pacoteId);
-      if (!p || p.clienteId !== ss.clienteId || p.status === 'cancelado') return { erro: 'Pacote não encontrado.', codigo: 404 };
-      const { pacotes } = await resumoCliente(ss.clienteId);
+      if (!p || p.clienteId !== clienteId || p.status === 'cancelado') return { erro: 'Pacote não encontrado.', codigo: 404 };
+      const { pacotes } = await resumoCliente(clienteId);
       const info = pacotes.find((x) => x.id === pacoteId);
       if (!info || info.disponiveis <= 0) return { erro: 'Todas as sessões deste pacote já estão marcadas ou feitas.', codigo: 409 };
       if (info.vencido) return { erro: 'A validade deste pacote terminou. Fale com a clínica pelo WhatsApp.', codigo: 409 };
@@ -487,12 +492,20 @@ export default async function rotasSite(app, ctx) {
       if (!livre) return { erro: 'Esse horário acabou de ser ocupado. Escolha outro.', codigo: 409 };
       const agId = novoId();
       await store.gravar('agendamentos', agId, () => ({
-        tipo: 'sessao', clienteId: ss.clienteId, pacoteId, data, hora, duracao: info.duracao, status: 'agendado',
+        tipo: 'sessao', clienteId, pacoteId, data, hora, duracao: info.duracao, status: 'agendado',
         profissionalId: livre.profissionalId, salaId: livre.salaId, areas: p.areas || [], valor: null,
-        obs: 'Agendado pela própria cliente no site.', origem: 'site', criadoEm: new Date().toISOString(),
-      }), { usuario: SISTEMA, ip: req.ip, acao: 'agendamento pelo site' });
-      return { ok: true };
+        obs, origem, criadoEm: new Date().toISOString(),
+      }), { usuario, ip, acao });
+      return { ok: true, agendamentoId: agId, profissionalId: livre.profissionalId };
     });
+  }
+
+  app.post('/api/publico/site/cliente/agendar', limite(10), async (req, reply) => {
+    if (conf().agendamentoOnline !== true) return semAgenda(reply);
+    const ss = sessao(req.body?.token);
+    if (!ss) return reply.code(401).send({ erro: 'Sua sessão terminou. Entre de novo com CPF e data de nascimento.' });
+    const { pacoteId, data, hora } = req.body || {};
+    const r = await agendarPacote({ clienteId: ss.clienteId, pacoteId, data, hora, ip: req.ip });
     if (r.erro) return reply.code(r.codigo || 400).send({ erro: r.erro });
     return { ok: true, ...(await resumoCliente(ss.clienteId)) };
   });
