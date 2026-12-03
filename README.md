@@ -129,7 +129,7 @@ cp .env.exemplo .env      # ajuste POSTGRES_PASSWORD, PUBLIC_URL e segredos
 docker compose up -d
 ```
 
-**Configuração** (variáveis de ambiente ou arquivo `.env`, veja `.env.exemplo`): `PORT`, `DATABASE_URL`, `PUBLIC_URL`, `SESSAO_HORAS`, `TRUST_PROXY`, `NODE_ENV`, `CODIGO_INSTALACAO`, `CHAVE_SEGREDOS`, `COPIA_*`, `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`. Credenciais do Mercado Pago e o certificado da NFS-e normalmente são cadastrados na tela (Configurações → Integrações) e ficam cifrados (AES-256-GCM) na tabela `segredos`; a chave fica em `CHAVE_SEGREDOS` ou no arquivo `dados/.chave-segredos`.
+**Configuração** (variáveis de ambiente ou arquivo `.env`, veja `.env.exemplo`): `PORT`, `DATABASE_URL`, `PUBLIC_URL`, `SESSAO_HORAS`, `SESSAO_MAX_DIAS` (padrão 7), `RESETAR_2FA` (emergência, veja SEGURANCA.md), `TRUST_PROXY`, `NODE_ENV`, `CODIGO_INSTALACAO`, `CHAVE_SEGREDOS`, `COPIA_*`, `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`. Credenciais do Mercado Pago e o certificado da NFS-e normalmente são cadastrados na tela (Configurações → Integrações) e ficam cifrados (AES-256-GCM) na tabela `segredos`; a chave fica em `CHAVE_SEGREDOS` ou no arquivo `dados/.chave-segredos`.
 
 **Segurança, em resumo**
 

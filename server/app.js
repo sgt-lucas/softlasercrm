@@ -1,5 +1,6 @@
 // Monta o servidor web: segurança, login, API e as telas (pasta public/).
 import path from 'node:path';
+import net from 'node:net';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import compress from '@fastify/compress';
@@ -51,12 +52,31 @@ export async function criarApp(cfg) {
     }
   }
 
-  const app = Fastify({ logger: cfg.logger, bodyLimit: 5 * 1024 * 1024, trustProxy: cfg.trustProxy });
+  // Atrás do proxy da hospedagem, confia só no último salto (o próprio proxy). Com "confiar em todos",
+  // qualquer pessoa mandava um X-Forwarded-For inventado e escapava do limite de tentativas.
+  // Emergência (variável RESETAR_2FA no painel da hospedagem): desliga a verificação em 2 etapas
+  // de um login, para quem perdeu o celular. Depois de entrar, apague a variável.
+  if (cfg.resetar2fa) {
+    const r = await db.query('update usuarios set totp_segredo = null, totp_pendente = null, totp_ultimo = -1 where login = $1 returning id', [String(cfg.resetar2fa).trim().toLowerCase()]);
+    if (r.rows.length) console.log(`\n  Verificação em 2 etapas desligada para "${cfg.resetar2fa}". Apague a variável RESETAR_2FA.\n`);
+  }
+
+  const app = Fastify({ logger: cfg.logger, bodyLimit: 5 * 1024 * 1024, trustProxy: cfg.trustProxy ? (addr, i) => i === 0 : false });
   app.decorate('db', db);
   app.decorate('store', store);
   app.decorateRequest('usuario', null);
   const pararAgendador = cfg.dataDir === 'memory://' ? () => {} : iniciarAgendador(db, cfg, console);
   app.addHook('onClose', async () => { pararAgendador(); await db.close(); });
+
+  // IP real de quem acessa. O Render fica atrás da Cloudflare, que grava o IP verdadeiro em
+  // CF-Connecting-IP (e substitui o que o navegador mandar). Esse é o IP usado no limite de
+  // tentativas e no histórico.
+  if (cfg.trustProxy) {
+    app.addHook('onRequest', async (req) => {
+      const cf = String(req.headers['cf-connecting-ip'] || '').trim();
+      if (cf && net.isIP(cf)) req.raw.headers['x-forwarded-for'] = cf;
+    });
+  }
 
   // Atrás do proxy com HTTPS, quem chegar por http:// é mandado para https://.
   if (cfg.trustProxy && cfg.publicUrl.startsWith('https://')) {
@@ -77,7 +97,11 @@ export async function criarApp(cfg) {
   // Compacta as respostas (os dados da clínica chegam a dezenas de MB sem isso). O ao vivo (SSE) fica de fora.
   await app.register(compress, { global: true, threshold: 2048, encodings: ['br', 'gzip', 'deflate'], brotliOptions: { params: { 1: 4 } } });
   await app.register(cookie);
-  await app.register(rateLimit, { global: false });
+  // Limite geral na API (por IP): uso normal fica muito abaixo; rotas sensíveis têm limites próprios menores.
+  await app.register(rateLimit, {
+    global: true, max: 600, timeWindow: '1 minute',
+    allowList: (req) => !req.url.startsWith('/api/') || req.url.startsWith('/api/ao-vivo'),
+  });
   await app.register(helmet, {
     contentSecurityPolicy: {
       directives: {

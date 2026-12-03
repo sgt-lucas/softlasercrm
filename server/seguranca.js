@@ -66,14 +66,15 @@ export function gravarCookie(reply, cfg, t, expira) {
 }
 
 // Lê a sessão do cookie e renova o prazo (no máximo a cada 5 min): a sessão só vence
-// depois de "sessaoHoras" sem uso, e não mais no meio do expediente.
+// depois de "sessaoHoras" sem uso, e não mais no meio do expediente. Mesmo em uso, toda sessão
+// termina "sessaoMaxDias" depois do login (um aparelho esquecido logado não fica aberto para sempre).
 export async function sessaoDaRequisicao(db, cfg, req, reply) {
   const t = req.cookies?.[COOKIE];
   if (!t) return null;
   const { rows } = await db.query(
     `select s.token_hash, s.expira_em, u.* from sessoes s join usuarios u on u.id = s.usuario_id
-     where s.token_hash = $1 and s.expira_em > now()`,
-    [sha256(t)],
+     where s.token_hash = $1 and s.expira_em > now() and s.criado_em > now() - make_interval(days => $2)`,
+    [sha256(t), cfg.sessaoMaxDias || 7],
   );
   const u = rows[0];
   if (!u || !u.ativo) return null;
@@ -84,4 +85,54 @@ export async function sessaoDaRequisicao(db, cfg, req, reply) {
     if (reply) gravarCookie(reply, cfg, t, expira);
   }
   return u;
+}
+
+// ---------- Verificação em 2 etapas (TOTP, RFC 6238) ----------
+// Código de 6 números que muda a cada 30 s, gerado por um aplicativo no celular
+// (Google Authenticator, Microsoft Authenticator, Authy…). Sem dependências externas.
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+export function base32(buf) {
+  let bits = 0, valor = 0, out = '';
+  for (const b of buf) {
+    valor = (valor << 8) | b; bits += 8;
+    while (bits >= 5) { out += B32[(valor >>> (bits - 5)) & 31]; bits -= 5; }
+  }
+  if (bits > 0) out += B32[(valor << (5 - bits)) & 31];
+  return out;
+}
+
+export function deBase32(s) {
+  const limpo = String(s || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = 0, valor = 0; const out = [];
+  for (const c of limpo) {
+    valor = (valor << 5) | B32.indexOf(c); bits += 5;
+    if (bits >= 8) { out.push((valor >>> (bits - 8)) & 255); bits -= 8; }
+  }
+  return Buffer.from(out);
+}
+
+export const novoSegredoTotp = () => base32(crypto.randomBytes(20));
+
+export function codigoTotp(segredo, passo) {
+  const msg = Buffer.alloc(8);
+  msg.writeBigUInt64BE(BigInt(passo));
+  const h = crypto.createHmac('sha1', deBase32(segredo)).update(msg).digest();
+  const o = h[h.length - 1] & 15;
+  const n = ((h[o] & 127) << 24) | (h[o + 1] << 16) | (h[o + 2] << 8) | h[o + 3];
+  return String(n % 1e6).padStart(6, '0');
+}
+
+// Confere o código aceitando 30 s de diferença no relógio do celular. Devolve o passo usado
+// (para impedir que o mesmo código seja usado duas vezes) ou null.
+export function conferirTotp(segredo, codigo, ultimoPasso = -1, agora = Date.now()) {
+  const c = String(codigo || '').replace(/\D/g, '');
+  if (c.length !== 6 || !segredo) return null;
+  const atual = Math.floor(agora / 30000);
+  for (const d of [0, -1, 1]) {
+    const passo = atual + d;
+    if (passo <= ultimoPasso) continue;
+    if (crypto.timingSafeEqual(Buffer.from(codigoTotp(segredo, passo)), Buffer.from(c))) return passo;
+  }
+  return null;
 }

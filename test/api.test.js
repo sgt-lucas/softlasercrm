@@ -292,3 +292,60 @@ test('senhas comuns são recusadas', async () => {
     await outro.close();
   }
 });
+
+test('verificação em 2 etapas: liga, pede o código no login, não aceita código repetido', async () => {
+  const { codigoTotp } = await import('../server/seguranca.js');
+  // Cria um login só para este teste.
+  let r = await req('PATCH', '/api/dados/config/clinica', admin, { profissionais: [...(await req('GET', '/api/dados', admin)).json().config.profissionais, { id: 'm9', nome: 'Gabi Gerente', funcao: 'gerente', ativo: true }] });
+  assert.equal(r.statusCode, 200);
+  const c = await req('POST', '/api/admin/usuarios', admin, { membroId: 'm9', login: 'gabi' });
+  // IP próprio para não esbarrar no limite de tentativas dos outros testes.
+  const entrar = (corpo) => app.inject({ method: 'POST', url: '/api/entrar', payload: corpo, headers: H, remoteAddress: '192.0.2.50' });
+  let ck = cookieDe(await entrar({ login: 'gabi', senha: c.json().senhaTemporaria }));
+  assert.equal((await req('POST', '/api/eu/senha', ck, { atual: c.json().senhaTemporaria, nova: 'senhaGabi123' })).statusCode, 200);
+  assert.equal((await req('POST', '/api/eu/2fa/iniciar', ck, { senha: 'errada' })).statusCode, 400);
+  r = await req('POST', '/api/eu/2fa/iniciar', ck, { senha: 'senhaGabi123' });
+  assert.equal(r.statusCode, 200);
+  assert.match(r.json().qr, /^data:image\/png;base64,/);
+  const seg = r.json().segredo.replace(/\s/g, '');
+  const passo = Math.floor(Date.now() / 30000);
+  assert.equal((await req('POST', '/api/eu/2fa/ativar', ck, { codigo: '000000' === codigoTotp(seg, passo) ? '111111' : '000000' })).statusCode, 400);
+  assert.equal((await req('POST', '/api/eu/2fa/ativar', ck, { codigo: codigoTotp(seg, passo) })).statusCode, 200);
+  assert.equal((await req('GET', '/api/eu', ck)).json().doisFatores, true);
+  // Login: senha certa sem código → pede o código, sem abrir sessão.
+  r = await entrar({ login: 'gabi', senha: 'senhaGabi123' });
+  assert.equal(r.json().precisaCodigo, true);
+  assert.equal(r.headers['set-cookie'], undefined);
+  // O mesmo código usado na ativação não vale de novo.
+  r = await entrar({ login: 'gabi', senha: 'senhaGabi123', codigo: codigoTotp(seg, passo) });
+  assert.equal(r.statusCode, 401);
+  r = await entrar({ login: 'gabi', senha: 'senhaGabi123', codigo: codigoTotp(seg, passo + 1) });
+  assert.equal(r.statusCode, 200);
+  // Nova senha pela administração desliga as 2 etapas (celular perdido).
+  const u = (await req('GET', '/api/admin/usuarios', admin)).json().find((x) => x.login === 'gabi');
+  assert.equal(u.doisFatores, true);
+  await req('POST', `/api/admin/usuarios/${u.id}/redefinir`, admin, {});
+  assert.equal((await req('GET', '/api/admin/usuarios', admin)).json().find((x) => x.login === 'gabi').doisFatores, false);
+});
+
+test('código TOTP confere com o exemplo oficial (RFC 6238)', async () => {
+  const { codigoTotp, base32 } = await import('../server/seguranca.js');
+  const seg = base32(Buffer.from('12345678901234567890'));
+  assert.equal(codigoTotp(seg, Math.floor(59 / 30)), '287082');
+  assert.equal(codigoTotp(seg, Math.floor(1111111109 / 30)), '081804');
+});
+
+test('limite de tentativas não é burlado trocando o X-Forwarded-For', async () => {
+  const a = await criarApp(lerConfig({ dataDir: 'memory://', logger: false, trustProxy: true }));
+  const tentar = (xff, cf) => a.inject({ method: 'POST', url: '/api/entrar', payload: { login: 'ninguem', senha: 'x' }, headers: { 'x-sl': '1', 'x-forwarded-for': xff, ...(cf ? { 'cf-connecting-ip': cf } : {}) }, remoteAddress: '10.0.0.1' });
+  // Valor inventado no começo do X-Forwarded-For é ignorado: vale o IP que o proxy acrescentou no fim.
+  let codigos = [];
+  for (let i = 0; i < 12; i++) codigos.push((await tentar(`203.0.113.${i}, 198.51.100.9`)).statusCode);
+  assert.ok(codigos.includes(429), `esperava 429, veio ${codigos}`);
+  // Atrás da Cloudflare vale o CF-Connecting-IP (a Cloudflare substitui o que o navegador mandar).
+  codigos = [];
+  for (let i = 0; i < 12; i++) codigos.push((await tentar(`203.0.113.${i}`, '198.51.100.20')).statusCode);
+  assert.ok(codigos.includes(429), `esperava 429, veio ${codigos}`);
+  assert.equal((await tentar('1.1.1.1', '198.51.100.7')).statusCode, 401, 'outro IP real tem o próprio limite');
+  await a.close();
+});

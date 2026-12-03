@@ -19,7 +19,14 @@
     });
   }
   enviar($("#fEntrar"), async (d) => {
-    const r = await post("/api/entrar", { login: d.login, senha: d.senha });
+    let r;
+    try { r = await post("/api/entrar", { login: d.login, senha: d.senha, codigo: d.codigo || "" }); }
+    catch (e) { if ($("#lbCodigo2").hidden === false) $("#fEntrar").codigo.value = ""; throw e; }
+    if (r.precisaCodigo) {
+      const lb = $("#lbCodigo2"); lb.hidden = false; const i = lb.querySelector("input"); i.required = true; i.value = ""; i.focus();
+      msg("Senha certa. Agora digite o código de 6 números do aplicativo autenticador.", "info");
+      return;
+    }
     if (r.trocarSenha) { $("#fTrocar").atual.value = d.senha; mostrar("#fTrocar"); msg("Senha temporária aceita. Agora crie a sua.", "info"); }
     else location.href = destino();
   });

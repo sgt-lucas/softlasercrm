@@ -36,6 +36,8 @@ export function criarSegredos(db, cfg) {
     }
   };
   return {
+    cifrar,
+    decifrar,
     async ler(nome) {
       if (cfg.env?.[nome]) return cfg.env[nome];
       if (cache.has(nome)) return cache.get(nome);

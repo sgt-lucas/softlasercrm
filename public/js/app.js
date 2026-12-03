@@ -554,7 +554,7 @@ function loginCelula(p){if(papelReal()!=="admin"||funcaoOf(p)==="agenda")return"
   if(!S.usuarios){carregarUsuarios();return`<span class="pill">Carregando login…</span>`}
   const u=S.usuarios.find(x=>x.membroId===p.id);const salvo=(S.config.profissionais||[]).some(x=>x.id===p.id&&String(x.nome||"").trim());
   if(!u)return salvo?`<button class="btn sm" data-act="loginNovo" data-id="${esc(p.id)}">Criar login</button>`:`<span class="pill">Salve as configurações para criar o login</span>`;
-  return`<span class="pill ${u.ativo?"realizado":"cancelado"}">Login: ${esc(u.login)}</span>${u.bloqueado?`<span class="pill pendente">bloqueado por tentativas</span>`:""}${u.trocarSenha?`<span class="pill">ainda não entrou</span>`:""}
+  return`<span class="pill ${u.ativo?"realizado":"cancelado"}">Login: ${esc(u.login)}</span>${u.bloqueado?`<span class="pill pendente">bloqueado por tentativas</span>`:""}${u.trocarSenha?`<span class="pill">ainda não entrou</span>`:""}${u.doisFatores?`<span class="pill realizado" title="Verificação em 2 etapas ligada">2 etapas</span>`:""}
     <button class="btn sm ghost" data-act="loginReset" data-id="${esc(u.id)}">Nova senha</button><button class="btn sm ghost" data-act="loginAtivo" data-id="${esc(u.id)}" data-v="${u.ativo?"0":"1"}">${u.ativo?"Desativar login":"Reativar login"}</button>`}
 function loginsCard(){if(papelReal()!=="admin")return"";const dono=(S.usuarios||[]).find(u=>u.isOwner);
   return`<div class="card"><div class="card-head"><h2>Logins e senhas</h2><span>${(S.usuarios||[]).filter(u=>u.ativo).length} ativo(s)</span></div>
@@ -662,11 +662,24 @@ function trocarSenhaModal(){openModal({title:"Trocar minha senha",submit:"Trocar
   onSubmit:async fd=>{if(fd.get("nova")!==fd.get("conf")){toast("As senhas novas não são iguais");return false}
     try{await SL.api("POST","/api/eu/senha",{atual:fd.get("atual"),nova:fd.get("nova")});toast("Senha trocada");return true}catch(e){toast(e.userMessage||"Não foi possível trocar");return false}}})}
 function contaModal(){openModal({title:"Minha conta",submit:"",body:`<p style="margin:0"><b>${esc(S.me?.nome||"")}</b><br><span style="color:var(--muted)">${esc(FUNCOES[papelReal()]||"")} · usuário ${esc(S.me?.login||"")}</span></p>
-  <div class="row"><button type="button" class="btn" data-act="trocarSenha">Trocar senha</button><button type="button" class="btn" data-act="sair">Sair</button></div>${XT?XT.contaExtras():""}`})}
+  <p style="margin:10px 0 0">Verificação em 2 etapas: ${S.me?.doisFatores?`<span class="pill realizado">ligada</span>`:`<span class="pill pendente">desligada</span>`}<br><span style="color:var(--muted);font-size:.85rem">Além da senha, pede um código do aplicativo autenticador do celular. Mesmo que alguém descubra sua senha, não consegue entrar.</span></p>
+  <div class="row"><button type="button" class="btn" data-act="trocarSenha">Trocar senha</button><button type="button" class="btn" data-act="doisFatores">${S.me?.doisFatores?"Desligar 2 etapas":"Ligar 2 etapas"}</button><button type="button" class="btn" data-act="sair">Sair</button></div>${XT?XT.contaExtras():""}`})}
+function doisFatoresModal(){
+  if(S.me?.doisFatores){openModal({title:"Desligar a verificação em 2 etapas",submit:"Desligar",
+    body:`${fld("df_s","Sua senha",`<input type="password" id="df_s" name="senha" required autocomplete="current-password">`)}${fld("df_c","Código atual do aplicativo",`<input type="text" id="df_c" name="codigo" required inputmode="numeric" maxlength="7" autocomplete="one-time-code">`)}`,
+    onSubmit:async fd=>{try{await SL.api("POST","/api/eu/2fa/desligar",{senha:fd.get("senha"),codigo:fd.get("codigo")});S.me.doisFatores=false;toast("Verificação em 2 etapas desligada");return true}catch(e){toast(e.userMessage||"Não foi possível desligar");return false}}});return}
+  openModal({title:"Ligar a verificação em 2 etapas",submit:"Continuar",
+    body:`<p style="margin-top:0">Instale no celular um aplicativo autenticador gratuito (Google Authenticator, Microsoft Authenticator ou Authy). Depois confirme sua senha para ver o QR code.</p>${fld("df_s","Sua senha",`<input type="password" id="df_s" name="senha" required autocomplete="current-password">`)}`,
+    onSubmit:async fd=>{let r;try{r=await SL.api("POST","/api/eu/2fa/iniciar",{senha:fd.get("senha")})}catch(e){toast(e.userMessage||"Senha não confere");return false}
+      setTimeout(()=>openModal({title:"Leia o QR code no aplicativo",submit:"Ativar",
+        body:`<p style="margin-top:0">No aplicativo, toque em <b>+</b> e escolha ler QR code. Se não der para ler, digite a chave abaixo.</p><p style="text-align:center"><img src="${esc(r.qr)}" alt="QR code" width="220" height="220" style="background:#fff;padding:6px;border-radius:8px"></p><p style="text-align:center;font-family:monospace;font-size:.95rem;word-break:break-all">${esc(r.segredo)}</p>${fld("df_c","Código de 6 números que aparece no aplicativo",`<input type="text" id="df_c" name="codigo" required inputmode="numeric" maxlength="7" autocomplete="one-time-code">`)}`,
+        onSubmit:async f2=>{try{await SL.api("POST","/api/eu/2fa/ativar",{codigo:f2.get("codigo")});S.me.doisFatores=true;toast("Verificação em 2 etapas ligada");return true}catch(e){toast(e.userMessage||"Código incorreto");return false}}}),0);
+      return true}})}
 const ACOES_EXTRAS={
   sair:async()=>{await SL.sair()},
   orcCli:(d,e)=>{closeModal();A.openCli(d,e)},
   trocarSenha:()=>{closeModal();trocarSenhaModal()},
+  doisFatores:()=>{closeModal();doisFatoresModal()},
   conta:()=>contaModal(),
   histRecarregar:()=>{S.hist=null;S._carregHist=false;render()},
   cobrarOnline:d=>{const p=(grupo(S.pags,"id").get(d.id)||[]).find(x=>true);if(p)cobrarOnlineModal(p)},
