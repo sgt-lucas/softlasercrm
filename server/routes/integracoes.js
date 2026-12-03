@@ -123,6 +123,62 @@ export default async function rotasIntegracoes(app, { db, cfg, store }) {
     return { ok: true };
   });
 
+  // ---------- Resumo da venda por link ----------
+  // A cliente recebe um link (WhatsApp) com o que comprou, as sessões feitas e as parcelas. Só leitura,
+  // sem CPF nem dados de saúde. Vale 60 dias; gerar de novo invalida o link anterior.
+  app.post('/api/vendas/:id/resumo-link', async (req, reply) => {
+    const id = req.params.id;
+    if (!idValido(id)) return reply.code(400).send({ erro: 'Venda inválida.' });
+    if (!podeEscrever('vendas', papelDoUsuario(req.usuario, store.config()), store.config())) {
+      return reply.code(403).send({ erro: 'Seu perfil não pode enviar o resumo da venda.', codigo: 'permissao' });
+    }
+    const v = await store.obter('vendas', id);
+    if (!v) return reply.code(404).send({ erro: 'Venda não encontrada.' });
+    const tk = token(24);
+    const expira = new Date(Date.now() + 60 * 24 * 3600e3).toISOString();
+    await store.gravar('vendas', id, (a) => ({ ...a, resumoLink: { hash: sha256(tk), criadoEm: new Date().toISOString(), expiraEm: expira } }),
+      { usuario: req.usuario, ip: req.ip, acao: 'gerou link do resumo da venda' });
+    return { ok: true, url: `${urlBase(req, cfg)}/resumo/${tk}`, expiraEm: expira };
+  });
+
+  app.get('/api/publico/resumo/:token', limitePublico, async (req, reply) => {
+    const tk = String(req.params.token || '');
+    if (!/^[A-Za-z0-9_-]{16,80}$/.test(tk)) return reply.code(404).send({ erro: 'Link inválido.' });
+    const { rows } = await db.query("select id, data from docs where col = 'vendas' and data->'resumoLink'->>'hash' = $1 limit 1", [sha256(tk)]);
+    const v = rows[0]?.data;
+    if (!v) return reply.code(404).send({ erro: 'Link inválido ou substituído por um mais novo. Peça o link atualizado à clínica.' });
+    if (new Date(v.resumoLink.expiraEm) < new Date()) return reply.code(410).send({ erro: 'Este link expirou. Peça um novo à clínica.' });
+    const cliente = v.clienteId ? await store.obter('clientes', v.clienteId) : null;
+    const itens = [];
+    // Vendas antigas (importadas) podem não ter a lista de itens: usa os pacotes ligados à venda.
+    let lista = Array.isArray(v.itens) && v.itens.length ? v.itens : [];
+    if (!lista.length) {
+      const { rows: pk } = await db.query("select id, data from docs where col = 'pacotes' and data->>'vendaId' = $1", [rows[0].id]);
+      lista = pk.map((x) => ({ pacoteId: x.id, nome: x.data.nome || 'Pacote', sessoes: x.data.sessoes }));
+    }
+    for (const it of lista) {
+      const p = it.pacoteId ? await store.obter('pacotes', it.pacoteId) : null;
+      const { rows: r } = await db.query("select count(*)::int as n from docs where col = 'agendamentos' and data->>'pacoteId' = $1 and data->>'status' = 'realizado'", [it.pacoteId || '-']);
+      const { rows: nx } = await db.query("select data->>'data' as d, data->>'hora' as h from docs where col = 'agendamentos' and data->>'pacoteId' = $1 and data->>'status' in ('agendado','confirmado') and data->>'data' >= $2 order by 1, 2 limit 1",
+        [it.pacoteId || '-', new Date().toISOString().slice(0, 10)]);
+      const total = (+(p?.sessoes ?? it.sessoes) || 0) + (+p?.extras || 0);
+      itens.push({ nome: it.nome, sessoes: total, feitas: (r[0]?.n || 0) + (+p?.jaRealizadas || 0), validade: p?.validade || '', cancelado: p?.status === 'cancelado', proxima: nx[0] ? `${nx[0].d} ${nx[0].h}` : '' });
+    }
+    const { rows: pg } = await db.query("select data from docs where col = 'pagamentos' and data->>'vendaId' = $1", [rows[0].id]);
+    const parcelas = pg.map((x) => x.data).filter((x) => x.status !== 'cancelado')
+      .map((x) => ({ parcela: x.parcela || 'única', vencimento: x.vencimento || '', valor: +x.valor || 0, forma: x.forma || '', pago: x.status === 'pago' || x.status === 'validado', pagoEm: x.pagoEm || '' }))
+      .sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+    return {
+      clinica: store.config().nome || 'Soft Laser',
+      telefone: store.config().docTelefone || '',
+      cliente: String(cliente?.nomeSocial || cliente?.nome || '').split(' ')[0],
+      data: v.data || v.criadoEm || '', status: v.status === 'cancelada' ? 'cancelada' : 'ativa',
+      subtotal: +v.subtotal || 0, desconto: +v.desconto || 0, total: +v.total || 0,
+      contratoAssinado: v.contrato?.status === 'assinado',
+      itens, parcelas,
+    };
+  });
+
   // ---------- Busca de endereço pelo CEP (ViaCEP) ----------
   app.get('/api/cep/:cep', async (req, reply) => {
     const cep = String(req.params.cep || '').replace(/\D/g, '');

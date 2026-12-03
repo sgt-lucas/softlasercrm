@@ -6,9 +6,9 @@ export const PAPEIS = ['admin', 'gerente', 'vendas', 'aplicadora'];
 
 // Mesmo padrão do protótipo; a administração ajusta em Configurações > Equipe e acesso.
 export const PERM_PADRAO = {
-  gerente: { comercial: true, agenda: true, clientes: true, anamnese: true, pacotes: true, pagamentos: true, relacionamento: true, estoque: true, financeiro: true, relatorios: true, config: false },
-  vendas: { comercial: true, agenda: true, clientes: true, anamnese: false, pacotes: true, pagamentos: true, relacionamento: true, estoque: false, financeiro: false, relatorios: false, config: false },
-  aplicadora: { comercial: false, agenda: true, clientes: true, anamnese: true, pacotes: false, pagamentos: false, relacionamento: false, estoque: true, financeiro: false, relatorios: false, config: false },
+  gerente: { comercial: true, agenda: true, clientes: true, anamnese: true, pacotes: true, pagamentos: true, relacionamento: true, estoque: true, financeiro: true, relatorios: true, missoes: true, config: false },
+  vendas: { comercial: true, agenda: true, clientes: true, anamnese: false, pacotes: true, pagamentos: true, relacionamento: true, estoque: false, financeiro: false, relatorios: false, missoes: false, config: false },
+  aplicadora: { comercial: false, agenda: true, clientes: true, anamnese: true, pacotes: false, pagamentos: false, relacionamento: false, estoque: true, financeiro: false, relatorios: false, missoes: false, config: false },
 };
 
 const TODOS = '*';
@@ -43,7 +43,31 @@ export const COLECOES = {
   fotos:         { ler: ['anamnese'], escrever: [] },
   fotosArquivos: { ler: SO_ADMIN, escrever: SO_ADMIN },
   creditos:      { ler: ['pacotes', 'clientes', 'relacionamento'], escrever: ['pacotes', 'relacionamento'] },
+  // Missões: cada pessoa vê só as dela (linha: true); quem tem o módulo "missoes" vê todas.
+  // Toda gravação passa pelas rotas de /api/missoes, que conferem quem pode criar, despachar e conferir.
+  missoes:       { ler: TODOS, escrever: SO_ADMIN, linha: true },
+  rotinas:       { ler: ['missoes'], escrever: ['missoes'] },
+  procedimentos: { ler: TODOS, escrever: ['missoes'] },
+  conciliacao:   { ler: ['financeiro'], escrever: ['financeiro'] },
+  // Arquivos da cliente: o conteúdo só passa pelas rotas de /api/arquivos; aqui ficam os dados (nome, pasta).
+  arquivos:      { ler: ['clientes'], escrever: [] },
+  arquivosDados: { ler: SO_ADMIN, escrever: SO_ADMIN },
+  assinaturasSessao: { ler: SO_ADMIN, escrever: SO_ADMIN },
+  // Receituário e declaração de comparecimento: prontuário (dados de saúde), só quem tem o módulo anamnese.
+  prontuario:    { ler: ['anamnese'], escrever: ['anamnese'] },
+  // Entradas que não são venda (aporte de sócio, empréstimo, rendimento).
+  receitas:      { ler: ['financeiro'], escrever: ['financeiro'] },
+  // Comunicados para a equipe: todos leem; quem cuida da gestão escreve. A leitura de cada pessoa fica à parte.
+  comunicados:   { ler: TODOS, escrever: ['financeiro', 'config'] },
+  comunicadosLidos: { ler: TODOS, escrever: TODOS, soCriar: true },
 };
+
+// Documento visível para esta pessoa (coleções com linha: true).
+export function veDoc(col, doc, usuario, papel, config) {
+  if (!COLECOES[col]?.linha || !doc) return true;
+  if (papel === 'admin' || pode(papel, 'missoes', config)) return true;
+  return !!usuario && ((!!usuario.membro_id && doc.resp === usuario.membro_id) || doc.criadoPor === usuario.id);
+}
 
 // Dados de saúde (LGPD, art. 11): só quem tem o módulo "anamnese".
 const CAMPOS_SAUDE = ['anamnese', 'medicamentos', 'obsAnamnese'];
@@ -118,7 +142,7 @@ export function protegerEscrita(col, novo, antigo, papel, config, parcial) {
 // permissões nem a função/ativação das pessoas da equipe, para não aumentar o próprio acesso.
 // Campos de config cuidados só por rotas próprias do servidor (ex.: nota fiscal): a tela de
 // Configurações nunca os apaga nem altera ao salvar.
-const CONFIG_DO_SERVIDOR = ['nfse'];
+const CONFIG_DO_SERVIDOR = ['nfse', 'email', 'missoes', 'meta', 'mpPoint'];
 
 export function protegerConfig(novo, antigo, papel) {
   const velho = antigo || {};

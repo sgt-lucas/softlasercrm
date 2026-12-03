@@ -108,6 +108,10 @@ const MIGRACOES = [
   // Parcelas pagas importadas do sistema antigo já foram confirmadas lá: passam a "conferidas" (validado).
   `update docs set data = data || jsonb_build_object('status', 'validado', 'validadoEm', coalesce(nullif(data->>'pagoEm', ''), data->>'vencimento', ''))
      where col = 'pagamentos' and data->>'importado' = 'true' and data->>'status' = 'pago';`,
+  // Verificação em 2 etapas (código do aplicativo no celular). Segredos guardados cifrados.
+  `alter table usuarios add column if not exists totp_segredo text;
+   alter table usuarios add column if not exists totp_pendente text;
+   alter table usuarios add column if not exists totp_ultimo bigint not null default -1;`,
 ];
 
 function envolver(exec, query, tx, close, tipo) {
@@ -131,7 +135,7 @@ export async function abrirBanco(cfg) {
         const c = await pool.connect();
         try {
           await c.query('begin');
-          const r = await fn({ query: (s, p) => c.query(s, p) });
+          const r = await fn({ query: (s, p) => c.query(s, p), exec: (s) => c.query(s) });
           await c.query('commit');
           return r;
         } catch (e) {
@@ -153,7 +157,7 @@ export async function abrirBanco(cfg) {
     db = envolver(
       (sql) => lite.exec(sql),
       (sql, p) => lite.query(sql, p),
-      (fn) => lite.transaction((t) => fn({ query: (s, p) => t.query(s, p) })),
+      (fn) => lite.transaction((t) => fn({ query: (s, p) => t.query(s, p), exec: (s) => t.exec(s) })),
       () => lite.close(),
       'pglite',
     );
@@ -162,8 +166,11 @@ export async function abrirBanco(cfg) {
   const feitas = new Set((await db.query('select n from migracoes')).rows.map((r) => r.n));
   for (let i = 0; i < MIGRACOES.length; i++) {
     if (feitas.has(i + 1)) continue;
-    await db.exec(MIGRACOES[i]);
-    await db.query('insert into migracoes (n) values ($1)', [i + 1]);
+    // Cada migração roda numa transação: se falhar no meio, nada fica pela metade (o banco volta como estava).
+    await db.tx(async (q) => {
+      await q.exec(MIGRACOES[i]);
+      await q.query('insert into migracoes (n) values ($1)', [i + 1]);
+    });
   }
   return db;
 }

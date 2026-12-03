@@ -1,5 +1,5 @@
 // Guarda os documentos (clientes, agendamentos, vendas…) e avisa as telas abertas a cada mudança.
-import { mascarar, podeLer, papelDoUsuario } from './permissions.js';
+import { mascarar, podeLer, papelDoUsuario, veDoc } from './permissions.js';
 
 const ID_OK = /^[A-Za-z0-9_-]{1,80}$/;
 export const idValido = (id) => ID_OK.test(String(id || ''));
@@ -31,6 +31,9 @@ export function mesclar(base, parcial) {
 export function criarStore(db) {
   let config = null;
   const assinantes = new Set();
+  // Funções chamadas depois de cada gravação (avisos no celular, e-mails, integrações).
+  // Rodam fora da transação e nunca derrubam a gravação.
+  const observadores = [];
 
   async function carregarConfig() {
     const { rows } = await db.query("select data from docs where col = 'config' and id = 'clinica'");
@@ -51,7 +54,8 @@ export function criarStore(db) {
       try {
         const papel = papelDoUsuario(a.usuario, config);
         if (!podeLer(col, papel, config)) continue;
-        const d = data == null ? null : mascarar(col, data, papel, config);
+        // Documento que a pessoa não pode ver (ex.: missão de outra) chega como "apagado" para ela.
+        const d = data == null || !veDoc(col, data, a.usuario, papel, config) ? null : mascarar(col, data, papel, config);
         a.enviar('doc', { col, id, data: d });
       } catch { /* conexão fechada */ }
     }
@@ -63,6 +67,7 @@ export function criarStore(db) {
     registrar: (dados) => registrar(db, dados),
     assinantes,
     publicar,
+    aoGravar(fn) { observadores.push(fn); },
     avisarTodos(evento, dados) {
       for (const a of assinantes) try { a.enviar(evento, dados); } catch { /* ignore */ }
     },
@@ -103,6 +108,7 @@ export function criarStore(db) {
     // Grava (substitui ou mescla) um documento. `transformar(antigo)` devolve o novo conteúdo
     // ou lança erro. Tudo numa transação, com registro no histórico.
     async gravar(col, id, transformar, { usuario, ip, acao } = {}) {
+      let antigoGravado = null;
       const r = await db.tx(async (q) => {
         const { rows } = await q.query('select data from docs where col = $1 and id = $2 for update', [col, id]);
         const antigo = rows[0]?.data ?? null;
@@ -113,10 +119,12 @@ export function criarStore(db) {
           [col, id, JSON.stringify(novo), usuario?.id || null],
         );
         await registrar(q, { usuario, acao: acao || (antigo ? 'alterou' : 'criou'), col, id, antes: antigo, depois: novo, ip });
+        antigoGravado = antigo;
         return novo;
       });
       if (col === 'config') config = r;
       publicar(col, id, r);
+      for (const fn of observadores) Promise.resolve().then(() => fn({ col, id, antigo: antigoGravado, novo: r, usuario })).catch((e) => console.error('observador', col, e?.message || e));
       if (col === 'config') this.avisarTodos('recarregar', {});
       return r;
     },

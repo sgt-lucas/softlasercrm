@@ -1,0 +1,399 @@
+// Missões: a administração e a gerência distribuem demandas para a equipe; cada pessoa registra um despacho
+// (resolvido, em parte, fica para amanhã, preciso de ajuda, não se aplica). Também gera as missões que se repetem
+// (rotinas) e as automáticas (parcela atrasada, lead sem contato…).
+import crypto from 'node:crypto';
+import { papelDoUsuario, pode } from '../permissions.js';
+import { idValido } from '../store.js';
+import { agoraLocal, diaSemana, somarDias, horariosClinica } from '../agenda.js';
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+const novoId = () => `m${Date.now().toString(36)}${crypto.randomBytes(4).toString('hex')}`;
+const txt = (v, max) => String(v ?? '').trim().slice(0, max);
+const VINCULOS = ['cliente', 'venda', 'agendamento', 'lead'];
+export const DESPACHOS = {
+  resolvido: 'Resolvido',
+  parcial: 'Resolvido em parte',
+  amanha: 'Fica para amanhã',
+  ajuda: 'Preciso de ajuda',
+  naoaplica: 'Não se aplica',
+  ciente: 'Li e estou ciente',
+};
+
+// Próximo dia em que a clínica abre, depois de `ymd`.
+export function proximoDiaUtil(config, ymd) {
+  const h = horariosClinica(config);
+  let d = somarDias(ymd, 1);
+  for (let i = 0; i < 7 && !h[diaSemana(d)]?.aberto; i++) d = somarDias(d, 1);
+  return d;
+}
+
+const gerir = (papel, config) => papel === 'admin' || pode(papel, 'missoes', config);
+const membrosAtivos = (config) => (config.profissionais || []).filter((p) => p.ativo !== false);
+
+function limparPassos(passos, antigos = []) {
+  if (!Array.isArray(passos)) return antigos;
+  return passos.slice(0, 30).map((p, i) => {
+    const t = txt(typeof p === 'string' ? p : p?.t, 200);
+    const ant = antigos.find((a) => a.t === t);
+    return t ? { t, ok: !!(ant?.ok) } : null;
+  }).filter(Boolean);
+}
+
+function limparVinculo(v) {
+  if (!v || !VINCULOS.includes(v.tipo) || !idValido(v.id)) return null;
+  return { tipo: v.tipo, id: v.id, nome: txt(v.nome, 200) };
+}
+
+// Monta uma missão nova para uma pessoa (usado pelas telas, rotinas e regras automáticas).
+export function montarMissao(base, membro, criador) {
+  return {
+    titulo: txt(base.titulo, 200),
+    desc: txt(base.desc, 4000),
+    tipo: base.tipo === 'aviso' ? 'aviso' : 'tarefa',
+    resp: membro.id,
+    respNome: membro.nome || '',
+    criadoPor: criador.id,
+    criadoPorNome: criador.nome,
+    criadoEm: new Date().toISOString(),
+    prazo: YMD.test(base.prazo || '') ? base.prazo : agoraLocal().data,
+    hora: HORA.test(base.hora || '') ? base.hora : '',
+    prioridade: base.prioridade === 'urgente' ? 'urgente' : 'normal',
+    vinculo: limparVinculo(base.vinculo),
+    passos: limparPassos(base.passos),
+    conferir: base.tipo === 'aviso' ? false : !!base.conferir,
+    status: 'aberta',
+    adiamentos: 0,
+    despachos: [],
+    ...(base.grupo ? { grupo: base.grupo } : {}),
+    ...(base.rotinaId ? { rotinaId: base.rotinaId } : {}),
+    ...(base.auto ? { auto: base.auto } : {}),
+  };
+}
+
+export default async function rotasMissoes(app, ctx) {
+  const { store, avisos } = ctx;
+  const SISTEMA = { id: 'sistema', nome: 'Sistema (automática)' };
+  const papelDe = (req) => papelDoUsuario(req.usuario, store.config());
+  const meta = (req) => ({ usuario: req.usuario, ip: req.ip });
+  const url = '/sistema#missoes';
+  const erro = (reply, code, msg) => reply.code(code).send({ erro: msg });
+
+  async function avisarNova(m) {
+    await avisos.notificar({ membros: [m.resp] }, {
+      titulo: m.tipo === 'aviso' ? 'Novo aviso' : m.prioridade === 'urgente' ? 'Missão urgente' : 'Nova missão',
+      corpo: m.titulo, url, tag: 'missao',
+    });
+  }
+
+  // Grava uma missão nova (não sobrescreve se o id já existir: usado pelas rotinas e regras).
+  async function criar(id, m, usuario) {
+    let criada = false;
+    await store.gravar('missoes', id, (antigo) => { if (antigo) return antigo; criada = true; return m; }, { usuario, acao: 'criou' });
+    if (criada) await avisarNova(m);
+    return criada;
+  }
+  ctx.criarMissao = criar;
+
+  // ---------- criar ----------
+  app.post('/api/missoes', async (req, reply) => {
+    const config = store.config();
+    const papel = papelDe(req);
+    const b = req.body || {};
+    if (!txt(b.titulo, 200)) return erro(reply, 400, 'Escreva o título da missão.');
+    if (b.prazo && !YMD.test(b.prazo)) return erro(reply, 400, 'Prazo inválido.');
+    if (b.hora && !HORA.test(b.hora)) return erro(reply, 400, 'Hora inválida.');
+    const todos = membrosAtivos(config);
+    let alvo = [];
+    if (b.funcao) alvo = todos.filter((p) => (p.funcao || 'aplicadora') === b.funcao);
+    if (Array.isArray(b.resp)) for (const id of b.resp.slice(0, 50)) { const p = todos.find((x) => x.id === id); if (p && !alvo.includes(p)) alvo.push(p); }
+    if (!alvo.length) return erro(reply, 400, 'Escolha para quem é a missão.');
+    const proprio = alvo.length === 1 && alvo[0].id === req.usuario.membro_id;
+    if (!gerir(papel, config) && !(proprio && config.missoes?.criarParaSi)) {
+      return reply.code(403).send({ erro: 'Seu perfil não pode criar missões para outras pessoas.', codigo: 'permissao' });
+    }
+    const grupo = alvo.length > 1 ? novoId() : '';
+    const ids = [];
+    for (const p of alvo) {
+      const id = novoId();
+      await criar(id, montarMissao({ ...b, grupo }, p, req.usuario), req.usuario);
+      ids.push(id);
+    }
+    return { ok: true, ids };
+  });
+
+  async function carregar(req, reply) {
+    const { id } = req.params;
+    if (!idValido(id)) { erro(reply, 400, 'Identificador inválido.'); return null; }
+    const m = await store.obter('missoes', id);
+    if (!m) { erro(reply, 404, 'Missão não encontrada.'); return null; }
+    return m;
+  }
+  const ehResp = (req, m) => !!req.usuario.membro_id && m.resp === req.usuario.membro_id;
+  const podeConferir = (req, m) => gerir(papelDe(req), store.config()) || m.criadoPor === req.usuario.id;
+
+  // ---------- editar (quem criou ou quem gerencia) ----------
+  app.patch('/api/missoes/:id', async (req, reply) => {
+    const m = await carregar(req, reply); if (!m) return;
+    if (!podeConferir(req, m)) return reply.code(403).send({ erro: 'Só quem criou ou a gerência altera esta missão.', codigo: 'permissao' });
+    const b = req.body || {};
+    if (b.prazo && !YMD.test(b.prazo)) return erro(reply, 400, 'Prazo inválido.');
+    if (b.hora && !HORA.test(b.hora)) return erro(reply, 400, 'Hora inválida.');
+    let novoResp = null;
+    if (b.resp && b.resp !== m.resp) {
+      novoResp = membrosAtivos(store.config()).find((p) => p.id === b.resp);
+      if (!novoResp) return erro(reply, 400, 'Pessoa inválida.');
+    }
+    const r = await store.gravar('missoes', req.params.id, (a) => {
+      const o = { ...a };
+      if (b.titulo !== undefined) { const t = txt(b.titulo, 200); if (t) o.titulo = t; }
+      if (b.desc !== undefined) o.desc = txt(b.desc, 4000);
+      if (b.prazo) o.prazo = b.prazo;
+      if (b.hora !== undefined) o.hora = HORA.test(b.hora || '') ? b.hora : '';
+      if (b.prioridade) o.prioridade = b.prioridade === 'urgente' ? 'urgente' : 'normal';
+      if (b.conferir !== undefined && o.tipo !== 'aviso') o.conferir = !!b.conferir;
+      if (b.passos !== undefined) o.passos = limparPassos(b.passos, a.passos || []);
+      if (b.vinculo !== undefined) o.vinculo = limparVinculo(b.vinculo);
+      if (novoResp) { o.resp = novoResp.id; o.respNome = novoResp.nome || ''; }
+      return o;
+    }, meta(req));
+    if (novoResp) await avisarNova(r);
+    return { ok: true };
+  });
+
+  // ---------- cancelar (fica no histórico) ----------
+  app.delete('/api/missoes/:id', async (req, reply) => {
+    const m = await carregar(req, reply); if (!m) return;
+    if (!podeConferir(req, m)) return reply.code(403).send({ erro: 'Só quem criou ou a gerência cancela esta missão.', codigo: 'permissao' });
+    await store.gravar('missoes', req.params.id, (a) => ({ ...a, status: 'cancelada', despachos: [...(a.despachos || []), { tipo: 'cancelada', texto: txt(req.body?.texto, 500), por: req.usuario.id, porNome: req.usuario.nome, em: new Date().toISOString() }] }), meta(req));
+    return { ok: true };
+  });
+
+  // ---------- passos (quem é responsável marca) ----------
+  app.post('/api/missoes/:id/passo', async (req, reply) => {
+    const m = await carregar(req, reply); if (!m) return;
+    if (!ehResp(req, m)) return reply.code(403).send({ erro: 'Esta missão não é sua.', codigo: 'permissao' });
+    if (m.status !== 'aberta') return erro(reply, 409, 'Esta missão não está aberta.');
+    const i = Number(req.body?.i);
+    if (!Number.isInteger(i) || !m.passos?.[i]) return erro(reply, 400, 'Passo inválido.');
+    await store.gravar('missoes', req.params.id, (a) => ({ ...a, passos: a.passos.map((p, k) => (k === i ? { ...p, ok: !!req.body.ok } : p)) }), meta(req));
+    return { ok: true };
+  });
+
+  // ---------- despacho ----------
+  app.post('/api/missoes/:id/despacho', async (req, reply) => {
+    const m = await carregar(req, reply); if (!m) return;
+    if (!ehResp(req, m)) return reply.code(403).send({ erro: 'Esta missão não é sua.', codigo: 'permissao' });
+    const tipo = req.body?.tipo;
+    const texto = txt(req.body?.texto, 2000);
+    if (!DESPACHOS[tipo]) return erro(reply, 400, 'Escolha uma opção de despacho.');
+    if (m.status === 'conferir') return erro(reply, 409, 'Esta missão está aguardando a conferência de quem criou.');
+    if (m.status !== 'aberta') return erro(reply, 409, 'Esta missão já foi encerrada.');
+    if ((tipo === 'ciente') !== (m.tipo === 'aviso')) return erro(reply, 400, m.tipo === 'aviso' ? 'Confirme que leu o aviso.' : 'Opção inválida.');
+    if (['parcial', 'amanha', 'ajuda', 'naoaplica'].includes(tipo) && !texto) return erro(reply, 400, 'Escreva o despacho: o que foi feito ou o motivo.');
+    const config = store.config();
+    const hoje = agoraLocal().data;
+    let alertaAdiamento = false;
+    const r = await store.gravar('missoes', req.params.id, (a) => {
+      const o = { ...a };
+      const d = { tipo, texto, por: req.usuario.id, porNome: req.usuario.nome, em: new Date().toISOString() };
+      if (tipo === 'resolvido') o.status = a.conferir ? 'conferir' : 'encerrada';
+      else if (tipo === 'naoaplica') o.status = 'conferir';
+      else if (tipo === 'ciente') o.status = 'encerrada';
+      else if (tipo === 'amanha') {
+        d.prazoAntes = a.prazo;
+        o.prazo = proximoDiaUtil(config, hoje);
+        d.prazoNovo = o.prazo;
+        o.adiamentos = (a.adiamentos || 0) + 1;
+        if (o.adiamentos >= 3) { o.alerta = true; alertaAdiamento = o.adiamentos === 3; }
+      } else if (tipo === 'ajuda') o.ajuda = true;
+      if (tipo !== 'ajuda' && tipo !== 'amanha') o.ajuda = false;
+      if (o.status === 'encerrada') o.encerradaEm = d.em;
+      o.despachos = [...(a.despachos || []), d];
+      return o;
+    }, meta(req));
+    // Avisos para quem criou e para a gerência.
+    const criador = r.criadoPor && r.criadoPor !== 'sistema' ? [r.criadoPor] : [];
+    const nome = req.usuario.nome;
+    if (tipo === 'ajuda') await avisos.notificar({ usuarios: criador, papeis: ['admin', 'gerente'] }, { titulo: `${nome} pediu ajuda`, corpo: `${r.titulo}: ${texto}`, url, tag: 'missao' }, { excetoUsuario: req.usuario.id });
+    else if (alertaAdiamento) await avisos.notificar({ usuarios: criador, papeis: ['admin', 'gerente'] }, { titulo: 'Missão adiada 3 vezes', corpo: `${nome}: ${r.titulo}`, url, tag: 'missao' }, { excetoUsuario: req.usuario.id });
+    else if (r.status === 'conferir') await avisos.notificar({ usuarios: criador.length ? criador : [], papeis: criador.length ? [] : ['admin', 'gerente'] }, { titulo: 'Missão para conferir', corpo: `${nome}: ${r.titulo} (${DESPACHOS[tipo]})`, url, tag: 'missao' }, { excetoUsuario: req.usuario.id });
+    return { ok: true, status: r.status, prazo: r.prazo };
+  });
+
+  // ---------- conferência (quem criou ou a gerência): encerrar ou devolver ----------
+  app.post('/api/missoes/:id/conferir', async (req, reply) => {
+    const m = await carregar(req, reply); if (!m) return;
+    if (!podeConferir(req, m)) return reply.code(403).send({ erro: 'Só quem criou ou a gerência confere esta missão.', codigo: 'permissao' });
+    const acao = req.body?.acao;
+    const texto = txt(req.body?.texto, 2000);
+    if (!['encerrar', 'devolver'].includes(acao)) return erro(reply, 400, 'Ação inválida.');
+    if (m.status === 'encerrada' || m.status === 'cancelada') return erro(reply, 409, 'Esta missão já foi encerrada.');
+    if (acao === 'devolver' && !texto) return erro(reply, 400, 'Diga o que falta para devolver a missão.');
+    const r = await store.gravar('missoes', req.params.id, (a) => {
+      const em = new Date().toISOString();
+      const o = { ...a, status: acao === 'encerrar' ? 'encerrada' : 'aberta', despachos: [...(a.despachos || []), { tipo: acao === 'encerrar' ? 'conferida' : 'devolvida', texto, por: req.usuario.id, porNome: req.usuario.nome, em }] };
+      if (acao === 'encerrar') o.encerradaEm = em;
+      return o;
+    }, meta(req));
+    if (acao === 'devolver') await avisos.notificar({ membros: [r.resp] }, { titulo: 'Missão devolvida', corpo: `${r.titulo}: ${texto}`, url, tag: 'missao' });
+    return { ok: true };
+  });
+
+  // ---------- rotinas e missões automáticas ----------
+  async function rodada() {
+    const config = store.config();
+    const { data: hoje } = agoraLocal();
+    let criadas = 0;
+    const membros = membrosAtivos(config);
+    // Rotinas (missões que se repetem).
+    const h = horariosClinica(config);
+    const dw = diaSemana(hoje);
+    const ultimoDia = new Date(Date.UTC(+hoje.slice(0, 4), +hoje.slice(5, 7), 0)).getUTCDate();
+    for (const { id, data: r } of await store.listar('rotinas')) {
+      if (!r || r.ativo === false) continue;
+      let hojeSim = false;
+      if (r.freq === 'semanal') hojeSim = (r.dias || []).map(Number).includes(dw);
+      else if (r.freq === 'mensal') hojeSim = Math.min(Number(r.diaMes) || 1, ultimoDia) === +hoje.slice(8, 10);
+      else hojeSim = !!h[dw]?.aberto;
+      if (!hojeSim) continue;
+      const alvo = r.funcao ? membros.filter((p) => (p.funcao || 'aplicadora') === r.funcao) : membros.filter((p) => (r.resp || []).includes(p.id));
+      for (const p of alvo) {
+        const mid = `r_${id}_${hoje}_${p.id}`.slice(0, 80);
+        if (!idValido(mid)) continue;
+        if (await criar(mid, montarMissao({ ...r, prazo: hoje, rotinaId: id }, p, { id: r.criadoPor || 'sistema', nome: r.criadoPorNome || SISTEMA.nome }), SISTEMA)) criadas++;
+      }
+    }
+    criadas += await regrasAutomaticas(config, hoje, membros);
+    return criadas;
+  }
+
+  // Cada regra cria no máximo 30 missões por rodada e só olha registros criados depois de ser ligada,
+  // para não inundar a equipe com o passado migrado do sistema antigo.
+  async function regrasAutomaticas(config, hoje, membros) {
+    const auto = config.missoes?.auto || {};
+    const db = ctx.db;
+    let n = 0;
+    const respDe = (regra, preferido) => membros.find((p) => p.id === preferido) || membros.find((p) => p.id === regra.resp)
+      || membros.find((p) => (p.funcao || 'aplicadora') === (regra.funcaoPadrao || 'vendas'));
+    const desde = (regra) => (YMD.test(regra.desde || '') ? regra.desde : hoje);
+    const nomeCli = async (id) => (id && idValido(id) ? (await store.obter('clientes', id))?.nome || '' : '');
+    async function nova(chave, regra, base, preferido) {
+      const p = respDe(regra, preferido);
+      if (!p) return;
+      const id = `a_${chave}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80);
+      if (await criar(id, montarMissao({ prioridade: 'normal', prazo: hoje, ...base, auto: { regra: chave.split('_')[0] } }, p, SISTEMA), SISTEMA)) n++;
+    }
+
+    if (auto.atraso?.on) {
+      const r = auto.atraso; const dias = Math.max(1, Math.min(60, Number(r.dias) || 3));
+      const limite = somarDias(hoje, -dias);
+      const { rows } = await db.query(
+        `select id, data from docs where col = 'pagamentos' and data->>'status' = 'pendente'
+           and data->>'vencimento' <= $1 and data->>'vencimento' >= $2 limit 30`, [limite, somarDias(desde(r), -dias)]);
+      for (const { id, data: p } of rows) {
+        const nome = await nomeCli(p.clienteId);
+        await nova(`atraso_${id}`, { ...r, funcaoPadrao: 'vendas' }, {
+          titulo: `Cobrar parcela atrasada${nome ? `: ${nome}` : ''}`,
+          desc: `${p.descricao || 'Parcela'}${p.parcela ? ` (${p.parcela})` : ''} de R$ ${Number(p.valor || 0).toFixed(2).replace('.', ',')}, vencida em ${String(p.vencimento).split('-').reverse().join('/')}. Ligue ou mande mensagem e registre o retorno.`,
+          vinculo: p.clienteId ? { tipo: 'cliente', id: p.clienteId, nome } : null,
+          passos: ['Contato feito com a cliente', 'Combinado novo pagamento ou registrado o motivo'],
+        });
+      }
+    }
+    if (auto.semAgenda?.on) {
+      const r = auto.semAgenda;
+      const { rows } = await db.query(
+        `select p.id, p.data from docs p where p.col = 'pacotes' and coalesce(p.data->>'status','') <> 'cancelado'
+           and p.criado_em >= $1::date and p.criado_em < now() - interval '2 days'
+           and not exists (select 1 from docs a where a.col = 'agendamentos' and a.data->>'pacoteId' = p.id) limit 30`, [desde(r)]);
+      for (const { id, data: p } of rows) {
+        const nome = await nomeCli(p.clienteId);
+        await nova(`semagenda_${id}`, { ...r, funcaoPadrao: 'vendas' }, {
+          titulo: `Agendar 1ª sessão${nome ? `: ${nome}` : ''}`,
+          desc: `A cliente comprou ${p.nome || 'um pacote'} e ainda não tem sessão marcada.`,
+          vinculo: p.clienteId ? { tipo: 'cliente', id: p.clienteId, nome } : null,
+        }, p.vendedorId);
+      }
+    }
+    if (auto.leadSemContato?.on) {
+      const r = auto.leadSemContato; const horas = Math.max(1, Math.min(240, Number(r.horas) || 24));
+      const { rows } = await db.query(
+        `select id, data from docs where col = 'leads' and coalesce(data->>'etapa','novo') = 'novo'
+           and jsonb_array_length(coalesce(data->'historico','[]'::jsonb)) = 0
+           and criado_em >= $1::date and criado_em < now() - ($2::text || ' hours')::interval limit 30`, [desde(r), String(horas)]);
+      for (const { id, data: l } of rows) {
+        await nova(`lead_${id}`, { ...r, funcaoPadrao: 'vendas' }, {
+          titulo: `Fazer o primeiro contato: ${l.nome || 'lead'}`,
+          desc: `Lead${l.origem ? ` de ${l.origem}` : ''} sem nenhum contato registrado há mais de ${horas} horas.${l.tel ? ` Telefone: ${l.tel}.` : ''}`,
+          vinculo: { tipo: 'lead', id, nome: l.nome || '' },
+          passos: ['Contato feito', 'Registrado no histórico do lead'],
+        }, l.responsavelId);
+      }
+    }
+    if (auto.npsBaixo?.on) {
+      const r = auto.npsBaixo;
+      const { rows } = await db.query(
+        `select id, data from docs where col = 'nps' and (data->>'nota') ~ '^[0-9]+$' and (data->>'nota')::int <= 6
+           and coalesce(data->>'data','') >= $1 limit 30`, [desde(r)]);
+      for (const { id, data: x } of rows) {
+        const nome = await nomeCli(x.clienteId);
+        await nova(`nps_${id}`, { ...r, funcaoPadrao: 'gerente' }, {
+          titulo: `Ligar para cliente insatisfeita${nome ? `: ${nome}` : ''}`,
+          desc: `Nota ${x.nota} no NPS${x.comentario ? `: "${String(x.comentario).slice(0, 300)}"` : ''}. Entenda o que aconteceu e registre o combinado.`,
+          vinculo: x.clienteId ? { tipo: 'cliente', id: x.clienteId, nome } : null,
+          prioridade: 'urgente',
+        });
+      }
+    }
+    if (auto.estoque?.on) {
+      const r = auto.estoque;
+      const { rows } = await db.query(
+        `select p.id, p.data, coalesce((select sum((m.data->>'qtd')::numeric) from docs m where m.col = 'movEstoque' and m.data->>'produtoId' = p.id and (m.data->>'qtd') ~ '^-?[0-9.]+$'), 0) as saldo
+           from docs p where p.col = 'produtos' and coalesce(p.data->>'ativo','true') <> 'false' and (p.data->>'minimo') ~ '^[0-9.]+$'`);
+      for (const { id, data: p, saldo } of rows) {
+        if (Number(saldo) > Number(p.minimo)) continue;
+        const { rows: abertas } = await db.query(
+          "select 1 from docs where col = 'missoes' and data->'auto'->>'produto' = $1 and data->>'status' in ('aberta','conferir') limit 1", [id]);
+        if (abertas.length) continue;
+        const pp = respDe({ ...r, funcaoPadrao: 'gerente' });
+        if (!pp) continue;
+        const mid = `a_estoque_${id}_${Date.now().toString(36)}`.slice(0, 80);
+        if (await criar(mid, montarMissao({ titulo: `Comprar ${p.nome || 'insumo'}`, desc: `Saldo ${Number(saldo)} ${p.unidade || ''}, mínimo ${p.minimo}.`, prazo: hoje, auto: { regra: 'estoque', produto: id } }, pp, SISTEMA), SISTEMA)) n++;
+      }
+    }
+    return n;
+  }
+
+  // Configuração das missões (quem gerencia): regras automáticas e se a equipe cria missões para si.
+  const REGRAS = ['atraso', 'semAgenda', 'leadSemContato', 'npsBaixo', 'estoque'];
+  app.post('/api/missoes/config', async (req, reply) => {
+    const config = store.config();
+    if (!gerir(papelDe(req), config)) return reply.code(403).send({ erro: 'Sem permissão.', codigo: 'permissao' });
+    const b = req.body || {};
+    const antes = config.missoes?.auto || {};
+    const { data: hoje } = agoraLocal();
+    const auto = {};
+    for (const k of REGRAS) {
+      const r = b.auto?.[k] || {};
+      const on = !!r.on;
+      auto[k] = {
+        on,
+        desde: on ? (antes[k]?.on && antes[k]?.desde ? antes[k].desde : hoje) : '',
+        resp: membrosAtivos(config).some((p) => p.id === r.resp) ? r.resp : '',
+        ...(k === 'atraso' ? { dias: Math.max(1, Math.min(60, Number(r.dias) || 3)) } : {}),
+        ...(k === 'leadSemContato' ? { horas: Math.max(1, Math.min(240, Number(r.horas) || 24)) } : {}),
+      };
+    }
+    const missoes = { criarParaSi: !!b.criarParaSi, auto };
+    await store.gravar('config', 'clinica', (a) => ({ ...(a || {}), missoes }), { usuario: req.usuario, ip: req.ip, acao: 'configurou as missões' });
+    rodada().catch(() => {});
+    return { ok: true };
+  });
+
+  ctx.rodadaMissoes = rodada;
+  app.post('/api/missoes/rodar', async (req, reply) => {
+    if (!gerir(papelDe(req), store.config())) return reply.code(403).send({ erro: 'Sem permissão.', codigo: 'permissao' });
+    return { ok: true, criadas: await rodada() };
+  });
+}

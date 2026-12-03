@@ -1,10 +1,12 @@
 // API dos dados da clínica: carregar tudo, acompanhar mudanças ao vivo, gravar e apagar.
 import {
-  COLECOES, colecaoValida, podeLer, podeEscrever, soCriar, mascarar, protegerEscrita, protegerConfig, papelDoUsuario,
+  COLECOES, colecaoValida, podeLer, veDoc, podeEscrever, soCriar, mascarar, protegerEscrita, protegerConfig, papelDoUsuario,
 } from '../permissions.js';
 import { Readable } from 'node:stream';
 import { idValido, mesclar } from '../store.js';
 
+// Coleções com o conteúdo de imagens e arquivos: nunca vão no carregamento geral.
+const BINARIOS = ['fotosArquivos', 'arquivosDados', 'assinaturasSessao'];
 const objeto = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
 export default async function rotasDados(app, { store, cfg }) {
@@ -31,14 +33,15 @@ export default async function rotasDados(app, { store, cfg }) {
       yield `{"config":${JSON.stringify(temConfig ? config : null)},"colecoes":{`;
       let primeira = true;
       for (const col of Object.keys(COLECOES)) {
-        if (col === 'config' || col === 'fotosArquivos') continue; // imagens vêm uma a uma por /api/fotos
+        if (col === 'config' || BINARIOS.includes(col)) continue; // imagens e arquivos vêm um a um pelas rotas próprias
         yield `${primeira ? '' : ','}${JSON.stringify(col)}:[`;
         primeira = false;
         if (podeLer(col, papel, config)) {
           // Só clientes podem ter campos escondidos (saúde); as outras coleções vão como estão no banco, sem remontar.
-          const cru = col !== 'clientes';
+          const cru = col !== 'clientes' && !COLECOES[col].linha;
           let n = 0;
-          for await (const rows of store.paginar(col, { lote: 5000, texto: cru })) {
+          for await (const lote of store.paginar(col, { lote: 5000, texto: cru })) {
+            const rows = cru ? lote : lote.filter((r) => veDoc(col, r.data, req.usuario, papel, config));
             yield rows.map((r) => {
               const sep = n++ ? ',' : '';
               if (!cru) return sep + JSON.stringify({ id: r.id, ...mascarar(col, r.data, papel, config) });

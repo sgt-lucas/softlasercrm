@@ -1,0 +1,200 @@
+// E-mails automáticos pelo Brevo (plano gratuito: 300 por dia): recibo de pagamento, contrato assinado,
+// nota fiscal e recuperação de senha da equipe. A chave da API fica cifrada (segredo BREVO_CHAVE);
+// remetente e quais e-mails enviar ficam em config.email.
+import { token, sha256, gerarHash, senhaFraca } from './seguranca.js';
+import { papelDoUsuario } from './permissions.js';
+import { urlBase } from './routes/integracoes.js';
+import { htmlDanfse } from './danfse.js';
+
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const dataBR = (s) => (s ? String(s).slice(0, 10).split('-').reverse().join('/') : '');
+const emailOk = (e) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(e || '')) && String(e).length <= 200;
+const FORMAS = { pix: 'Pix', credito: 'Cartão de crédito', recorrente: 'Cartão recorrente', boleto: 'Boleto', debito: 'Cartão de débito', dinheiro: 'Dinheiro' };
+
+function moldura(config, titulo, corpo) {
+  const nome = esc(config.nome || 'Soft Laser');
+  return `<!doctype html><html lang="pt-BR"><body style="margin:0;background:#f4f2ee;font-family:Arial,Helvetica,sans-serif;color:#101B39">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:10px;overflow:hidden">
+<tr><td style="background:#101B39;color:#E7D3A0;padding:18px 24px;font-size:18px;font-weight:bold">${nome}</td></tr>
+<tr><td style="padding:24px"><h1 style="font-size:20px;margin:0 0 14px">${esc(titulo)}</h1>${corpo}</td></tr>
+<tr><td style="padding:14px 24px;background:#faf8f4;color:#6b6b6b;font-size:12px">${nome}${config.tel ? ` · ${esc(config.tel)}` : ''}<br>E-mail automático, não precisa responder.</td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+export function criarEmail({ db, cfg, store, segredos }) {
+  const conf = () => store.config().email || {};
+
+  async function enviar({ para, nomePara, assunto, html, anexos }) {
+    const chave = await segredos.ler('BREVO_CHAVE');
+    const c = conf();
+    if (!chave || !emailOk(c.remetente)) throw Object.assign(new Error('E-mail não configurado: informe a chave do Brevo e o remetente.'), { status: 409 });
+    if (!emailOk(para)) throw Object.assign(new Error('E-mail do destinatário inválido.'), { status: 400 });
+    const corpo = {
+      sender: { email: c.remetente, name: c.nomeRemetente || store.config().nome || 'Soft Laser' },
+      to: [{ email: para, ...(nomePara ? { name: String(nomePara).slice(0, 100) } : {}) }],
+      subject: String(assunto).slice(0, 200),
+      htmlContent: html,
+      ...(c.responderPara && emailOk(c.responderPara) ? { replyTo: { email: c.responderPara } } : {}),
+      ...(anexos?.length ? { attachment: anexos.map((a) => ({ name: a.nome, content: Buffer.from(a.conteudo).toString('base64') })) } : {}),
+    };
+    const r = await fetch(cfg.brevoBase || 'https://api.brevo.com/v3/smtp/email', {
+      method: 'POST', headers: { 'api-key': chave, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(corpo), signal: AbortSignal.timeout(15000),
+    });
+    if (!r.ok) {
+      let msg = `Brevo respondeu ${r.status}`;
+      try { const j = await r.json(); if (j.message) msg += `: ${j.message}`; } catch { /* sem corpo */ }
+      throw Object.assign(new Error(msg), { status: 502 });
+    }
+    return true;
+  }
+
+  async function registrar(acao, col, id, depois) {
+    try { await store.registrar({ usuario: { id: null, nome: 'E-mail automático' }, acao, col, id, depois }); } catch { /* segue */ }
+  }
+
+  // ---------- e-mails automáticos ----------
+  async function recibo(id, p) {
+    const config = store.config();
+    const c = p.clienteId ? await store.obter('clientes', p.clienteId) : null;
+    const para = c?.email || (c?.resp?.email);
+    if (!emailOk(para)) return;
+    const corpo = `<p>Olá, ${esc((c.nome || '').split(' ')[0])}! Confirmamos o recebimento do seu pagamento.</p>
+<table style="border-collapse:collapse;width:100%;font-size:14px">
+<tr><td style="padding:6px 0;color:#6b6b6b">Referente a</td><td style="padding:6px 0;text-align:right">${esc(p.descricao || 'Pagamento')}${p.parcela ? ` (${esc(p.parcela)})` : ''}</td></tr>
+<tr><td style="padding:6px 0;color:#6b6b6b">Valor</td><td style="padding:6px 0;text-align:right"><b>${brl(p.valor)}</b></td></tr>
+<tr><td style="padding:6px 0;color:#6b6b6b">Data</td><td style="padding:6px 0;text-align:right">${dataBR(p.pagoEm) || dataBR(new Date().toISOString())}</td></tr>
+${p.forma ? `<tr><td style="padding:6px 0;color:#6b6b6b">Forma</td><td style="padding:6px 0;text-align:right">${esc(FORMAS[p.forma] || p.forma)}</td></tr>` : ''}
+</table><p style="margin-top:18px">Obrigada pela confiança!</p>`;
+    await enviar({ para, nomePara: c.nome, assunto: `Recibo de pagamento · ${config.nome || 'Soft Laser'}`, html: moldura(config, 'Pagamento recebido', corpo) });
+    await registrar('enviou recibo por e-mail', 'pagamentos', id, { para });
+  }
+
+  async function contrato(col, id, v) {
+    const config = store.config();
+    const c = v.clienteId ? await store.obter('clientes', v.clienteId) : null;
+    const para = c?.email || c?.resp?.email;
+    if (!emailOk(para)) return;
+    const k = v.contrato || {};
+    const texto = esc(k.texto || '').replace(/\n/g, '<br>');
+    const corpo = `<p>Olá, ${esc((c.nome || '').split(' ')[0])}! Segue a cópia do contrato que você assinou em ${dataBR(k.assinadoEm)}.</p>
+<div style="border:1px solid #e5e1d8;border-radius:8px;padding:14px;font-size:13px;line-height:1.5;max-height:none">${texto}</div>
+<p style="font-size:12px;color:#6b6b6b;margin-top:14px">Assinado por ${esc(k.nomeAssinante || c.nome || '')}${k.cpfAssinante ? `, CPF ${esc(k.cpfAssinante)}` : ''}. Código de conferência do texto (SHA-256): ${esc(k.textoSha256 || '')}</p>`;
+    await enviar({ para, nomePara: c.nome, assunto: `Seu contrato · ${config.nome || 'Soft Laser'}`, html: moldura(config, 'Contrato assinado', corpo) });
+    await registrar('enviou contrato por e-mail', col, id, { para });
+  }
+
+  async function nota(id, p, nf) {
+    const config = store.config();
+    const c = p.clienteId ? await store.obter('clientes', p.clienteId) : null;
+    const para = c?.email || c?.resp?.email;
+    if (!emailOk(para)) return;
+    const { rows } = await db.query("select depois from historico where acao = 'xml da nota fiscal' and doc_id = $1 order by id desc", [id]);
+    const xml = rows.map((r) => r.depois).find((d) => d?.chave === nf.chave)?.xml || null;
+    const anexos = [];
+    if (xml) {
+      anexos.push({ nome: `NFS-e-${nf.numero || nf.chave}.xml`, conteudo: xml });
+      try { anexos.push({ nome: `DANFSe-${nf.numero || nf.chave}.html`, conteudo: await htmlDanfse(xml) }); } catch { /* só o XML */ }
+    }
+    const corpo = `<p>Olá, ${esc((c.nome || '').split(' ')[0])}! Sua nota fiscal de serviço foi emitida.</p>
+<p>Número: <b>${esc(nf.numero || '')}</b><br>Valor: <b>${brl(nf.valor || p.valor)}</b><br>Chave de acesso: <span style="font-size:12px">${esc(nf.chave || '')}</span></p>
+<p>${anexos.length ? 'O documento vai anexo a este e-mail.' : ''} Você também pode consultar no portal nacional da NFS-e: <a href="https://www.nfse.gov.br/consultapublica">nfse.gov.br/consultapublica</a>.</p>`;
+    await enviar({ para, nomePara: c.nome, assunto: `Nota fiscal nº ${nf.numero || ''} · ${config.nome || 'Soft Laser'}`, html: moldura(config, 'Nota fiscal emitida', corpo), anexos });
+    await registrar('enviou nota fiscal por e-mail', 'pagamentos', id, { para, numero: nf.numero });
+  }
+
+  const recebido = (s) => s === 'pago' || s === 'validado';
+  store.aoGravar(async ({ col, id, antigo, novo }) => {
+    if (!novo || !antigo) return;
+    const c = conf();
+    if (!c.ativo) return;
+    try {
+      if (col === 'pagamentos' && c.recibo && recebido(novo.status) && !recebido(antigo.status)) await recibo(id, novo);
+      if ((col === 'vendas' || col === 'pacotes') && c.contrato && novo.contrato?.status === 'assinado' && antigo.contrato?.status !== 'assinado' && novo.contrato?.texto) await contrato(col, id, novo);
+      if (col === 'pagamentos' && c.nota && novo.nf?.status === 'emitida' && antigo.nf?.status !== 'emitida') {
+        await new Promise((r) => setTimeout(r, 3000)); // o XML entra no histórico logo depois
+        await nota(id, novo, novo.nf);
+      }
+    } catch (e) {
+      await registrar(`falhou ao enviar e-mail: ${String(e.message).slice(0, 200)}`, col, id, null);
+    }
+  });
+
+  return { enviar, moldura, conf, emailOk };
+}
+
+export default async function rotasEmail(app, ctx) {
+  const { db, cfg, store, segredos, email } = ctx;
+  const soAdmin = async (req, reply) => {
+    if (papelDoUsuario(req.usuario, store.config()) !== 'admin') return reply.code(403).send({ erro: 'Só a administração.', codigo: 'permissao' });
+  };
+
+  app.get('/api/admin/email', { preHandler: soAdmin }, async () => ({ chave: await segredos.resumo('BREVO_CHAVE'), ...email.conf() }));
+  app.post('/api/admin/email', { preHandler: soAdmin }, async (req, reply) => {
+    const b = req.body || {};
+    if (b.chave !== undefined) {
+      const k = String(b.chave || '').trim();
+      if (k && !/^[A-Za-z0-9_-]{20,200}$/.test(k)) return reply.code(400).send({ erro: 'Chave do Brevo inválida (começa com xkeysib-).' });
+      await segredos.gravar('BREVO_CHAVE', k, req.usuario);
+    }
+    for (const k of ['remetente', 'responderPara']) if (b[k] && !email.emailOk(b[k])) return reply.code(400).send({ erro: 'E-mail inválido.' });
+    const novo = {
+      ativo: !!b.ativo, remetente: String(b.remetente || '').trim(), nomeRemetente: String(b.nomeRemetente || '').trim().slice(0, 100),
+      responderPara: String(b.responderPara || '').trim(), recibo: !!b.recibo, contrato: !!b.contrato, nota: !!b.nota, senha: !!b.senha,
+    };
+    await store.gravar('config', 'clinica', (a) => ({ ...(a || {}), email: novo }), { usuario: req.usuario, ip: req.ip, acao: 'configurou os e-mails' });
+    return { ok: true };
+  });
+  app.post('/api/admin/email/teste', { preHandler: soAdmin, config: { rateLimit: { max: 5, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const para = String(req.body?.para || '').trim();
+    try {
+      await email.enviar({ para, assunto: 'Teste de e-mail do sistema', html: email.moldura(store.config(), 'Tudo certo!', '<p>Se você recebeu esta mensagem, os e-mails automáticos estão funcionando.</p>') });
+      return { ok: true };
+    } catch (e) { return reply.code(e.status || 502).send({ erro: e.message }); }
+  });
+
+  // ---------- esqueci minha senha (equipe) ----------
+  // Resposta sempre igual, exista ou não o login (não revela quem tem acesso). O link vale 30 minutos e uma vez.
+  const limite = { config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } };
+  app.get('/api/publico/senha/disponivel', async () => ({ ok: !!(email.conf().ativo && email.conf().senha && await segredos.ler('BREVO_CHAVE')) }));
+  app.post('/api/publico/senha/esqueci', limite, async (req) => {
+    const resposta = { ok: true, msg: 'Se o login existir e tiver e-mail cadastrado na equipe, enviamos um link para criar uma senha nova. Ele vale 30 minutos.' };
+    const c = email.conf();
+    if (!c.ativo || !c.senha) return resposta;
+    const login = String(req.body?.login || '').trim().toLowerCase().slice(0, 80);
+    if (!login) return resposta;
+    const { rows } = await db.query('select id, nome, membro_id, ativo from usuarios where lower(login) = $1', [login]);
+    const u = rows[0];
+    if (!u || !u.ativo) return resposta;
+    const m = (store.config().profissionais || []).find((p) => p.id === u.membro_id && p.ativo !== false);
+    if (!m || !email.emailOk(m.email)) return resposta;
+    const tk = token(32);
+    await db.query("delete from docs where col = '_senha' and data->>'userId' = $1", [u.id]);
+    await db.query("insert into docs (col, id, data) values ('_senha', $1, $2::jsonb)", [sha256(tk).slice(0, 64), JSON.stringify({ userId: u.id, expira: Date.now() + 30 * 60e3 })]);
+    const link = `${urlBase(req, cfg)}/entrar?redefinir=${tk}`;
+    try {
+      await email.enviar({ para: m.email, nomePara: u.nome, assunto: 'Criar uma senha nova', html: email.moldura(store.config(), 'Criar uma senha nova', `<p>Olá, ${esc(u.nome.split(' ')[0])}! Recebemos um pedido para criar uma senha nova no sistema da clínica.</p><p><a href="${esc(link)}" style="display:inline-block;background:#101B39;color:#E7D3A0;padding:12px 18px;border-radius:6px;text-decoration:none">Criar senha nova</a></p><p style="font-size:12px;color:#6b6b6b">O link vale 30 minutos. Se não foi você, ignore este e-mail: sua senha atual continua valendo.</p>`) });
+      await store.registrar({ usuario: { id: u.id, nome: u.nome }, acao: 'pediu link para criar senha nova', ip: req.ip });
+    } catch (e) { req.log.error(e); }
+    return resposta;
+  });
+  app.post('/api/publico/senha/redefinir', limite, async (req, reply) => {
+    const tk = String(req.body?.token || '');
+    const nova = String(req.body?.nova || '');
+    if (!/^[A-Za-z0-9_-]{30,80}$/.test(tk)) return reply.code(400).send({ erro: 'Link inválido ou vencido. Peça outro.' });
+    const id = sha256(tk).slice(0, 64);
+    const { rows } = await db.query("select data from docs where col = '_senha' and id = $1", [id]);
+    const d = rows[0]?.data;
+    if (!d || d.expira < Date.now()) return reply.code(400).send({ erro: 'Link inválido ou vencido. Peça outro.' });
+    const fraca = senhaFraca(nova);
+    if (fraca) return reply.code(400).send({ erro: fraca });
+    const apagou = await db.query("delete from docs where col = '_senha' and id = $1 returning id", [id]);
+    if (!apagou.rows.length) return reply.code(400).send({ erro: 'Link inválido ou vencido. Peça outro.' });
+    await db.query('update usuarios set senha_hash = $1, trocar_senha = false, falhas = 0, bloqueado_ate = null where id = $2', [await gerarHash(nova), d.userId]);
+    await db.query('delete from sessoes where usuario_id = $1', [d.userId]); // sai de todos os aparelhos
+    await store.registrar({ usuario: { id: d.userId, nome: 'Equipe' }, acao: 'criou senha nova pelo link do e-mail', ip: req.ip });
+    return { ok: true };
+  });
+}

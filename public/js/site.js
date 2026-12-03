@@ -9,6 +9,10 @@
   const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
   const fmtData = (ymd) => { const [a, m, d] = ymd.split("-").map(Number); const dt = new Date(a, m - 1, d); return `${DIAS[dt.getDay()].toLowerCase()}, ${d} de ${MESES[m - 1]}`; };
   const soDig = (s) => String(s || "").replace(/\D/g, "");
+  // Campanha do link (utm_source, utm_campaign…): guardada na visita e enviada junto com a compra.
+  const UTM_K = ["source", "medium", "campaign", "content"];
+  try { const q = new URLSearchParams(location.search); const u = {}; UTM_K.forEach((k) => { const v = q.get("utm_" + k); if (v) u[k] = v.slice(0, 80); }); if (!u.source && q.get("fbclid")) u.source = "facebook/instagram"; if (!u.source && q.get("gclid")) u.source = "google ads"; if (Object.keys(u).length) sessionStorage.setItem("sl_utm", JSON.stringify(u)); } catch (e) { /* segue */ }
+  const lerUtm = () => { try { return JSON.parse(sessionStorage.getItem("sl_utm") || "{}"); } catch (e) { return {}; } };
   const ICONE_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   async function api(metodo, url, corpo) {
@@ -271,7 +275,7 @@
       if (!$("#aceite").checked) { el.textContent = "Marque que aceita os termos para continuar."; el.hidden = false; return; }
       b.disabled = true; b.textContent = "Abrindo o pagamento…";
       try {
-        const r = await api("POST", "/api/publico/site/pedido", { ...d, itens: carrinho, forma, horario: compra.horario, aceite: true });
+        const r = await api("POST", "/api/publico/site/pedido", { ...d, itens: carrinho, forma, horario: compra.horario, aceite: true, utm: lerUtm() });
         try { localStorage.setItem("sl_ultimo_pedido", r.token); } catch { /* ignore */ }
         carrinho = []; guardar();
         location.href = r.url;

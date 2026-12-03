@@ -1,5 +1,6 @@
 // Monta o servidor web: segurança, login, API e as telas (pasta public/).
 import path from 'node:path';
+import net from 'node:net';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import compress from '@fastify/compress';
@@ -21,9 +22,17 @@ import rotasMercadoPago from './routes/mercadopago.js';
 import rotasNotas from './routes/notas.js';
 import rotasSite from './routes/site.js';
 import rotasFotos from './routes/fotos.js';
+import rotasArquivos from './routes/arquivos.js';
 import rotasContratosArquivos from './routes/contratosArquivos.js';
 import rotasPaginas, { NAO_INDEXAR } from './paginas.js';
 import { criarSegredos } from './segredos.js';
+import { criarAvisos } from './avisos.js';
+import { criarEmail } from './email.js';
+import rotasEmail from './email.js';
+import rotasMissoes from './routes/missoes.js';
+import rotasEquipe from './routes/equipe.js';
+import rotasMeta from './meta.js';
+import rotasMpPoint, { criarMpPoint } from './mpPoint.js';
 
 // Rotas da API que não exigem login.
 const PUBLICAS = ['/api/estado', '/api/configurar', '/api/entrar', '/api/sair', '/api/publico/', '/api/webhooks/', '/api/saude'];
@@ -43,12 +52,31 @@ export async function criarApp(cfg) {
     }
   }
 
-  const app = Fastify({ logger: cfg.logger, bodyLimit: 5 * 1024 * 1024, trustProxy: cfg.trustProxy });
+  // Atrás do proxy da hospedagem, confia só no último salto (o próprio proxy). Com "confiar em todos",
+  // qualquer pessoa mandava um X-Forwarded-For inventado e escapava do limite de tentativas.
+  // Emergência (variável RESETAR_2FA no painel da hospedagem): desliga a verificação em 2 etapas
+  // de um login, para quem perdeu o celular. Depois de entrar, apague a variável.
+  if (cfg.resetar2fa) {
+    const r = await db.query('update usuarios set totp_segredo = null, totp_pendente = null, totp_ultimo = -1 where login = $1 returning id', [String(cfg.resetar2fa).trim().toLowerCase()]);
+    if (r.rows.length) console.log(`\n  Verificação em 2 etapas desligada para "${cfg.resetar2fa}". Apague a variável RESETAR_2FA.\n`);
+  }
+
+  const app = Fastify({ logger: cfg.logger, bodyLimit: 5 * 1024 * 1024, trustProxy: cfg.trustProxy ? (addr, i) => i === 0 : false });
   app.decorate('db', db);
   app.decorate('store', store);
   app.decorateRequest('usuario', null);
   const pararAgendador = cfg.dataDir === 'memory://' ? () => {} : iniciarAgendador(db, cfg, console);
   app.addHook('onClose', async () => { pararAgendador(); await db.close(); });
+
+  // IP real de quem acessa. O Render fica atrás da Cloudflare, que grava o IP verdadeiro em
+  // CF-Connecting-IP (e substitui o que o navegador mandar). Esse é o IP usado no limite de
+  // tentativas e no histórico.
+  if (cfg.trustProxy) {
+    app.addHook('onRequest', async (req) => {
+      const cf = String(req.headers['cf-connecting-ip'] || '').trim();
+      if (cf && net.isIP(cf)) req.raw.headers['x-forwarded-for'] = cf;
+    });
+  }
 
   // Atrás do proxy com HTTPS, quem chegar por http:// é mandado para https://.
   if (cfg.trustProxy && cfg.publicUrl.startsWith('https://')) {
@@ -69,7 +97,11 @@ export async function criarApp(cfg) {
   // Compacta as respostas (os dados da clínica chegam a dezenas de MB sem isso). O ao vivo (SSE) fica de fora.
   await app.register(compress, { global: true, threshold: 2048, encodings: ['br', 'gzip', 'deflate'], brotliOptions: { params: { 1: 4 } } });
   await app.register(cookie);
-  await app.register(rateLimit, { global: false });
+  // Limite geral na API (por IP): uso normal fica muito abaixo; rotas sensíveis têm limites próprios menores.
+  await app.register(rateLimit, {
+    global: true, max: 600, timeWindow: '1 minute',
+    allowList: (req) => !req.url.startsWith('/api/') || req.url.startsWith('/api/ao-vivo'),
+  });
   await app.register(helmet, {
     contentSecurityPolicy: {
       directives: {
@@ -137,6 +169,9 @@ export async function criarApp(cfg) {
   const segredos = criarSegredos(db, cfg);
   app.decorate('segredos', segredos);
   const ctx = { db, cfg, store, segredos, site: {} };
+  ctx.avisos = criarAvisos(ctx);
+  ctx.email = criarEmail(ctx);
+  ctx.mpPoint = criarMpPoint(ctx);
   await app.register(rotasAuth, ctx);
   await app.register(rotasDados, ctx);
   await app.register(rotasIntegracoes, ctx);
@@ -145,8 +180,21 @@ export async function criarApp(cfg) {
   app.decorate('rodadaPedidosSite', () => ctx.site.rodada());
   await app.register(async (sub) => rotasNotas(sub, ctx));
   await app.register(async (sub) => rotasFotos(sub, ctx));
+  await app.register(async (sub) => rotasArquivos(sub, ctx));
   await app.register(async (sub) => rotasContratosArquivos(sub, ctx));
   await app.register(async (sub) => { await rotasAdmin(sub, ctx); await rotasMigracao(sub, ctx); });
+  await app.register(async (sub) => rotasMissoes(sub, ctx));
+  await app.register(async (sub) => rotasEquipe(sub, ctx));
+  await app.register(async (sub) => rotasEmail(sub, ctx));
+  await app.register(async (sub) => rotasMeta(sub, ctx));
+  await app.register(async (sub) => rotasMpPoint(sub, ctx));
+  app.decorate('rodadaMissoes', () => ctx.rodadaMissoes());
+  // Rotinas e missões automáticas: confere a cada 15 minutos (e logo depois de ligar).
+  if (cfg.dataDir !== 'memory://') {
+    const rodar = () => ctx.rodadaMissoes().catch((e) => console.error('missões', e?.message || e));
+    const t1 = setTimeout(rodar, 30000); const t2 = setInterval(rodar, 15 * 60 * 1000);
+    app.addHook('onClose', async () => { clearTimeout(t1); clearInterval(t2); });
+  }
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.
   app.addHook('onSend', async (req, reply, payload) => {
@@ -162,6 +210,7 @@ export async function criarApp(cfg) {
   app.get('/sistema', (req, reply) => reply.sendFile('index.html'));
   app.get('/index.html', (req, reply) => reply.redirect('/sistema'));
   app.get('/assinar/:token', (req, reply) => reply.sendFile('assinar.html'));
+  app.get('/resumo/:token', (req, reply) => reply.sendFile('resumo.html'));
   app.get('/entrar', (req, reply) => reply.sendFile('entrar.html'));
 
   return app;

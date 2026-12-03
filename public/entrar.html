@@ -19,8 +19,9 @@
     <div style="display:flex;flex-direction:column;gap:12px">
       <label>Usuário<input type="text" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
       <label>Senha<input type="password" name="senha" autocomplete="current-password" required></label>
+      <label id="lbCodigo2" hidden>Código do aplicativo (6 números)<input type="text" name="codigo" inputmode="numeric" autocomplete="one-time-code" maxlength="7" pattern="[0-9 ]*" placeholder="abra o aplicativo autenticador no celular"></label>
       <button class="btn primary" type="submit">Entrar</button>
-      <p class="muted" style="font-size:.85rem">Esqueceu a senha? Peça à administração da clínica para gerar uma nova.</p>
+      <p class="muted" style="font-size:.85rem" id="pEsqueci">Esqueceu a senha? Peça à administração da clínica para gerar uma nova.</p>
     </div>
   </form>
 
@@ -45,6 +46,24 @@
       <label>Nova senha (mínimo 8 caracteres)<input type="password" name="nova" autocomplete="new-password" minlength="8" required></label>
       <label>Repita a nova senha<input type="password" name="conf" autocomplete="new-password" required></label>
       <button class="btn primary" type="submit">Salvar e continuar</button>
+    </div>
+  </form>
+  <form id="fEsqueci" hidden>
+    <h1 style="font-size:1.3rem;margin-bottom:6px">Esqueci minha senha</h1>
+    <p class="muted" style="margin-bottom:12px">Digite seu usuário. Se ele tiver e-mail cadastrado na equipe, mandamos um link para criar uma senha nova.</p>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <label>Usuário<input type="text" name="login" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <button class="btn primary" type="submit">Enviar link</button>
+      <a href="/entrar" class="muted" style="font-size:.85rem">Voltar para entrar</a>
+    </div>
+  </form>
+
+  <form id="fRedefinir" hidden>
+    <h1 style="font-size:1.3rem;margin-bottom:6px">Criar senha nova</h1>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <label>Nova senha (mínimo 8 caracteres)<input type="password" name="nova" autocomplete="new-password" minlength="8" required></label>
+      <label>Repita a nova senha<input type="password" name="conf" autocomplete="new-password" required></label>
+      <button class="btn primary" type="submit">Salvar senha</button>
     </div>
   </form>
 </main>

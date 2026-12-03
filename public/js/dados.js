@@ -100,6 +100,8 @@
     f.addEventListener("doc", (ev) => { marcarSinal(); try { const { col, id, data } = JSON.parse(ev.data); aplicar(col, id, data); } catch (e) { /* ignora */ } });
     f.addEventListener("recarregar", () => { marcarSinal(); carregarTudo().catch(() => {}); });
     f.addEventListener("sinal", marcarSinal);
+    // Aviso para esta pessoa (missão nova, cliente chegou…): a tela mostra na hora.
+    f.addEventListener("aviso", (ev) => { marcarSinal(); try { window.dispatchEvent(new CustomEvent("sl-aviso", { detail: JSON.parse(ev.data) })); } catch (e) { /* ignora */ } });
     f.addEventListener("ola", (ev) => {
       marcarSinal();
       try {

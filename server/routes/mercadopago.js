@@ -49,8 +49,13 @@ export default async function rotasMercadoPago(app, ctx) {
     let aplicado = false;
     await store.gravar('pagamentos', pagamentoId, (p) => {
       if (!p || p.status === 'pago' || p.status === 'validado' || p.status === 'cancelado') return p;
-      aplicado = true;
       const recebido = arred(pay.transaction_amount);
+      // Pagamento menor que a parcela (ou em outra moeda) não dá baixa: fica marcado para a equipe conferir.
+      if ((pay.currency_id && pay.currency_id !== 'BRL') || recebido + 0.01 < arred(p.valor)) {
+        if (p.divergenciaGateway?.cobrancaId === String(pay.id)) return p;
+        return { ...p, divergenciaGateway: { provedor: 'mercadopago', cobrancaId: String(pay.id), valor: recebido, moeda: pay.currency_id || '', em: new Date().toISOString() } };
+      }
+      aplicado = true;
       const liquido = pay.transaction_details?.net_received_amount;
       const forma = p.formaPrevista === 'recorrente' && pay.payment_type_id === 'credit_card' ? 'recorrente' : (FORMA_MP[pay.payment_type_id] || p.forma || p.formaPrevista || 'pix');
       return {
@@ -143,7 +148,8 @@ export default async function rotasMercadoPago(app, ctx) {
             { usuario: { id: null, nome: 'Mercado Pago' }, acao: `cobrança recorrente: ${a.status}` });
         }
         r = { resultado: `assinatura ${a.status}` };
-      } else r = { resultado: `ignorado (${tipo || 'sem tipo'})` };
+      } else if (tipo === 'order' && ctx.mpPoint) r = await ctx.mpPoint.processarOrdem(id); // maquininha Point
+      else r = { resultado: `ignorado (${tipo || 'sem tipo'})` };
       await registrarEvento(true, r.resultado, b, cab);
       return { ok: true, ...r };
     } catch (e) {

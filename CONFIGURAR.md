@@ -140,3 +140,17 @@ Na ficha da cliente (aba Resumo), a administração tem o quadro **Privacidade (
 - Senhas fáceis (só números, "senha123", nome da clínica…) são recusadas.
 - Depois de 5 senhas erradas, o login fica bloqueado por 15 minutos.
 - Tudo o que é feito fica no **Histórico de alterações** (Configurações → Segurança).
+
+## 6. Missões, avisos no celular e integrações novas (dezembro/2026)
+
+Tudo fica em **Configurações → Integrações** (só a administração vê) e em **Dia a dia → Missões**.
+
+- **Missões**: a gerência (e quem tiver o módulo "Missões" em Equipe e acesso) cria missões para uma pessoa, várias ou uma função inteira. Cada pessoa vê só as dela e registra o despacho: resolvido, em parte, fica para amanhã, preciso de ajuda ou não se aplica. Na aba **Rotinas e automáticas** ficam as missões que se repetem (ex.: checklist de abertura) e as automáticas (parcela atrasada, pacote sem 1ª sessão, lead sem contato, NPS baixo, estoque mínimo). As automáticas só olham o que acontecer depois de ligadas.
+- **Notificações no celular**: cada pessoa ativa em **Minha conta → Notificações neste aparelho**. No iPhone, primeiro Compartilhar → Adicionar à Tela de Início, depois abra pelo ícone e ative.
+- **Agenda no celular**: em Minha conta, **Gerar link** e adicionar no Google Agenda (Outras agendas → Do URL) ou no calendário do iPhone. Mostra só as iniciais da cliente.
+- **E-mails (Brevo)**: conta grátis em brevo.com (300 e-mails/dia). Cadastre o remetente, coloque no Registro.br os registros DNS (DKIM) que o Brevo mostrar, gere a chave da API e cole no cartão "E-mails automáticos". Liga recibo, contrato assinado, nota fiscal e "Esqueci minha senha" (precisa do e-mail da pessoa em Equipe).
+- **Avaliações no Google**: cole o link de "Pedir avaliações" do Perfil da Empresa. O Painel mostra as clientes atendidas hoje e ontem com o botão de WhatsApp.
+- **Instagram/Facebook (Meta)**: em developers.facebook.com crie um app, em Webhooks assine o campo `leadgen` da Página com o endereço e o token mostrados no cartão, e cole a chave secreta do app e o token da Página (permissão `leads_retrieval`). Opcional: ID e token do conjunto de dados de CRM para avisar a Meta das compras.
+- **Maquininha Point**: com o Mercado Pago ligado, toque em "Procurar maquininhas" e escolha. Nos Webhooks do painel do Mercado Pago, marque também o evento **Order (Mercado Pago)** no mesmo endereço dos pagamentos.
+- **Conciliação**: Financeiro → Contas e extrato, no fim da página: escolha o extrato OFX do banco e confirme cada lançamento.
+- **Pix Automático**: o Mercado Pago não oferece pela API; seria preciso outro intermediador (ex.: Asaas).

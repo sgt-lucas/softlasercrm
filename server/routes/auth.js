@@ -1,7 +1,9 @@
 // Login, primeiro acesso (criar a administração), sair e trocar senha.
 import {
   gerarHash, conferirSenha, criarSessao, gravarCookie, COOKIE, sha256, novoId, senhaFraca,
+  novoSegredoTotp, conferirTotp,
 } from '../seguranca.js';
+import QRCode from 'qrcode';
 import crypto from 'node:crypto';
 import { papelDoUsuario } from '../permissions.js';
 
@@ -16,11 +18,11 @@ export const normalizarLogin = (s) => String(s || '').trim().toLowerCase();
 export function perfilPublico(u, config) {
   return {
     id: u.id, nome: u.nome, login: u.login, isOwner: !!u.is_owner, membroId: u.membro_id || null,
-    papel: papelDoUsuario(u, config), trocarSenha: !!u.trocar_senha,
+    papel: papelDoUsuario(u, config), trocarSenha: !!u.trocar_senha, doisFatores: !!u.totp_segredo,
   };
 }
 
-export default async function rotasAuth(app, { db, cfg, store }) {
+export default async function rotasAuth(app, { db, cfg, store, segredos }) {
   const limiteLogin = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
 
   app.get('/api/estado', async () => {
@@ -56,7 +58,7 @@ export default async function rotasAuth(app, { db, cfg, store }) {
   });
 
   app.post('/api/entrar', limiteLogin, async (req, reply) => {
-    const { login, senha } = req.body || {};
+    const { login, senha, codigo } = req.body || {};
     const { rows } = await db.query('select * from usuarios where login = $1', [normalizarLogin(login)]);
     const u = rows[0];
     const negar = () => reply.code(401).send({ erro: 'Usuário ou senha incorretos.' });
@@ -74,7 +76,21 @@ export default async function rotasAuth(app, { db, cfg, store }) {
     if (!u.ativo || !papelDoUsuario(u, store.config())) {
       return reply.code(403).send({ erro: 'Seu acesso está desativado. Fale com a administração da clínica.' });
     }
-    await db.query('update usuarios set falhas = 0, bloqueado_ate = null, ultimo_login = now() where id = $1', [u.id]);
+    // Verificação em 2 etapas: com a senha certa, pede o código do aplicativo do celular.
+    let passo = null;
+    if (u.totp_segredo) {
+      if (!String(codigo || '').trim()) return { ok: false, precisaCodigo: true };
+      passo = conferirTotp(segredos.decifrar(u.totp_segredo), codigo, Number(u.totp_ultimo ?? -1));
+      if (passo === null) {
+        const falhas = u.falhas + 1;
+        await db.query('update usuarios set falhas = $1, bloqueado_ate = $2 where id = $3',
+          [falhas >= 5 ? 0 : falhas, falhas >= 5 ? new Date(Date.now() + 15 * 60e3) : null, u.id]);
+        await store.registrar({ usuario: u, acao: 'errou o código de 2 etapas', ip: req.ip });
+        return reply.code(401).send({ erro: 'Código incorreto ou vencido. Confira o código atual no aplicativo.', precisaCodigo: true });
+      }
+    }
+    await db.query('update usuarios set falhas = 0, bloqueado_ate = null, ultimo_login = now()' + (passo !== null ? ', totp_ultimo = $2' : '') + ' where id = $1',
+      passo !== null ? [u.id, passo] : [u.id]);
     await store.registrar({ usuario: u, acao: 'entrou', ip: req.ip });
     const s = await criarSessao(db, cfg, u.id, req);
     gravarCookie(reply, cfg, s.token, s.expira);
@@ -101,6 +117,42 @@ export default async function rotasAuth(app, { db, cfg, store }) {
     // Encerra as outras sessões abertas desse login.
     await db.query('delete from sessoes where usuario_id = $1 and token_hash <> $2', [u.id, u.token_hash]);
     await store.registrar({ usuario: u, acao: 'trocou a senha', ip: req.ip });
+    return { ok: true };
+  });
+
+  // ---------- Verificação em 2 etapas (cada pessoa liga na própria conta) ----------
+  // 1) iniciar: confere a senha e devolve o QR code para o aplicativo; 2) ativar: confere o primeiro código.
+  app.post('/api/eu/2fa/iniciar', limiteLogin, async (req, reply) => {
+    const u = req.usuario;
+    if (!(await conferirSenha(req.body?.senha, u.senha_hash))) return reply.code(400).send({ erro: 'A senha não confere.' });
+    const segredo = novoSegredoTotp();
+    await db.query('update usuarios set totp_pendente = $1 where id = $2', [segredos.cifrar(segredo), u.id]);
+    const emissor = (store.config().nome || 'Soft Laser').replace(/[:]/g, '');
+    const uri = `otpauth://totp/${encodeURIComponent(emissor)}:${encodeURIComponent(u.login)}?secret=${segredo}&issuer=${encodeURIComponent(emissor)}&algorithm=SHA1&digits=6&period=30`;
+    const qr = await QRCode.toDataURL(uri, { margin: 1, width: 220 });
+    return { ok: true, segredo: segredo.replace(/(.{4})/g, '$1 ').trim(), qr };
+  });
+
+  app.post('/api/eu/2fa/ativar', limiteLogin, async (req, reply) => {
+    const { rows } = await db.query('select totp_pendente from usuarios where id = $1', [req.usuario.id]);
+    const segredo = rows[0]?.totp_pendente ? segredos.decifrar(rows[0].totp_pendente) : '';
+    if (!segredo) return reply.code(400).send({ erro: 'Comece de novo: leia o QR code no aplicativo.' });
+    const passo = conferirTotp(segredo, req.body?.codigo);
+    if (passo === null) return reply.code(400).send({ erro: 'Código incorreto. Confira se o relógio do celular está certo e digite o código atual.' });
+    await db.query('update usuarios set totp_segredo = totp_pendente, totp_pendente = null, totp_ultimo = $1 where id = $2', [passo, req.usuario.id]);
+    // Encerra as outras sessões: dali em diante, só entra quem tiver o celular.
+    await db.query('delete from sessoes where usuario_id = $1 and token_hash <> $2', [req.usuario.id, req.usuario.token_hash]);
+    await store.registrar({ usuario: req.usuario, acao: 'ligou a verificação em 2 etapas', ip: req.ip });
+    return { ok: true };
+  });
+
+  app.post('/api/eu/2fa/desligar', limiteLogin, async (req, reply) => {
+    const u = req.usuario;
+    if (!u.totp_segredo) return { ok: true };
+    if (!(await conferirSenha(req.body?.senha, u.senha_hash))) return reply.code(400).send({ erro: 'A senha não confere.' });
+    if (conferirTotp(segredos.decifrar(u.totp_segredo), req.body?.codigo) === null) return reply.code(400).send({ erro: 'Código incorreto.' });
+    await db.query('update usuarios set totp_segredo = null, totp_pendente = null, totp_ultimo = -1 where id = $1', [u.id]);
+    await store.registrar({ usuario: u, acao: 'desligou a verificação em 2 etapas', ip: req.ip });
     return { ok: true };
   });
 }
