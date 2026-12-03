@@ -5,6 +5,8 @@ import {
 import { Readable } from 'node:stream';
 import { idValido, mesclar } from '../store.js';
 
+// Coleções com o conteúdo de imagens e arquivos: nunca vão no carregamento geral.
+const BINARIOS = ['fotosArquivos', 'arquivosDados', 'assinaturasSessao'];
 const objeto = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
 export default async function rotasDados(app, { store, cfg }) {
@@ -31,7 +33,7 @@ export default async function rotasDados(app, { store, cfg }) {
       yield `{"config":${JSON.stringify(temConfig ? config : null)},"colecoes":{`;
       let primeira = true;
       for (const col of Object.keys(COLECOES)) {
-        if (col === 'config' || col === 'fotosArquivos') continue; // imagens vêm uma a uma por /api/fotos
+        if (col === 'config' || BINARIOS.includes(col)) continue; // imagens e arquivos vêm um a um pelas rotas próprias
         yield `${primeira ? '' : ','}${JSON.stringify(col)}:[`;
         primeira = false;
         if (podeLer(col, papel, config)) {

@@ -13,7 +13,7 @@ const PAGINAS = {
   '/privacidade': { titulo: (n) => `Política de privacidade · ${n}`, desc: 'Como a clínica trata os seus dados pessoais, conforme a LGPD.' },
 };
 // Áreas que não devem aparecer no Google.
-export const NAO_INDEXAR = ['/sistema', '/entrar', '/assinar/', '/pedido/', '/api/'];
+export const NAO_INDEXAR = ['/sistema', '/entrar', '/assinar/', '/resumo/', '/pedido/', '/api/'];
 
 export default async function rotasPaginas(app, { cfg, store }) {
   const modelo = fs.readFileSync(path.join(ROOT, 'public', 'site.html'), 'utf8');

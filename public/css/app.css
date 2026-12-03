@@ -391,3 +391,20 @@ button.chip.on{background:var(--accent-weak);border-color:var(--accent);color:va
 .card.miss{padding-top:12px;padding-bottom:12px}
 .card.miss-venc{border-left:3px solid var(--bad)}
 .toast b{display:inline}
+/* Rodada SPA: alertas na agenda, ficha técnica da sessão, documentos da cliente */
+.tg{display:inline-flex;align-items:center;justify-content:center;min-width:16px;height:16px;padding:0 3px;margin-left:4px;border-radius:5px;font:700 .66rem/1 Inter,system-ui,sans-serif;font-style:normal;vertical-align:1px}
+.tg-bad{background:var(--bad);color:#fff}.tg-warn{background:var(--warn);color:#fff}.tg-info{background:var(--info-weak);color:var(--info);border:1px solid color-mix(in srgb,var(--info) 35%,transparent)}
+.params-sub td{border-top:0;padding-top:0}
+.pf-row{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:8px;padding-bottom:6px}
+.pf{display:flex;flex-direction:column;gap:2px;font-size:.74rem;color:var(--muted)}.pf select{font-size:.82rem;padding:4px 6px}
+@media(max-width:640px){.pf-row{grid-template-columns:1fr 1fr}}
+canvas.sig-sm{max-height:140px}
+.ag-prox{display:inline-flex;align-items:center;gap:4px;font-size:.82rem;color:var(--muted);flex-wrap:wrap}
+.faixa-abertos{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.rx-row,.rx-head{display:grid;grid-template-columns:minmax(140px,2fr) minmax(90px,1fr) minmax(160px,2.5fr) 70px 34px;gap:6px;margin-bottom:6px;align-items:center}
+.rx-head{font-size:.74rem;color:var(--muted);margin-bottom:2px}
+@media(max-width:640px){.rx-row{grid-template-columns:1fr 1fr}.rx-head{display:none}}
+.com-card{border-left:3px solid var(--accent)}
+.com-card .li small{white-space:pre-wrap}
+.com-card{padding:10px 12px;margin-top:8px;border-radius:8px;background:var(--surface-2,rgba(0,0,0,.03))}
+.com-card.novo{border-left-color:var(--gold,#c9a227)}

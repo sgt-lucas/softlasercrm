@@ -40,6 +40,7 @@ export default async function rotasFotos(app, { db, store }) {
       momento: MOMENTOS.includes(b.momento) ? b.momento : 'durante',
       sessao: Number.isInteger(+b.sessao) && +b.sessao > 0 && +b.sessao < 100 ? +b.sessao : null,
       legenda: texto(b.legenda, 200),
+      pasta: texto(b.pasta, 60),
       tipo: m[1], bytes: bytes.length,
       largura: Math.min(10000, Math.max(0, +b.largura || 0)), altura: Math.min(10000, Math.max(0, +b.altura || 0)),
       criadoEm: new Date().toISOString(), criadoPor: req.usuario.nome,
@@ -72,6 +73,7 @@ export default async function rotasFotos(app, { db, store }) {
     if (MOMENTOS.includes(b.momento)) mud.momento = b.momento;
     if ('sessao' in b) mud.sessao = Number.isInteger(+b.sessao) && +b.sessao > 0 && +b.sessao < 100 ? +b.sessao : null;
     if ('legenda' in b) mud.legenda = texto(b.legenda, 200);
+    if ('pasta' in b) mud.pasta = texto(b.pasta, 60);
     await store.gravar('fotos', req.params.id, (a) => ({ ...a, ...mud }), { usuario: req.usuario, ip: req.ip, acao: 'editou dados da foto' });
     return { ok: true };
   });

@@ -49,6 +49,17 @@ export const COLECOES = {
   rotinas:       { ler: ['missoes'], escrever: ['missoes'] },
   procedimentos: { ler: TODOS, escrever: ['missoes'] },
   conciliacao:   { ler: ['financeiro'], escrever: ['financeiro'] },
+  // Arquivos da cliente: o conteúdo só passa pelas rotas de /api/arquivos; aqui ficam os dados (nome, pasta).
+  arquivos:      { ler: ['clientes'], escrever: [] },
+  arquivosDados: { ler: SO_ADMIN, escrever: SO_ADMIN },
+  assinaturasSessao: { ler: SO_ADMIN, escrever: SO_ADMIN },
+  // Receituário e declaração de comparecimento: prontuário (dados de saúde), só quem tem o módulo anamnese.
+  prontuario:    { ler: ['anamnese'], escrever: ['anamnese'] },
+  // Entradas que não são venda (aporte de sócio, empréstimo, rendimento).
+  receitas:      { ler: ['financeiro'], escrever: ['financeiro'] },
+  // Comunicados para a equipe: todos leem; quem cuida da gestão escreve. A leitura de cada pessoa fica à parte.
+  comunicados:   { ler: TODOS, escrever: ['financeiro', 'config'] },
+  comunicadosLidos: { ler: TODOS, escrever: TODOS, soCriar: true },
 };
 
 // Documento visível para esta pessoa (coleções com linha: true).
