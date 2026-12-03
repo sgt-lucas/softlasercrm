@@ -62,7 +62,11 @@ export function lerConfig(over = {}) {
       mp_token: e.MERCADOPAGO_ACCESS_TOKEN || '',
       mp_webhook_segredo: e.MERCADOPAGO_WEBHOOK_SECRET || '',
       nfse_token: e.NFSE_TOKEN || '',
+      ANTHROPIC_API_KEY: e.ANTHROPIC_API_KEY || '',
+      WHATSAPP_TOKEN: e.WHATSAPP_TOKEN || '',
+      WHATSAPP_APP_SECRET: e.WHATSAPP_APP_SECRET || '',
     },
+    anthropicBase: over.anthropicBase ?? null, // só para testes automáticos
     nfseBase: over.nfseBase ?? null, // só para testes automáticos
     mpBase: over.mpBase ?? e.MERCADOPAGO_API ?? 'https://api.mercadopago.com',
     versao: e.RENDER_GIT_COMMIT?.slice(0, 7) || e.VERSAO || 'local',

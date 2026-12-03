@@ -154,3 +154,45 @@ Tudo fica em **Configurações → Integrações** (só a administração vê) e
 - **Maquininha Point**: com o Mercado Pago ligado, toque em "Procurar maquininhas" e escolha. Nos Webhooks do painel do Mercado Pago, marque também o evento **Order (Mercado Pago)** no mesmo endereço dos pagamentos.
 - **Conciliação**: Financeiro → Contas e extrato, no fim da página: escolha o extrato OFX do banco e confirme cada lançamento.
 - **Pix Automático**: o Mercado Pago não oferece pela API; seria preciso outro intermediador (ex.: Asaas).
+
+## 7. Robô do WhatsApp (atendimento automático)
+
+O robô atende no WhatsApp oficial da clínica (API da Meta) com IA da Anthropic (modelo Claude Haiku 5.5, o econômico). Ele tira dúvidas pela base de conhecimento, passa preços da tabela, mostra horários livres, agenda avaliação ou sessão de pacote, remarca, reenvia o link de pagamento do Mercado Pago e chama a equipe quando precisa. A equipe acompanha e responde em **Dia a dia → Conversas**.
+
+**Travas de segurança:** o robô só usa funções do servidor que conferem quem é a pessoa pelo número do WhatsApp (nunca pelo que ela digita). Ele não vê dados de outra cliente, não cria desconto e não muda preço. Questão de saúde, reclamação, reembolso e negociação vão sempre para a equipe. Há teto de gasto por mês (padrão R$ 50) e limite de mensagens por pessoa por dia.
+
+### Passo 1: conta na Anthropic (a IA)
+
+1. Crie a conta em **console.anthropic.com** com o e-mail da clínica.
+2. Em **Billing**, coloque crédito pré-pago (US$ 5 a 10 dão para começar) e, em **Limits**, um limite mensal de gasto (ex.: US$ 15). É uma segunda trava, além do teto do sistema.
+3. Em **API Keys → Create Key**, crie a chave e cole em **Configurações → Integrações → Robô do WhatsApp → Chave da Anthropic**.
+4. Já dá para testar: **Dia a dia → Conversas → Testar o robô**. Nada é gravado no teste.
+
+### Passo 2: WhatsApp na Meta
+
+> **Sobre o número:** pela API oficial direta, o número **não pode estar em uso** no app WhatsApp (nem no Business). As opções: (a) usar um número novo só para a API; (b) apagar a conta do app no número atual e cadastrar na API (o histórico do app fica só no celular); (c) manter o app e a API no mesmo número ("coexistência"), o que hoje só é feito por um parceiro oficial da Meta (360dialog, Zenvia etc.), com mensalidade dele.
+
+1. Em **business.facebook.com**, use (ou crie) o portfólio empresarial da Soft Laser e faça a **verificação da empresa** com o CNPJ (Central de Segurança).
+2. Em **developers.facebook.com → Meus apps**, crie um app do tipo **Empresa** (ou use o mesmo app dos leads da Meta) e adicione o produto **WhatsApp**.
+3. Em **WhatsApp → Configuração da API**, adicione o número de telefone da clínica e confirme pelo código SMS. Copie o **ID do número de telefone** e cole no cartão do robô.
+4. **Token permanente:** em business.facebook.com → Configurações do negócio → **Usuários do sistema** → Adicionar (administrador) → atribua o app e a conta do WhatsApp → **Gerar token** com as permissões `whatsapp_business_messaging` e `whatsapp_business_management`, validade **Nunca**. Cole no cartão do robô.
+5. **Chave secreta do app:** no app, Configurações do app → Básico → Chave secreta. Cole no cartão (se for o mesmo app dos leads e a chave já estiver salva lá, pode deixar vazio).
+6. **Webhook:** em WhatsApp → Configuração → Webhook, cadastre o endereço e o token de verificação mostrados no cartão do robô e assine o campo **messages**.
+7. **Forma de pagamento:** no WhatsApp Manager → Configurações de pagamento. Desde 01/10/2026 a Meta dá 1.000 respostas grátis por mês por número; acima disso e para mensagens iniciadas pela clínica (como o lembrete), ela cobra por mensagem.
+
+### Passo 3: ligar
+
+1. No cartão do robô, revise o **nome**, o **tom**, o que ele faz sozinho e a **base de dúvidas** (o robô só responde o que estiver nela).
+2. Teste de novo em **Testar o robô**. Use "Simular como" com o celular de uma cliente de verdade para ver como ele responde sobre agenda e parcelas (sem gravar nada).
+3. Marque **Ligar o robô no WhatsApp** e salve. Mande uma mensagem do seu celular para o número da clínica para conferir.
+
+### Lembrete da véspera (opcional)
+
+Crie no WhatsApp Manager → **Modelos de mensagem** um modelo da categoria **Utilidade**, idioma Português (BR), por exemplo `lembrete_sessao` com o texto *"Olá, {{1}}! Lembrete da sua sessão na Soft Laser amanhã, {{2}}, às {{3}}. Podemos confirmar?"* e dois botões de resposta rápida: **Confirmar** e **Remarcar**. Depois de aprovado, coloque o nome no cartão do robô e marque o lembrete. Quem tocar em Confirmar fica confirmada na agenda; quem tocar em Remarcar conversa com o robô.
+
+### No dia a dia
+
+- **Conversas → Esperando a equipe** mostra quem o robô passou para vocês (também chega aviso no celular de quem ativou as notificações). Ao responder, a pessoa da equipe assume a conversa e o robô fica calado. Quando terminar, toque em **Devolver ao robô**.
+- Depois de 24 horas sem mensagem da cliente, o WhatsApp não deixa a clínica mandar texto livre: fale pelo celular ou espere ela escrever.
+- O gasto de IA do mês aparece no cartão do robô. Ao chegar no teto, o robô para e as conversas vão para a equipe.
+- Áudios e fotos ainda não são entendidos pelo robô: ele pede para a pessoa escrever ou chama a equipe.
