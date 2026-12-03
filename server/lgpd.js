@@ -2,6 +2,8 @@
 // A anonimização mantém valores, datas e sessões (necessários para a contabilidade e para os
 // relatórios), mas remove tudo o que identifica a pessoa.
 
+import { chaveTel } from './whatsapp.js';
+
 // Campos que podem ficar na ficha anonimizada (não identificam ninguém).
 const FICHA_MANTER = ['criadoEm', 'origem', 'campanha', 'genero', 'fototipo'];
 // Campos removidos dos registros ligados à cliente, por coleção.
@@ -74,6 +76,16 @@ export async function anonimizarCliente(db, store, id, { usuario, ip, forcar = f
   // Arquivos anexados, assinaturas das sessões e prontuário (receitas, declarações) também identificam a pessoa.
   for (const r of rel.filter((x) => x.col === 'arquivos' || x.col === 'prontuario')) await store.apagar(r.col, r.id, { usuario, ip });
   await db.query("delete from docs where col in ('arquivosDados', 'assinaturasSessao') and data->>'clienteId' = $1", [id]);
+  // Conversas do WhatsApp do telefone da cliente (e as mensagens antigas guardadas no arquivo).
+  const k = chaveTel(ficha.tel);
+  if (k) {
+    const { rows } = await db.query("select id, data->>'tel' as tel from docs where col = 'conversas' and right(coalesce(data->>'tel', ''), 8) = $1", [k.slice(-8)]);
+    for (const c of rows.filter((x) => chaveTel(x.tel) === k)) {
+      // Apaga direto (sem guardar a conversa no histórico de alterações).
+      await db.query("delete from docs where (col = 'conversas' and id = $1) or (col = 'conversasArquivo' and data->>'conversaId' = $1)", [c.id]);
+      store.publicar('conversas', c.id, null);
+    }
+  }
   // Tira os dados pessoais também do histórico de alterações e dos links de assinatura.
   const ids = [id, ...rel.map((r) => r.id)];
   await db.query(

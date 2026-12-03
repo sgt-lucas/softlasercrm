@@ -33,6 +33,7 @@ import rotasMissoes from './routes/missoes.js';
 import rotasEquipe from './routes/equipe.js';
 import rotasMeta from './meta.js';
 import rotasMpPoint, { criarMpPoint } from './mpPoint.js';
+import rotasConversas from './routes/conversas.js';
 
 // Rotas da API que não exigem login.
 const PUBLICAS = ['/api/estado', '/api/configurar', '/api/entrar', '/api/sair', '/api/publico/', '/api/webhooks/', '/api/saude'];
@@ -188,6 +189,9 @@ export async function criarApp(cfg) {
   await app.register(async (sub) => rotasEmail(sub, ctx));
   await app.register(async (sub) => rotasMeta(sub, ctx));
   await app.register(async (sub) => rotasMpPoint(sub, ctx));
+  await app.register(async (sub) => rotasConversas(sub, ctx));
+  app.decorate('roboOcioso', () => ctx.roboOcioso());
+  app.decorate('rodadaLembretesWhatsApp', () => ctx.rodadaLembretesWhatsApp());
   app.decorate('rodadaMissoes', () => ctx.rodadaMissoes());
   // Rotinas e missões automáticas: confere a cada 15 minutos (e logo depois de ligar).
   if (cfg.dataDir !== 'memory://') {

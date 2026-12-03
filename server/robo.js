@@ -445,7 +445,8 @@ export function criarRobo(ctx) {
           if (g.erro) return { erro: g.erro };
           acoes.push(`Enviou link de pagamento (${p.parcela || p.descricao || 'parcela'})`);
           return { ok: true, link: g.cobranca.url, valor: arred(p.valor), vencimento: p.vencimento };
-        } catch {
+        } catch (e) {
+          console.error('robô segunda via', e?.message || e);
           return { erro: 'Não foi possível gerar o link agora. Use chamar_equipe.' };
         }
       },

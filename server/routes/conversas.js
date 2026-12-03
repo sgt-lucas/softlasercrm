@@ -1,0 +1,356 @@
+// Conversas do WhatsApp: recebe as mensagens (webhook da Meta), deixa o robô responder, e a equipe
+// acompanha, assume e responde pela tela Conversas. Também tem o modo teste (conversar com o robô
+// dentro do CRM, sem WhatsApp) e o lembrete da véspera com modelo aprovado pela Meta.
+//
+// A coleção "conversas" só é gravada por estas rotas (ninguém grava direto pela API de dados).
+import crypto from 'node:crypto';
+import { papelDoUsuario, pode } from '../permissions.js';
+import { idValido } from '../store.js';
+import { novoId } from '../seguranca.js';
+import { urlBase } from './integracoes.js';
+import { agoraLocal, somarDias } from '../agenda.js';
+import { criarRobo, confRobo, ROBO, ROBO_PADRAO, MODELOS, BASE_PADRAO, situacaoClinica } from '../robo.js';
+import { criarWhatsApp, mensagensDoAviso, assinaturaValida, soDig, telBR, chaveTel } from '../whatsapp.js';
+
+const texto = (v, max = 4000) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, max);
+const primeiro = (n) => String(n || '').trim().split(/\s+/)[0] || '';
+const JANELA_MS = 24 * 3600e3; // o WhatsApp só aceita texto livre até 24 h depois da última mensagem da cliente
+
+export default async function rotasConversas(app, ctx) {
+  const { db, cfg, store, segredos, avisos } = ctx;
+  const robo = criarRobo(ctx);
+  const wa = criarWhatsApp(ctx);
+  ctx.robo = robo; ctx.whatsapp = wa;
+  const conf = () => confRobo(store.config());
+  const papel = (req) => papelDoUsuario(req.usuario, store.config());
+  const soAdmin = async (req, reply) => { if (papel(req) !== 'admin') return reply.code(403).send({ erro: 'Só a administração.', codigo: 'permissao' }); };
+  const podeAtender = (req) => pode(papel(req), 'comercial', store.config());
+  const atendente = async (req, reply) => { if (!podeAtender(req)) return reply.code(403).send({ erro: 'Seu perfil não atende as conversas do WhatsApp.', codigo: 'permissao' }); };
+  const podeTestar = (req) => pode(papel(req), 'config', store.config());
+  const esperaMs = cfg.dataDir === 'memory://' ? 0 : 2500; // junta mensagens mandadas em sequência
+
+  // ---------- gravação da conversa ----------
+  const gravar = (id, fn, usuario = ROBO) => store.gravar('conversas', id, fn, { usuario, semHistorico: true });
+  async function anexar(id, msgs, extra = {}, usuario) {
+    let arquivo = null;
+    const r = await gravar(id, (a) => {
+      const c = a || {};
+      let mensagens = [...(c.mensagens || []), ...msgs.map((m) => ({ id: novoId(), em: new Date().toISOString(), ...m }))];
+      if (mensagens.length > robo.MAX_MSGS_DOC) { arquivo = mensagens.slice(0, mensagens.length - robo.MAX_MSGS_DOC); mensagens = mensagens.slice(-robo.MAX_MSGS_DOC); }
+      const ult = msgs[msgs.length - 1];
+      return {
+        ...c, ...(typeof extra === 'function' ? extra(c) : extra), mensagens,
+        ...(ult ? { ultimaEm: new Date().toISOString(), ultimoTexto: texto(ult.texto, 140), ultimoDe: ult.de } : {}),
+      };
+    }, usuario);
+    // Mensagens antigas saem da conversa (para a tela continuar leve) e ficam guardadas no arquivo.
+    if (arquivo?.length) await store.gravar('conversasArquivo', `${id}_${Date.now()}`, () => ({ conversaId: id, mensagens: arquivo }), { usuario: ROBO, semHistorico: true }).catch(() => {});
+    return r;
+  }
+
+  // ---------- fila: uma resposta por conversa de cada vez ----------
+  const filas = new Map();
+  function agendarResposta(id) {
+    const f = filas.get(id) || { pendente: false, rodando: null };
+    f.pendente = true;
+    filas.set(id, f);
+    if (!f.rodando) {
+      f.rodando = (async () => {
+        if (esperaMs) await new Promise((r) => setTimeout(r, esperaMs));
+        while (f.pendente) {
+          f.pendente = false;
+          try { await responder(id); } catch (e) { console.error('robô', id, e?.message || e); }
+        }
+      })().finally(() => { f.rodando = null; if (!f.pendente) filas.delete(id); });
+    }
+    return f.rodando;
+  }
+  ctx.roboOcioso = async () => { while (filas.size) await Promise.all([...filas.values()].map((f) => f.rodando).filter(Boolean)); };
+
+  async function passarParaEquipe(id, motivo, { avisarCliente } = {}) {
+    const c = await store.obter('conversas', id);
+    if (!c) return;
+    const jaEstava = c.modo === 'humano' && c.aguardando;
+    await anexar(id, [{ de: 'sistema', texto: `Passada para a equipe: ${motivo}` }], { modo: 'humano', aguardando: true, motivo: texto(motivo, 300), passadaEm: new Date().toISOString() });
+    if (avisarCliente && !c.teste) await enviar(id, avisarCliente);
+    if (!jaEstava && !c.teste) {
+      await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'WhatsApp: cliente aguardando a equipe', corpo: `${c.nome || telBR(c.tel)} · ${texto(motivo, 120)}`, url: '/sistema#conversas', tag: `wa_${id}` });
+    }
+  }
+
+  // Envia texto pelo WhatsApp e guarda na conversa (com erro, se a Meta recusar).
+  async function enviar(id, msg, { de = 'robo', por = '', usuario } = {}) {
+    const c = await store.obter('conversas', id);
+    if (!c) return false;
+    if (c.teste) { await anexar(id, [{ de, texto: msg, por }], {}, usuario); return true; }
+    try {
+      const waId = await wa.texto(c.tel, msg);
+      await anexar(id, [{ de, texto: msg, por, waId }], {}, usuario);
+      return true;
+    } catch (e) {
+      await anexar(id, [{ de, texto: msg, por, erro: texto(e.message, 200) }], {}, usuario);
+      return false;
+    }
+  }
+
+  // ---------- resposta do robô ----------
+  async function responder(id) {
+    const c = await store.obter('conversas', id);
+    if (!c || c.modo === 'humano') return;
+    const r = conf();
+    if (!c.teste && !r.ativo) return;
+    // Só responde se a última mensagem for da cliente.
+    const ult = [...(c.mensagens || [])].reverse().find((m) => m.de !== 'sistema');
+    if (!ult || ult.de !== 'cliente') return;
+    if (!c.teste && r.modoHorario === 'foraDoHorario' && situacaoClinica(store.config()).aberta) {
+      return passarParaEquipe(id, 'Mensagem no horário de atendimento (a equipe responde)');
+    }
+    if (!c.teste && (c.msgsHoje?.dia === agoraLocal().data ? c.msgsHoje.n : 0) > (+r.limiteDiario || 40)) {
+      return passarParaEquipe(id, 'Muitas mensagens hoje (limite diário do robô)');
+    }
+    // Atualiza quem é a pessoa (pode ter sido cadastrada desde a última mensagem).
+    const ident = c.teste && c.simulaTel === '' ? { clientes: [], lead: null } : await robo.identificar(c.tel);
+    const conv = { ...c, id, clienteIds: ident.clientes, lead: ident.lead };
+    if (!c.teste && !c.avisoInicial) {
+      const clinica = store.config().nome || 'Soft Laser';
+      const priv = cfg.publicUrl ? ` Como cuidamos dos seus dados: ${cfg.publicUrl}/privacidade` : '';
+      await enviar(id, `Olá! Aqui é ${r.nome}, assistente virtual da ${clinica}. Este atendimento é automático e, se preferir falar com alguém da equipe, é só pedir.${priv}`);
+      await gravar(id, (a) => ({ ...a, avisoInicial: true }));
+    }
+    const res = await robo.pensar(conv, { teste: !!c.teste });
+    await gravar(id, (a) => ({ ...a, clienteIds: (conv.clienteIds || []).map((x) => ({ id: x.id, nome: x.nome })), leadId: conv.lead?.id || a.leadId || '' }));
+    if (res.erro) {
+      if (res.erro === 'teto') {
+        const u = await robo.usoDoMes();
+        if (!u.avisadoTeto && !c.teste) {
+          await store.gravar('roboUso', u.mes, (a) => ({ ...(a || {}), avisadoTeto: true }), { usuario: ROBO, semHistorico: true });
+          await avisos.notificar({ papeis: ['admin'] }, { titulo: 'Robô do WhatsApp parou: teto do mês', corpo: `O gasto de IA chegou a R$ ${u.reais.toFixed(2).replace('.', ',')}. As conversas vão para a equipe até o mês virar ou o teto subir.`, url: '/sistema#config', tag: 'robo_teto' });
+        }
+        return passarParaEquipe(id, 'Teto mensal de gasto do robô atingido', { avisarCliente: 'Obrigada pela mensagem! Uma pessoa da nossa equipe vai continuar o atendimento por aqui.' });
+      }
+      if (res.erro === 'vazio') return;
+      const motivo = res.erro === 'sem_chave' ? 'Robô sem a chave da Anthropic' : 'Falha ao falar com a IA';
+      if (c.teste) { await anexar(id, [{ de: 'sistema', texto: `${motivo}${res.detalhe ? `: ${res.detalhe}` : ''}` }]); return; }
+      return passarParaEquipe(id, motivo, { avisarCliente: 'Tive um probleminha para responder agora. Já chamei a equipe, que continua por aqui.' });
+    }
+    if (res.texto) await enviar(id, res.texto);
+    if (res.acoes?.length) await anexar(id, res.acoes.map((t) => ({ de: 'sistema', texto: `Robô: ${t}` })));
+    if (res.chamouEquipe) {
+      await passarParaEquipe(id, res.chamouEquipe, { avisarCliente: res.texto ? '' : 'Vou chamar uma pessoa da equipe para continuar com você por aqui.' });
+    }
+  }
+
+  // Conversa já existente do mesmo telefone (o WhatsApp às vezes manda o número sem o 9).
+  async function idPorTel(tel) {
+    const k = chaveTel(tel);
+    if (k) {
+      const { rows } = await db.query("select id, data->>'tel' as tel from docs where col = 'conversas' and id like 'wa\\_%' and right(coalesce(data->>'tel', ''), 8) = $1", [k.slice(-8)]);
+      const r = rows.find((x) => chaveTel(x.tel) === k);
+      if (r) return r.id;
+    }
+    return `wa_${soDig(tel)}`;
+  }
+
+  // ---------- mensagem recebida ----------
+  async function receber(m) {
+    const id = await idPorTel(m.de);
+    const antes = await store.obter('conversas', id);
+    if (antes?.mensagens?.some((x) => x.waId === m.waId)) return; // a Meta reenviou o mesmo aviso
+    const hoje = agoraLocal().data;
+    const conteudo = m.tipo === 'outro'
+      ? `[${m.tipoOriginal === 'audio' ? 'Áudio' : m.tipoOriginal === 'image' ? 'Foto' : m.tipoOriginal === 'document' ? 'Arquivo' : 'Mensagem'} enviada pelo WhatsApp: abra no celular da clínica]`
+      : m.texto;
+    await anexar(id, [{ de: 'cliente', texto: conteudo, waId: m.waId, tipo: m.tipo }], (c) => ({
+      canal: 'whatsapp', tel: soDig(m.de), telFmt: telBR(m.de), nome: m.nome || c.nome || '', criadoEm: c.criadoEm || new Date().toISOString(),
+      modo: c.modo || 'robo', ultimaClienteEm: new Date().toISOString(), naoLidas: (c.naoLidas || 0) + 1,
+      msgsHoje: { dia: hoje, n: (c.msgsHoje?.dia === hoje ? c.msgsHoje.n : 0) + 1 },
+    }));
+    wa.marcarLida(m.waId);
+    const c = await store.obter('conversas', id);
+    // Resposta ao botão do lembrete da véspera: confirma sem passar pela IA.
+    if (m.tipo === 'botao' && /confirm/i.test(m.texto) && c.lembrete?.agendamentoId) {
+      const ag = await store.obter('agendamentos', c.lembrete.agendamentoId);
+      if (ag && ag.status === 'agendado') {
+        await store.gravar('agendamentos', c.lembrete.agendamentoId, (a) => ({ ...a, status: 'confirmado', confirmadoEm: new Date().toISOString(), confirmadoPor: 'WhatsApp' }), { usuario: ROBO, acao: 'confirmado pela cliente no WhatsApp' });
+        await enviar(id, `Presença confirmada! Te esperamos ${ag.data === somarDias(hoje, 1) ? 'amanhã' : `em ${ag.data.split('-').reverse().join('/')}`} às ${ag.hora}.`);
+        await anexar(id, [{ de: 'sistema', texto: 'Robô: confirmou a presença pelo botão do lembrete' }], { lembrete: null });
+        return;
+      }
+    }
+    if (m.tipo === 'outro' && c.modo !== 'humano' && conf().ativo) {
+      await enviar(id, 'Ainda não consigo ouvir áudios nem ver fotos por aqui. Pode me escrever? Se preferir, peço para alguém da equipe ver sua mensagem.');
+      return;
+    }
+    if (c.modo === 'humano') {
+      if (!c.aguardando) await gravar(id, (a) => ({ ...a, aguardando: true }));
+      return;
+    }
+    agendarResposta(id);
+  }
+
+  // ---------- webhook ----------
+  async function verifyToken() {
+    let v = await segredos.ler('WHATSAPP_VERIFY');
+    if (!v) { v = crypto.randomBytes(18).toString('base64url'); await segredos.gravar('WHATSAPP_VERIFY', v); }
+    return v;
+  }
+  app.get('/api/webhooks/whatsapp', async (req, reply) => {
+    const q = req.query || {};
+    if (q['hub.mode'] === 'subscribe' && q['hub.verify_token'] && q['hub.verify_token'] === await verifyToken()) return reply.type('text/plain').send(String(q['hub.challenge'] || ''));
+    return reply.code(403).send('');
+  });
+  app.post('/api/webhooks/whatsapp', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const segredo = (await segredos.ler('WHATSAPP_APP_SECRET')) || (await segredos.ler('META_APP_SECRET'));
+    const valido = assinaturaValida(segredo, req.corpoBruto, req.headers['x-hub-signature-256']);
+    const msgs = valido ? mensagensDoAviso(req.body) : [];
+    const nossoNumero = String(conf().phoneNumberId || '');
+    const nossas = msgs.filter((m) => !nossoNumero || !m.phoneNumberId || m.phoneNumberId === nossoNumero);
+    await db.query('insert into webhook_eventos (provedor, valido, resultado, payload) values ($1,$2,$3,$4::jsonb)',
+      ['whatsapp', valido, valido ? `${nossas.length} mensagem(ns)` : 'assinatura inválida', JSON.stringify({ mensagens: nossas.length, tipos: nossas.map((m) => m.tipoOriginal) })]).catch(() => {});
+    if (!valido) return reply.code(401).send({ erro: 'assinatura inválida' });
+    // Responde logo para a Meta (ela reenvia se demorar) e trata as mensagens em seguida.
+    for (const m of nossas) await receber(m).catch((e) => console.error('whatsapp receber', e?.message || e));
+    return { ok: true };
+  });
+
+  // ---------- equipe ----------
+  async function conversa(req, reply) {
+    const id = String(req.params.id || '');
+    if (!idValido(id)) { reply.code(400).send({ erro: 'Conversa inválida.' }); return null; }
+    const c = await store.obter('conversas', id);
+    if (!c) { reply.code(404).send({ erro: 'Conversa não encontrada.' }); return null; }
+    return { id, ...c };
+  }
+  const quem = (req) => ({ id: req.usuario.id, nome: req.usuario.nome });
+
+  app.post('/api/conversas/:id/responder', { preHandler: atendente }, async (req, reply) => {
+    const c = await conversa(req, reply); if (!c) return;
+    const t = texto(req.body?.texto, 4000);
+    if (!t) return reply.code(400).send({ erro: 'Escreva a mensagem.' });
+    if (!c.teste && Date.now() - new Date(c.ultimaClienteEm || 0).getTime() > JANELA_MS) {
+      return reply.code(409).send({ erro: 'Já passaram 24 horas desde a última mensagem da cliente: o WhatsApp não deixa mandar texto livre. Fale com ela pelo celular da clínica ou espere ela escrever.' });
+    }
+    // Quem responde assume a conversa (o robô fica calado até alguém devolver).
+    await gravar(c.id, (a) => ({ ...a, modo: 'humano', aguardando: false, atendente: quem(req), naoLidas: 0 }), req.usuario);
+    const ok = await enviar(c.id, t, { de: 'equipe', por: req.usuario.nome, usuario: req.usuario });
+    if (!ok) return reply.code(502).send({ erro: 'O WhatsApp recusou a mensagem. Veja o erro na conversa.' });
+    return { ok: true };
+  });
+  app.post('/api/conversas/:id/assumir', { preHandler: atendente }, async (req, reply) => {
+    const c = await conversa(req, reply); if (!c) return;
+    await anexar(c.id, [{ de: 'sistema', texto: `${primeiro(req.usuario.nome)} assumiu a conversa` }], { modo: 'humano', aguardando: false, atendente: quem(req), naoLidas: 0 }, req.usuario);
+    return { ok: true };
+  });
+  app.post('/api/conversas/:id/devolver', { preHandler: atendente }, async (req, reply) => {
+    const c = await conversa(req, reply); if (!c) return;
+    await anexar(c.id, [{ de: 'sistema', texto: `${primeiro(req.usuario.nome)} devolveu a conversa para o robô` }], { modo: 'robo', aguardando: false, atendente: null, motivo: '' }, req.usuario);
+    return { ok: true };
+  });
+  app.post('/api/conversas/:id/lida', { preHandler: atendente }, async (req, reply) => {
+    const c = await conversa(req, reply); if (!c) return;
+    if (c.naoLidas) await gravar(c.id, (a) => ({ ...a, naoLidas: 0 }), req.usuario);
+    return { ok: true };
+  });
+
+  // ---------- modo teste (dentro do CRM, sem WhatsApp) ----------
+  app.post('/api/conversas/teste', async (req, reply) => {
+    if (!podeTestar(req)) return reply.code(403).send({ erro: 'Só quem cuida das configurações testa o robô.', codigo: 'permissao' });
+    const id = `teste_${String(req.usuario.id).replace(/[^A-Za-z0-9_-]/g, '')}`.slice(0, 80);
+    const b = req.body || {};
+    if (b.limpar) { await db.query("delete from docs where col = 'conversas' and id = $1", [id]); store.publicar('conversas', id, null); return { ok: true }; }
+    const t = texto(b.texto, 2000);
+    if (!t) return reply.code(400).send({ erro: 'Escreva a mensagem.' });
+    // Simular como cliente: telefone de uma cliente do cadastro (só leitura, as ações não gravam).
+    const simula = soDig(b.comoTel).slice(0, 13);
+    await anexar(id, [{ de: 'cliente', texto: t }], (c) => ({
+      canal: 'teste', teste: { usuarioId: req.usuario.id }, tel: simula, simulaTel: simula, telFmt: simula ? telBR(simula) : 'Teste',
+      nome: `Teste de ${primeiro(req.usuario.nome)}`, modo: 'robo', criadoEm: c.criadoEm || new Date().toISOString(), naoLidas: 0,
+    }), req.usuario);
+    await responder(id);
+    return { ok: true, conversa: await store.obter('conversas', id) };
+  });
+
+  // ---------- configuração (administração) ----------
+  app.get('/api/admin/robo', { preHandler: soAdmin }, async (req) => ({
+    ...conf(),
+    padrao: { base: BASE_PADRAO, tom: ROBO_PADRAO.tom },
+    modelos: Object.entries(MODELOS).map(([id, m]) => ({ id, nome: m.nome })),
+    webhook: `${urlBase(req, cfg)}/api/webhooks/whatsapp`,
+    verifyToken: await verifyToken(),
+    token: await segredos.resumo('WHATSAPP_TOKEN'),
+    appSecret: await segredos.resumo('WHATSAPP_APP_SECRET'),
+    metaAppSecret: await segredos.resumo('META_APP_SECRET'),
+    chaveIA: await segredos.resumo('ANTHROPIC_API_KEY'),
+    uso: await robo.usoDoMes(),
+  }));
+  app.post('/api/admin/robo', { preHandler: soAdmin }, async (req, reply) => {
+    const b = req.body || {};
+    const segs = [['token', 'WHATSAPP_TOKEN', /^[A-Za-z0-9_|-]{20,1000}$/], ['appSecret', 'WHATSAPP_APP_SECRET', /^[A-Za-z0-9]{16,100}$/], ['chaveIA', 'ANTHROPIC_API_KEY', /^sk-ant-[A-Za-z0-9_-]{20,300}$/]];
+    for (const [campo, nome, re] of segs) {
+      if (b[campo] === undefined || b[campo] === '') continue;
+      const v = String(b[campo]).trim();
+      if (!re.test(v)) return reply.code(400).send({ erro: campo === 'chaveIA' ? 'A chave da Anthropic começa com sk-ant-. Copie de novo do console.anthropic.com.' : 'Chave inválida. Copie de novo do painel da Meta.' });
+      await segredos.gravar(nome, v, req.usuario);
+    }
+    const num = (v, min, max, pad) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : pad; };
+    const hora = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(b.lembrete?.hora || '')) ? b.lembrete.hora : '10:00';
+    const robo = {
+      ativo: !!b.ativo,
+      nome: texto(b.nome, 40) || ROBO_PADRAO.nome,
+      tom: texto(b.tom, 600) || ROBO_PADRAO.tom,
+      modelo: MODELOS[b.modelo] ? b.modelo : ROBO_PADRAO.modelo,
+      tetoMensal: num(b.tetoMensal, 0, 100000, ROBO_PADRAO.tetoMensal),
+      cotacaoDolar: num(b.cotacaoDolar, 1, 20, ROBO_PADRAO.cotacaoDolar),
+      limiteDiario: num(b.limiteDiario, 5, 500, ROBO_PADRAO.limiteDiario),
+      agendaSozinho: !!b.agendaSozinho, remarcaSozinho: !!b.remarcaSozinho, cancelaSozinho: !!b.cancelaSozinho, informaPrecos: !!b.informaPrecos,
+      antecedenciaRemarcar: num(b.antecedenciaRemarcar, 0, 168, ROBO_PADRAO.antecedenciaRemarcar),
+      duracaoAvaliacao: num(b.duracaoAvaliacao, 15, 120, ROBO_PADRAO.duracaoAvaliacao),
+      modoHorario: b.modoHorario === 'foraDoHorario' ? 'foraDoHorario' : 'sempre',
+      base: texto(b.base, 20000) || BASE_PADRAO,
+      nunca: texto(b.nunca, 3000),
+      phoneNumberId: soDig(b.phoneNumberId).slice(0, 30),
+      lembrete: { ativo: !!b.lembrete?.ativo, modelo: String(b.lembrete?.modelo || '').replace(/[^a-z0-9_]/g, '').slice(0, 100), idioma: String(b.lembrete?.idioma || 'pt_BR').replace(/[^A-Za-z_]/g, '').slice(0, 10) || 'pt_BR', hora },
+    };
+    if (robo.ativo && !(await segredos.ler('ANTHROPIC_API_KEY'))) return reply.code(400).send({ erro: 'Para ligar o robô, cole antes a chave da Anthropic.' });
+    if (robo.ativo && !(robo.phoneNumberId && await segredos.ler('WHATSAPP_TOKEN'))) return reply.code(400).send({ erro: 'Para ligar o robô no WhatsApp, informe o ID do número e o token da Meta.' });
+    await store.gravar('config', 'clinica', (a) => ({ ...(a || {}), robo }), { usuario: req.usuario, ip: req.ip, acao: 'configurou o robô do WhatsApp' });
+    return { ok: true };
+  });
+
+  // ---------- lembrete da véspera (modelo aprovado pela Meta) ----------
+  async function rodadaLembretes() {
+    const r = conf();
+    if (!r.lembrete.ativo || !r.lembrete.modelo || !(await wa.configurado())) return 0;
+    const a = agoraLocal();
+    const [hh, mm] = r.lembrete.hora.split(':').map(Number);
+    if (a.min < hh * 60 + mm) return 0;
+    const amanha = somarDias(a.data, 1);
+    const ags = (await store.listarPor('agendamentos', 'data', amanha)).map((x) => ({ id: x.id, ...x.data }))
+      .filter((x) => x.status === 'agendado' && x.clienteId && x.lembreteWa !== a.data);
+    let n = 0;
+    for (const ag of ags) {
+      const c = await store.obter('clientes', ag.clienteId);
+      const tel = soDig(c?.tel);
+      if (tel.length < 10) continue;
+      const para = tel.length <= 11 ? `55${tel}` : tel;
+      // Marca antes de enviar: se cair no meio, não manda duas vezes.
+      await store.gravar('agendamentos', ag.id, (x) => ({ ...x, lembreteWa: a.data }), { usuario: ROBO, acao: 'lembrete da véspera pelo WhatsApp' });
+      const id = await idPorTel(para);
+      const resumo = `Lembrete: ${primeiro(c.nome)}, ${amanha.split('-').reverse().join('/')} às ${ag.hora}`;
+      try {
+        const waId = await wa.modelo(para, r.lembrete.modelo, r.lembrete.idioma, [primeiro(c.nome), amanha.split('-').reverse().slice(0, 2).join('/'), ag.hora]);
+        await anexar(id, [{ de: 'robo', texto: resumo, waId, modelo: true }], (cv) => ({ canal: 'whatsapp', tel: cv.tel || para, telFmt: telBR(para), nome: cv.nome || c.nome || '', modo: cv.modo || 'robo', criadoEm: cv.criadoEm || new Date().toISOString(), lembrete: { agendamentoId: ag.id, em: new Date().toISOString() } }));
+        n++;
+      } catch (e) {
+        await anexar(id, [{ de: 'robo', texto: resumo, erro: texto(e.message, 200), modelo: true }], (cv) => ({ canal: 'whatsapp', tel: cv.tel || para, telFmt: telBR(para), nome: cv.nome || c.nome || '', modo: cv.modo || 'robo', criadoEm: cv.criadoEm || new Date().toISOString() }));
+      }
+    }
+    return n;
+  }
+  ctx.rodadaLembretesWhatsApp = rodadaLembretes;
+  if (cfg.dataDir !== 'memory://') {
+    const t = setInterval(() => rodadaLembretes().catch((e) => console.error('lembretes WhatsApp', e?.message || e)), 15 * 60e3);
+    t.unref?.();
+    app.addHook('onClose', async () => clearInterval(t));
+  }
+}
