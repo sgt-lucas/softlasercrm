@@ -143,7 +143,8 @@ export default async function rotasMercadoPago(app, ctx) {
             { usuario: { id: null, nome: 'Mercado Pago' }, acao: `cobrança recorrente: ${a.status}` });
         }
         r = { resultado: `assinatura ${a.status}` };
-      } else r = { resultado: `ignorado (${tipo || 'sem tipo'})` };
+      } else if (tipo === 'order' && ctx.mpPoint) r = await ctx.mpPoint.processarOrdem(id); // maquininha Point
+      else r = { resultado: `ignorado (${tipo || 'sem tipo'})` };
       await registrarEvento(true, r.resultado, b, cab);
       return { ok: true, ...r };
     } catch (e) {

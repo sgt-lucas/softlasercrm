@@ -24,6 +24,13 @@ import rotasFotos from './routes/fotos.js';
 import rotasContratosArquivos from './routes/contratosArquivos.js';
 import rotasPaginas, { NAO_INDEXAR } from './paginas.js';
 import { criarSegredos } from './segredos.js';
+import { criarAvisos } from './avisos.js';
+import { criarEmail } from './email.js';
+import rotasEmail from './email.js';
+import rotasMissoes from './routes/missoes.js';
+import rotasEquipe from './routes/equipe.js';
+import rotasMeta from './meta.js';
+import rotasMpPoint, { criarMpPoint } from './mpPoint.js';
 
 // Rotas da API que não exigem login.
 const PUBLICAS = ['/api/estado', '/api/configurar', '/api/entrar', '/api/sair', '/api/publico/', '/api/webhooks/', '/api/saude'];
@@ -137,6 +144,9 @@ export async function criarApp(cfg) {
   const segredos = criarSegredos(db, cfg);
   app.decorate('segredos', segredos);
   const ctx = { db, cfg, store, segredos, site: {} };
+  ctx.avisos = criarAvisos(ctx);
+  ctx.email = criarEmail(ctx);
+  ctx.mpPoint = criarMpPoint(ctx);
   await app.register(rotasAuth, ctx);
   await app.register(rotasDados, ctx);
   await app.register(rotasIntegracoes, ctx);
@@ -147,6 +157,18 @@ export async function criarApp(cfg) {
   await app.register(async (sub) => rotasFotos(sub, ctx));
   await app.register(async (sub) => rotasContratosArquivos(sub, ctx));
   await app.register(async (sub) => { await rotasAdmin(sub, ctx); await rotasMigracao(sub, ctx); });
+  await app.register(async (sub) => rotasMissoes(sub, ctx));
+  await app.register(async (sub) => rotasEquipe(sub, ctx));
+  await app.register(async (sub) => rotasEmail(sub, ctx));
+  await app.register(async (sub) => rotasMeta(sub, ctx));
+  await app.register(async (sub) => rotasMpPoint(sub, ctx));
+  app.decorate('rodadaMissoes', () => ctx.rodadaMissoes());
+  // Rotinas e missões automáticas: confere a cada 15 minutos (e logo depois de ligar).
+  if (cfg.dataDir !== 'memory://') {
+    const rodar = () => ctx.rodadaMissoes().catch((e) => console.error('missões', e?.message || e));
+    const t1 = setTimeout(rodar, 30000); const t2 = setInterval(rodar, 15 * 60 * 1000);
+    app.addHook('onClose', async () => { clearTimeout(t1); clearInterval(t2); });
+  }
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.
   app.addHook('onSend', async (req, reply, payload) => {

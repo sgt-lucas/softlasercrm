@@ -179,6 +179,9 @@ export default async function rotasSite(app, ctx) {
     const s = conf();
     if (s.ativo === false) return reply.code(403).send({ erro: 'As vendas pelo site estão pausadas. Fale com a clínica pelo WhatsApp.' });
     const b = req.body || {};
+    // Campanha de onde a cliente veio (links com utm_ do Instagram, Google…), para os relatórios de mídia.
+    const utm = Object.fromEntries(['source', 'medium', 'campaign', 'content'].map((k) => [k, texto(b.utm?.[k], 80)]).filter(([, v]) => v));
+    const campanha = utm.campaign || (utm.source ? [utm.source, utm.medium].filter(Boolean).join(' / ') : '');
     const nome = texto(b.nome, 100); const tel = soDig(b.tel).slice(0, 13); const email = texto(b.email, 120).toLowerCase(); const cpf = soDig(b.cpf); const nasc = String(b.nasc || '');
     if (nome.split(/\s+/).length < 2) return reply.code(400).send({ erro: 'Informe o nome completo.' });
     if (tel.length < 10) return reply.code(400).send({ erro: 'Informe um WhatsApp com DDD.' });
@@ -235,7 +238,7 @@ export default async function rotasSite(app, ctx) {
     const pedido = {
       token: tk, status: 'aguardando', criadoEm: new Date().toISOString(), expiraEm: expira.toISOString(),
       clienteId: r.clienteId, nome, tel, email, forma, itens: car.itens, total: car.total, areas: car.areas, duracao: car.duracao,
-      maxParcelas: car.maxParcelas, reserva: r.reserva, ip: req.ip,
+      maxParcelas: car.maxParcelas, reserva: r.reserva, ip: req.ip, ...(campanha ? { campanha, utm } : {}),
     };
     await store.gravar('pedidosSite', pedidoId, () => pedido, { usuario: SISTEMA, ip: req.ip, acao: 'novo pedido no site' });
 
@@ -319,7 +322,7 @@ export default async function rotasSite(app, ctx) {
       await store.gravar('vendas', vendaId, () => ({
         clienteId: p.clienteId, tipoVenda: 'nova', data: hoje, subtotal: p.total, desconto: 0, total: p.total, forma: formaPaga, canal: 'mercadopago',
         parcelas: 1, primeiroVenc: hoje, validade: '', obs: `Compra pelo site${parcelas > 1 ? ` (cartão em ${parcelas}x no Mercado Pago)` : ''}.`,
-        status: 'ativa', contrato: { status: 'pendente' }, criadoEm: hoje, criadoPor: 'Site', origem: 'site', pedidoSiteId: pedidoId, itens: resumo,
+        status: 'ativa', contrato: { status: 'pendente' }, criadoEm: hoje, criadoPor: 'Site', origem: 'site', pedidoSiteId: pedidoId, itens: resumo, ...(p.campanha ? { campanha: p.campanha } : {}),
       }), { usuario: quem, acao: 'venda pelo site' });
       const pagId = novoId();
       await store.gravar('pagamentos', pagId, () => ({
@@ -381,7 +384,7 @@ export default async function rotasSite(app, ctx) {
       const leadId = novoId();
       if (motivo !== 'erro ao gerar o pagamento') {
         await store.gravar('leads', leadId, () => ({
-          nome: p.nome, tel: p.tel, email: p.email, origem: 'Site', etapa: 'novo', temperatura: 'quente', clienteId: p.clienteId,
+          nome: p.nome, tel: p.tel, email: p.email, origem: 'Site', etapa: 'novo', temperatura: 'quente', clienteId: p.clienteId, ...(p.campanha ? { campanha: p.campanha } : {}),
           interesse: p.areas, criadoEm: agoraLocal().data, cadastradoPor: 'Site',
           obs: `Começou uma compra no site e não concluiu o pagamento: ${itens} (R$ ${p.total.toFixed(2).replace('.', ',')}).`,
           historico: [{ em: new Date().toISOString(), texto: `Lead criado (Site): pedido não pago (${motivo}).` }],

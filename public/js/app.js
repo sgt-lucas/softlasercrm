@@ -53,8 +53,8 @@ const canalTag=p=>p.canal&&p.canal!=="clinica"?`<br><small style="color:var(--mu
 const cobravelMP=p=>!p.canal||p.canal==="mercadopago";
 const FORMAS={pix:"PIX",credito:"Cartão de crédito",recorrente:"Cartão recorrente",boleto:"Boleto",debito:"Cartão de débito",dinheiro:"Dinheiro"};
 const FUNCOES={admin:"Administração",gerente:"Gerência",vendas:"Vendas",aplicadora:"Aplicadora",agenda:"Agenda extra (encaixe, avaliação)"};
-const MODULOS=[["agenda","Agenda"],["clientes","Clientes"],["comercial","Leads e orçamentos"],["anamnese","Anamnese e dados de saúde"],["pacotes","Vendas e pacotes"],["pagamentos","Contas a receber e valores"],["relacionamento","Relacionamento (campanhas e NPS)"],["estoque","Estoque de insumos"],["financeiro","Financeiro (caixa, despesas, comissões, DRE)"],["relatorios","Relatórios"],["config","Configurações"]];
-const PERM_PADRAO={gerente:{comercial:true,agenda:true,clientes:true,anamnese:true,pacotes:true,pagamentos:true,relacionamento:true,estoque:true,financeiro:true,relatorios:true,config:false},vendas:{comercial:true,agenda:true,clientes:true,anamnese:false,pacotes:true,pagamentos:true,relacionamento:true,estoque:false,financeiro:false,relatorios:false,config:false},aplicadora:{comercial:false,agenda:true,clientes:true,anamnese:true,pacotes:false,pagamentos:false,relacionamento:false,estoque:true,financeiro:false,relatorios:false,config:false}};
+const MODULOS=[["agenda","Agenda"],["clientes","Clientes"],["comercial","Leads e orçamentos"],["anamnese","Anamnese e dados de saúde"],["pacotes","Vendas e pacotes"],["pagamentos","Contas a receber e valores"],["relacionamento","Relacionamento (campanhas e NPS)"],["estoque","Estoque de insumos"],["financeiro","Financeiro (caixa, despesas, comissões, DRE)"],["relatorios","Relatórios"],["missoes","Missões: criar para a equipe e acompanhar"],["config","Configurações"]];
+const PERM_PADRAO={gerente:{comercial:true,agenda:true,clientes:true,anamnese:true,pacotes:true,pagamentos:true,relacionamento:true,estoque:true,financeiro:true,relatorios:true,missoes:true,config:false},vendas:{comercial:true,agenda:true,clientes:true,anamnese:false,pacotes:true,pagamentos:true,relacionamento:true,estoque:false,financeiro:false,relatorios:false,missoes:false,config:false},aplicadora:{comercial:false,agenda:true,clientes:true,anamnese:true,pacotes:false,pagamentos:false,relacionamento:false,estoque:true,financeiro:false,relatorios:false,missoes:false,config:false}};
 const TEMPS={quente:"Quente",morno:"Morno",frio:"Frio"};
 const ETAPAS=[["novo","Novo"],["andamento","Em atendimento"],["agendado","Avaliação agendada"],["confirmado","Avaliação confirmada"],["compareceu","Compareceu"],["convertido","Convertido"],["descartado","Descartado"]];
 const ETAPA_IDX=Object.fromEntries(ETAPAS.map(([k],i)=>[k,i]));
@@ -93,7 +93,7 @@ const DAY_START=7*60,DAY_END=21*60,PX=1.6,PASSO_AG=5; // a agenda trabalha de 5 
 /* ---------- estado ---------- */
 const S={db:null,dbState:"loading",readOnly:false,
   config:{nome:"Soft Laser",profissionais:[],salas:[],areas:[],pacotesModelo:[]},configLoaded:false,
-  clientes:[],ags:[],pacotes:[],pags:[],bloqueios:[],solicitacoes:[],leads:[],orcs:[],despesas:[],fechamentos:[],comissoes:[],fornecedores:[],exclusoes:[],produtos:[],movs:[],nps:[],campanhas:[],vendas:[],espera:[],fotos:[],creditos:[],loaded:{espera:false,fotos:false,creditos:false,vendas:false,produtos:false,movs:false,nps:false,campanhas:false,comissoes:false,fornecedores:false,exclusoes:false,despesas:false,fechamentos:false,clientes:false,ags:false,pacotes:false,pags:false,bloqueios:false,solicitacoes:false,leads:false,orcs:false},
+  clientes:[],ags:[],pacotes:[],pags:[],bloqueios:[],solicitacoes:[],leads:[],orcs:[],despesas:[],fechamentos:[],comissoes:[],fornecedores:[],exclusoes:[],produtos:[],movs:[],nps:[],campanhas:[],vendas:[],espera:[],fotos:[],creditos:[],missoes:[],rotinas:[],procedimentos:[],conciliacao:[],loaded:{missoes:false,rotinas:false,procedimentos:false,conciliacao:false,espera:false,fotos:false,creditos:false,vendas:false,produtos:false,movs:false,nps:false,campanhas:false,comissoes:false,fornecedores:false,exclusoes:false,despesas:false,fechamentos:false,clientes:false,ags:false,pacotes:false,pags:false,bloqueios:false,solicitacoes:false,leads:false,orcs:false},
   comTab:"funil",finTab:"resumo",finDate:today(),finDesp:"abertas",finConta:"",finMes:today().slice(0,7),comResp:"",comQ:"",comPer:"mes",relTab:"indicadores",rcTab:"campanhas",campSel:"",npsPer:90,estQ:"",relDe:today().slice(0,8)+"01",relAte:today(),dl:null,
   me:null,userNs:null,verComo:"",cfgTab:"clinica",
   view:"painel",agDate:today(),agMode:"dia",agGroup:"prof",agProf:"",
@@ -378,7 +378,7 @@ async function baixarCSV(nome,cols,rows,tot){if(!S.dl)return;
     if(c==="host_unavailable"){toast("Abra o app no navegador do computador para baixar arquivos");return}
     if(["bad_request","transform_error","too_large","rejected_extension","extension_not_enabled"].includes(c)){toast("Não foi possível gerar o arquivo");return}
     S.dl=null;render();toast("Download indisponível nesta visualização")}}
-const VIEW_MOD={painel:"painel",comercial:"comercial",financeiro:"financeiro",agenda:"agenda",clientes:"clientes",pacotes:"pacotes",pagamentos:"pagamentos",relacionamento:"relacionamento",estoque:"estoque",relatorios:"relatorios",config:"config"};
+const VIEW_MOD={painel:"painel",missoes:"painel",comercial:"comercial",financeiro:"financeiro",agenda:"agenda",clientes:"clientes",pacotes:"pacotes",pagamentos:"pagamentos",relacionamento:"relacionamento",estoque:"estoque",relatorios:"relatorios",config:"config"};
 function blqDoDia(date,profId){return S.bloqueios.filter(b=>(b.semanal?(b.data<=date&&(!b.dataFim||b.dataFim>=date)&&parseYmd(b.data).getDay()===parseYmd(date).getDay()):(b.data<=date&&(b.dataFim||b.data)>=date))&&(!b.profissionalId||(profId!==undefined&&b.profissionalId===profId)))}
 function blqFaixa(b){return b.diaInteiro?[0,24*60]:[toMin(b.horaIni),toMin(b.horaFim)]}
 function intervalos(date,profId){const dw=parseYmd(date).getDay();const m=profId?prof(profId):null;const src=m?.horarioProprio&&m.horarios?m.horarios:horarios();const h={...HORARIO_PADRAO[dw],...HORARIO_VAZIO,...(src[dw]||{})};if(!h.aberto)return[];
@@ -482,7 +482,7 @@ function subscribe(){
   const done=()=>{if(S.configLoaded&&Object.values(S.loaded).every(Boolean)){clearTimeout(timer);S.slow=false}};
   S.db.doc("config/clinica").onSnapshot(s=>{if(s.exists){const d=clone(s.data());S.config={nome:"Soft Laser",profissionais:[],salas:[],areas:[],pacotesModelo:[],...d}}
     if(!s.metadata.fromCache)S.configLoaded=true;done();render()},err);
-  [["clientes","clientes"],["agendamentos","ags"],["pacotes","pacotes"],["pagamentos","pags"],["bloqueios","bloqueios"],["solicitacoes","solicitacoes"],["leads","leads"],["orcamentos","orcs"],["despesas","despesas"],["fechamentos","fechamentos"],["comissoes","comissoes"],["fornecedores","fornecedores"],["exclusoes","exclusoes"],["produtos","produtos"],["movEstoque","movs"],["nps","nps"],["campanhas","campanhas"],["vendas","vendas"],["espera","espera"],["fotos","fotos"],["creditos","creditos"]].forEach(([col,key])=>{
+  [["clientes","clientes"],["agendamentos","ags"],["pacotes","pacotes"],["pagamentos","pags"],["bloqueios","bloqueios"],["solicitacoes","solicitacoes"],["leads","leads"],["orcamentos","orcs"],["despesas","despesas"],["fechamentos","fechamentos"],["comissoes","comissoes"],["fornecedores","fornecedores"],["exclusoes","exclusoes"],["produtos","produtos"],["movEstoque","movs"],["nps","nps"],["campanhas","campanhas"],["vendas","vendas"],["espera","espera"],["fotos","fotos"],["creditos","creditos"],["missoes","missoes"],["rotinas","rotinas"],["procedimentos","procedimentos"],["conciliacao","conciliacao"]].forEach(([col,key])=>{
     S.db.collection(col).onSnapshot(s=>{S[key]=s.docs.map(d=>({id:d.id,...clone(d.data())}));if(!s.metadata.fromCache)S.loaded[key]=true;done();render()},err)});
   function err(e){clearTimeout(timer);S.dbState=e?.code==="revoked"?"revoked":"error";render()}
 }
@@ -532,6 +532,7 @@ function integracoesTab(){if(!S.integ&&!S._carregInteg){S._carregInteg=true;SL.a
   const g=S.integ;if(!g)return`<div class="empty">Carregando…</div>`;
   const prov=(k,nome)=>{const x=g[k]||{};return`<div class="li"><div class="who"><b>${nome}</b><small>Endereço para cadastrar no painel deles: <code>${esc(x.url||"")}</code></small></div>${x.configurado?`<span class="pill realizado">Ligado</span>`:`<span class="pill pendente">Aguardando credenciais</span>`}</div>`};
   return`${mercadoPagoCard()}
+  ${XT?XT.cardsIntegracoes():""}
   ${(g.eventos||[]).length?`<div class="card"><div class="card-head"><h2>Avisos de pagamento recebidos</h2></div><div class="tbl-wrap"><table><thead><tr><th>Quando</th><th>De</th><th>Válido</th><th>Resultado</th></tr></thead><tbody>${g.eventos.map(e=>`<tr><td>${esc(new Date(e.recebido_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}))}</td><td>${esc(e.provedor)}</td><td>${e.valido?"Sim":"Não"}</td><td>${esc(e.resultado||"")}</td></tr>`).join("")}</tbody></table></div></div>`:""}
   ${nfseCard()}
   <div class="card"><div class="card-head"><h2>Endereço pelo CEP</h2><span class="pill realizado">Ligado</span></div>
@@ -602,7 +603,7 @@ function trocarSenhaModal(){openModal({title:"Trocar minha senha",submit:"Trocar
   onSubmit:async fd=>{if(fd.get("nova")!==fd.get("conf")){toast("As senhas novas não são iguais");return false}
     try{await SL.api("POST","/api/eu/senha",{atual:fd.get("atual"),nova:fd.get("nova")});toast("Senha trocada");return true}catch(e){toast(e.userMessage||"Não foi possível trocar");return false}}})}
 function contaModal(){openModal({title:"Minha conta",submit:"",body:`<p style="margin:0"><b>${esc(S.me?.nome||"")}</b><br><span style="color:var(--muted)">${esc(FUNCOES[papelReal()]||"")} · usuário ${esc(S.me?.login||"")}</span></p>
-  <div class="row"><button type="button" class="btn" data-act="trocarSenha">Trocar senha</button><button type="button" class="btn" data-act="sair">Sair</button></div>`})}
+  <div class="row"><button type="button" class="btn" data-act="trocarSenha">Trocar senha</button><button type="button" class="btn" data-act="sair">Sair</button></div>${XT?XT.contaExtras():""}`})}
 const ACOES_EXTRAS={
   sair:async()=>{await SL.sair()},
   orcCli:(d,e)=>{closeModal();A.openCli(d,e)},
@@ -672,6 +673,7 @@ const ACOES_EXTRAS={
 
 /* ---------- ícones ---------- */
 const I={
+  missoes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3.5" width="16" height="17.5" rx="2"/><path d="M9 3.5h6v3H9zM8 11.5l2 2 4-4M8 17h8"/></svg>',
   painel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
   agenda:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   clientes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14.5c2.3 0 4 1.4 4.6 4"/></svg>',
@@ -683,11 +685,11 @@ const I={
   relacionamento:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 13.2s-3-1.8-3-3.7a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 1.9-3 3.7-3 3.7z"/></svg>',
   relatorios:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7M9 8h2"/></svg>',
   config:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'};
-const VIEWS=[["painel","Painel","Dia a dia"],["agenda","Agenda","Dia a dia"],["clientes","Clientes","Dia a dia"],["comercial","Leads e orçamentos","Comercial"],["pacotes","Vendas","Comercial"],["pagamentos","Contas a receber","Comercial"],["financeiro","Financeiro","Gestão"],["estoque","Estoque","Gestão"],["relacionamento","Relacionamento","Gestão"],["relatorios","Relatórios","Gestão"],["config","Configurações",""]];
+const VIEWS=[["painel","Painel","Dia a dia"],["agenda","Agenda","Dia a dia"],["clientes","Clientes","Dia a dia"],["missoes","Missões","Dia a dia"],["comercial","Leads e orçamentos","Comercial"],["pacotes","Vendas","Comercial"],["pagamentos","Contas a receber","Comercial"],["financeiro","Financeiro","Gestão"],["estoque","Estoque","Gestão"],["relacionamento","Relacionamento","Gestão"],["relatorios","Relatórios","Gestão"],["config","Configurações",""]];
 
 /* ---------- render ---------- */
 function renderNav(){const aval=(grupo(S.pags,"status").get("pago")||[]).length;
-  let gAnt=null;$("#nav").innerHTML=VIEWS.filter(([k])=>papel()!=="sem"&&pode(VIEW_MOD[k])).map(([k,l,g])=>{const h=g!==gAnt?(gAnt=g,g?`<div class="nav-g">${g}</div>`:`<div class="nav-g"></div>`):"";return h+`<a href="#${k}" class="${S.view===k?"on":""}">${I[k]}<span class="lbl">${l}</span>${k==="pagamentos"&&aval&&pode("pagamentos")?`<span class="badge" title="Pagamentos aguardando validação">${aval}</span>`:""}</a>`}).join("");
+  let gAnt=null;$("#nav").innerHTML=VIEWS.filter(([k])=>papel()!=="sem"&&pode(VIEW_MOD[k])).map(([k,l,g])=>{const h=g!==gAnt?(gAnt=g,g?`<div class="nav-g">${g}</div>`:`<div class="nav-g"></div>`):"";return h+`<a href="#${k}" class="${S.view===k?"on":""}">${I[k]}<span class="lbl">${l}</span>${k==="pagamentos"&&aval&&pode("pagamentos")?`<span class="badge" title="Pagamentos aguardando validação">${aval}</span>`:""}${k==="missoes"&&XT?XT.badge():""}</a>`}).join("");
   $("#brandName").textContent=S.config.nome||"Soft Laser";
   const real=papelReal();const foot=$("#sideFoot");
   const conta=`<div class="row acct-row"><button class="btn sm ghost" data-act="trocarSenha">Trocar senha</button><button class="btn sm ghost" data-act="sair">Sair</button></div>`;
@@ -748,6 +750,7 @@ V.painel=function(){
       ${loading("ags")?`<div class="empty">Carregando…</div>`:hoje.length?`<div class="list">${hoje.map(liSessao).join("")}</div>`:`<div class="empty"><b>Nenhuma sessão hoje</b>Use “Novo agendamento” para marcar a primeira.</div>`}
     </div>
     <div class="stack">
+      ${XT?XT.cardPainel()+XT.cardGoogle():""}
       <div class="card" ${pode("pagamentos")?"":"hidden"}><div class="card-head"><h2>Pagamentos para conferir</h2><span>PIX e cartão marcados como pagos</span></div>
         ${aval.length?`<div class="list">${aval.slice(0,6).map(p=>`<div class="li"><div class="who"><b>${esc(cli(p.clienteId)?.nome||"Cliente removida")}</b><small>${esc(FORMAS[p.forma]||"—")} · ${esc(p.descricao||"")}</small></div><span class="num">${BRL(p.valor)}</span><button class="btn sm primary" data-act="validar" data-id="${esc(p.id)}">Validar</button></div>`).join("")}</div>`:`<div class="empty">Tudo conferido.</div>`}
       </div>
@@ -893,7 +896,7 @@ function ficha(c){
   return `<div class="row" style="margin-bottom:14px"><button class="btn sm ghost" data-act="backCli">‹ Todas as clientes</button></div>
   <div class="ficha-head"><div class="row" style="gap:14px;flex-wrap:nowrap;min-width:0"><span class="avatar">${safeImg(c.foto)?`<img src="${safeImg(c.foto)}" alt="">`:esc(initials(c.nome))}</span><div style="min-width:0"><h1>${esc(c.nomeSocial||c.nome)}</h1>${c.nomeSocial?`<small style="color:var(--muted)">${esc(c.nome)}</small>`:""}
     <div class="row" style="margin-top:4px">${c.fototipo?`<span class="pill foto">Fototipo ${esc(c.fototipo)}</span>`:`<span class="pill atencao">Fototipo não avaliado</span>`}${a!=null?`<span style="color:var(--muted)">${a} anos</span>`:""}${al.some(x=>x.s==="contra")?`<span class="pill contra">Contraindicação</span>`:""}${menor(c)?`<span class="pill atencao">Menor de idade</span>`:""}${TAGS_CLI.filter(([k])=>c.tags?.[k]).map(([k,l,g])=>`<span class="pill ${g==="fin"?"vencido":"atencao"}">${esc(l)}</span>`).join("")}${saldoCredito(c.id)?`<span class="pill confirmado">Crédito ${BRL(saldoCredito(c.id))}</span>`:""}</div></div></div>
-    <div class="row">${wa?`<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:""}${pode("pacotes")?`<button class="btn" data-act="newPkg" data-cli="${esc(c.id)}">Nova venda</button>`:""}${pode("pagamentos")?`<button class="btn" data-act="newPag" data-cli="${esc(c.id)}">Nova cobrança</button>`:""}<button class="btn primary" data-act="newAg" data-cli="${esc(c.id)}">Agendar</button></div></div>
+    <div class="row">${wa?`<a class="btn" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:""}${pode("pacotes")?`<button class="btn" data-act="newPkg" data-cli="${esc(c.id)}">Nova venda</button>`:""}${pode("pagamentos")?`<button class="btn" data-act="newPag" data-cli="${esc(c.id)}">Nova cobrança</button>`:""}${pode("missoes")?`<button class="btn" data-act="missNovaCli" data-id="${esc(c.id)}">Nova missão</button>`:""}<button class="btn primary" data-act="newAg" data-cli="${esc(c.id)}">Agendar</button></div></div>
   <div class="tabs" role="tablist">${tabs.map(([k,l])=>`<button role="tab" class="${tab===k?"on":""}" data-act="cliTab" data-t="${k}">${esc(l)}</button>`).join("")}</div>${body}`}
 
 /* ----- Pacotes ----- */
@@ -1128,7 +1131,7 @@ V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacote
 
 /* ----- Financeiro ----- */
 V.financeiro=function(){const t=today(),mes=S.finMes||mesAtual();const tab=S.finTab;
-  const tabs=[["resumo","Resumo"],["caixa","Caixa do dia"],["pagar","Contas a pagar"],["inad","Inadimplência"],["comissoes","Comissões"],["dre","DRE"],["fornecedores","Fornecedores"],["notas","Notas fiscais"],["contas","Contas e extrato"]];
+  const tabs=[["resumo","Resumo"],["caixa","Caixa do dia"],["pagar","Contas a pagar"],["inad","Inadimplência"],["comissoes","Comissões"],["dre","DRE"],["fornecedores","Fornecedores"],["notas","Notas fiscais"],["contas","Contas e extrato"],["conciliacao","Conciliação"]];
   let body="";
   if(tab==="resumo"){const vend=vendasDe(mes);const fat=sumV(vend);const fatDz=sumV(vend.filter(p=>mes===mesAtual()&&mesmaDezena(p.criadoEm,t)));
     const avul=S.pags.filter(p=>p.agendamentoId&&(p.criadoEm||"").startsWith(mes));const fatTot=fat+sumV(avul);
@@ -1153,6 +1156,7 @@ V.financeiro=function(){const t=today(),mes=S.finMes||mesAtual();const tab=S.fin
         <div class="chart-bars">${porDia.map(([d,r,e])=>`<div class="${r?"":"fut"}" style="height:${Math.max(r,e)/mx*100}%" title="${fmtDate(d)}: recebido ${BRL(r)}${e?`, previsto ${BRL(e)}`:""}"></div>`).join("")}</div><div class="chart-x"><span>1</span><span>${Math.round(ult/2)}</span><span>${ult}</span></div></div></div>
       <div class="card"><div class="card-head"><h2>Carteira por forma</h2><span>${esc(monthName(mes))}</span></div>
         ${formas.length?`<div style="overflow-x:auto"><table><thead><tr><th>Forma</th><th class="num">Carteira</th><th class="num">Recebido</th><th class="num">Inadimplente</th><th class="num">A receber</th></tr></thead><tbody>${formas.map(([k,c,r,i,a])=>`<tr><td>${esc(FORMAS[k])}</td><td class="num">${BRL(c)}</td><td class="num">${BRL(r)}</td><td class="num ${i?"neg":""}">${BRL(i)}</td><td class="num">${BRL(a)}</td></tr>`).join("")}</tbody></table></div><p style="margin:8px 0 0;color:var(--muted);font-size:.82rem">Carteira: tudo que está em aberto nessa forma. Recebido: neste mês.</p>`:`<div class="empty">Sem cobranças registradas.</div>`}</div>`}
+  else if(tab==="conciliacao")body=XT?XT.viewConciliacao():"";
   else if(tab==="caixa"){const d=S.finDate;const fech=S.fechamentos.find(f=>f.id===d);
     const ent=S.pags.filter(p=>recebido(p)&&p.pagoEm===d);const sai=S.despesas.filter(x=>x.status==="pago"&&x.pagoEm===d);
     const porForma=Object.keys(FORMAS).map(k=>[k,sumV(ent.filter(p=>p.forma===k)),sumV(sai.filter(x=>x.forma===k))]).filter(r=>r[1]||r[2]);
@@ -1786,7 +1790,7 @@ function pagModal(p,preCli){const n=!p;p=p?clone(p):{clienteId:preCli||"",descri
       if(d.status!=="pendente"&&!d.pagoEm)d.pagoEm=today();if(d.status==="validado"&&!d.validadoEm)d.validadoEm=today();if(n)d.criadoEm=today();
       const id=await save("pagamentos",n?null:p.id,d);if(id)toast("Pagamento salvo");return!!id}})}
 function receberModal(p){const c=cli(p.clienteId);
-  openModal({title:"Registrar recebimento",submit:"Marcar como pago",
+  openModal({title:"Registrar recebimento",submit:"Marcar como pago",left:XT?XT.botaoMaquininha(p):"",
     body:`<p style="margin:0"><b>${esc(c?.nome||"")}</b> · ${esc(p.descricao||"")}${p.parcela?` (${esc(p.parcela)})`:""}</p>
     <div class="fgrid">${fld("rc_val","Valor recebido (R$)",`<input type="number" id="rc_val" name="valor" step="0.01" min="0" value="${esc(p.valor)}">`)}${fld("rc_data","Data",`<input type="date" id="rc_data" name="pagoEm" value="${today()}">`)}
     ${fld("rc_forma","Forma",`<select id="rc_forma" name="forma">${Object.entries(FORMAS).map(([k,l])=>opt(k,l,(p.forma||"pix")===k)).join("")}</select>`)}
@@ -1910,7 +1914,7 @@ function nfModal(p){const nf=p.nf||{};const c=cli(p.clienteId);
     onSubmit:async fd=>{const ok=await patch("pagamentos",p.id,{nf:{numero:String(fd.get("numero")).trim(),data:fd.get("data")||today()}});if(ok)toast("Nota registrada");return ok}})}
 function fornModal(f,pre={}){const n=!f;f=f?clone(f):{nome:pre.nome||"",doc:"",contato:"",tel:"",email:"",categoria:"",obs:""};
   openModal({title:n?"Novo fornecedor":"Fornecedor",left:n?"":`<button type="button" class="btn danger" id="fnDel">Excluir</button>`,
-    body:`<div class="fgrid">${fld("f_nome","Nome *",`<input type="text" id="f_nome" name="nome" required value="${esc(f.nome)}">`)}${fld("f_doc","CNPJ / CPF",`<input type="text" id="f_doc" name="doc" value="${esc(f.doc||"")}" inputmode="numeric">`)}</div>
+    body:`<div class="fgrid">${fld("f_nome","Nome *",`<input type="text" id="f_nome" name="nome" required value="${esc(f.nome)}">`)}${fld("f_doc","CNPJ / CPF",`<div class="row" style="flex-wrap:nowrap"><input type="text" id="f_doc" name="doc" value="${esc(f.doc||"")}" inputmode="numeric"><button type="button" class="btn sm" data-act="cnpjBuscar" title="Preencher com os dados da Receita">Buscar CNPJ</button></div>`)}</div>
     <div class="fgrid">${fld("f_cont","Pessoa de contato",`<input type="text" id="f_cont" name="contato" value="${esc(f.contato||"")}">`)}${fld("f_tel","Telefone / WhatsApp",`<input type="tel" id="f_tel" name="tel" value="${esc(f.tel||"")}">`)}${fld("f_email","E-mail",`<input type="email" id="f_email" name="email" value="${esc(f.email||"")}">`)}</div>
     ${fld("f_cat","Categoria de despesa padrão",`<select id="f_cat" name="categoria"><option value="">—</option>${[...new Set([...categorias(),f.categoria].filter(Boolean))].map(c=>opt(c,c,f.categoria===c)).join("")}</select>`)}
     ${fld("f_obs","Observações",`<textarea id="f_obs" name="obs" placeholder="Ex.: prazo de entrega, condições de pagamento">${esc(f.obs||"")}</textarea>`)}`,
@@ -2100,6 +2104,9 @@ const A={
     if(S.verComo){toast("Volte para a visão de administração para salvar");return false}
     if(await save("config","clinica",d)){S.cfgDraft=null;toast("Configurações salvas");render();return true}return false}
 };
+/* Missões, notificações, conciliação, maquininha e integrações novas (public/js/extras.js). */
+const XT=window.SLExtras?window.SLExtras({S,A,esc,opt,fld,toast,render,openModal,closeModal,today,addDays,fmtDate,BRL,pode,papel,papelReal,euMembro,cli,lead,patch,save,del,initials,digits,waTo}):null;
+V.missoes=()=>XT?XT.viewMissoes():"";
 /* ---------- confirmações, lista de espera e busca rápida ---------- */
 const PERIODOS=[["m","Manhã"],["t","Tarde"],["n","Noite"]];
 const periodoDe=h=>{const m=toMin(h);return m<12*60?"m":m<18*60?"t":"n"};

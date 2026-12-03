@@ -385,3 +385,9 @@ tr.pg-x{display:none}
 .pager .pg-gap{padding:0 4px}
 .pager .pg-por{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .pager .pg-por select{width:auto;padding:4px 8px;font-size:.85rem}
+/* Missões */
+button.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--line);border-radius:99px;cursor:pointer;font:inherit;font-size:.85rem;background:var(--surface);color:var(--fg)}
+button.chip.on{background:var(--accent-weak);border-color:var(--accent);color:var(--accent-strong)}
+.card.miss{padding-top:12px;padding-bottom:12px}
+.card.miss-venc{border-left:3px solid var(--bad)}
+.toast b{display:inline}
