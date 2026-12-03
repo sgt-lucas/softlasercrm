@@ -205,50 +205,56 @@ export default async function rotasMercadoPago(app, ctx) {
   // ---------- Cobrar uma parcela: link (Pix/boleto/cartão) ou Pix copia e cola ----------
   const podeCobrar = (req) => podeEscrever('pagamentos', papel(req), store.config());
 
-  app.post('/api/pagamentos/:id/cobrar', async (req, reply) => {
-    if (!podeCobrar(req)) return reply.code(403).send({ erro: 'Seu perfil não pode gerar cobranças.', codigo: 'permissao' });
-    const id = req.params.id;
-    if (!idValido(id)) return reply.code(400).send({ erro: 'Parcela inválida.' });
+  // Gera o link (Pix/boleto/cartão) ou o Pix copia e cola de uma parcela. Usado pela tela e pelo robô do WhatsApp.
+  // Erros de regra voltam como { erro, status }; falha do Mercado Pago lança ErroMP.
+  async function gerarCobranca(id, tipo, { usuario, ip, aviso }) {
+    if (!idValido(id)) return { erro: 'Parcela inválida.', status: 400 };
     const p = await store.obter('pagamentos', id);
-    if (!p) return reply.code(404).send({ erro: 'Parcela não encontrada.' });
-    if (p.status !== 'pendente') return reply.code(409).send({ erro: 'Esta parcela não está em aberto.' });
-    if (p.canal && p.canal !== 'mercadopago') return reply.code(409).send({ erro: 'Esta parcela é cobrada por outro canal (baixa manual). Para cobrar pelo Mercado Pago, mude o canal em Editar.' });
+    if (!p) return { erro: 'Parcela não encontrada.', status: 404 };
+    if (p.status !== 'pendente') return { erro: 'Esta parcela não está em aberto.', status: 409 };
+    if (p.canal && p.canal !== 'mercadopago') return { erro: 'Esta parcela é cobrada por outro canal (baixa manual). Para cobrar pelo Mercado Pago, mude o canal em Editar.', status: 409 };
     const valor = arred(p.valor);
-    if (!(valor >= 1)) return reply.code(400).send({ erro: 'Valor da parcela inválido.' });
+    if (!(valor >= 1)) return { erro: 'Valor da parcela inválido.', status: 400 };
     const cliente = (p.clienteId && await store.obter('clientes', p.clienteId)) || {};
     const clinica = store.config().nome || 'Soft Laser';
     const descricao = `${clinica} - ${p.parcela || p.descricao || 'Pagamento'}`.slice(0, 120);
-    const tipo = req.body?.tipo === 'pix' ? 'pix' : 'link';
-    const aviso = avisoUrl(req);
+    const api = await mp();
+    const teste = await ehContaTeste(api);
+    let cobranca;
+    if (tipo === 'pix') {
+      const pg = teste ? { email: `test_user_${Date.now()}@testuser.com` } : pagador(cliente);
+      if (!pg.email) return { erro: 'Para gerar Pix direto, o Mercado Pago exige o e-mail da cliente. Cadastre o e-mail na ficha ou use o link de pagamento.', status: 400 };
+      const expira = new Date(Date.now() + 3 * 24 * 3600e3);
+      const r = await api.criarPagamento({
+        transaction_amount: valor, description: descricao, payment_method_id: 'pix', payer: pg,
+        external_reference: `pag:${id}`, date_of_expiration: expira.toISOString().replace('Z', '-00:00'),
+        ...(avisoAceito(aviso) ? { notification_url: aviso } : {}),
+      }, `pix-${id}-${Date.now()}`);
+      const t = r.point_of_interaction?.transaction_data || {};
+      cobranca = { provedor: 'mercadopago', tipo: 'pix', id: String(r.id), url: t.ticket_url || '', pixCopiaCola: t.qr_code || '', qr: t.qr_code_base64 || '', criadaEm: new Date().toISOString(), expiraEm: expira.toISOString() };
+    } else {
+      const pg = teste ? {} : pagador(cliente);
+      const r = await api.criarPreferencia({
+        items: [{ id, title: descricao, quantity: 1, unit_price: valor, currency_id: 'BRL' }],
+        external_reference: `pag:${id}`,
+        ...(teste ? {} : { payer: { name: pg.first_name, surname: pg.last_name, ...(pg.email ? { email: pg.email } : {}), ...(pg.identification ? { identification: pg.identification } : {}) } }),
+        statement_descriptor: clinica.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 13) || undefined,
+        ...(avisoAceito(aviso) ? { notification_url: aviso } : {}),
+        expires: true, expiration_date_to: new Date(Date.now() + 15 * 24 * 3600e3).toISOString().replace('Z', '-00:00'),
+      });
+      cobranca = { provedor: 'mercadopago', tipo: 'link', id: String(r.id), url: r.init_point, criadaEm: new Date().toISOString() };
+    }
+    await store.gravar('pagamentos', id, (a) => ({ ...a, cobranca }), { usuario, ip, acao: tipo === 'pix' ? 'gerou Pix no Mercado Pago' : 'gerou link de pagamento no Mercado Pago' });
+    return { cobranca, avisoAutomatico: avisoAceito(aviso) };
+  }
+  ctx.mp = { gerarCobranca: (id, tipo, o = {}) => gerarCobranca(id, tipo, { aviso: cfg.publicUrl ? `${cfg.publicUrl}/api/webhooks/mercadopago` : '', ...o }) };
+
+  app.post('/api/pagamentos/:id/cobrar', async (req, reply) => {
+    if (!podeCobrar(req)) return reply.code(403).send({ erro: 'Seu perfil não pode gerar cobranças.', codigo: 'permissao' });
     try {
-      const api = await mp();
-      const teste = await ehContaTeste(api);
-      let cobranca;
-      if (tipo === 'pix') {
-        const pg = teste ? { email: `test_user_${Date.now()}@testuser.com` } : pagador(cliente);
-        if (!pg.email) return reply.code(400).send({ erro: 'Para gerar Pix direto, o Mercado Pago exige o e-mail da cliente. Cadastre o e-mail na ficha ou use o link de pagamento.' });
-        const expira = new Date(Date.now() + 3 * 24 * 3600e3);
-        const r = await api.criarPagamento({
-          transaction_amount: valor, description: descricao, payment_method_id: 'pix', payer: pg,
-          external_reference: `pag:${id}`, date_of_expiration: expira.toISOString().replace('Z', '-00:00'),
-          ...(avisoAceito(aviso) ? { notification_url: aviso } : {}),
-        }, `pix-${id}-${Date.now()}`);
-        const t = r.point_of_interaction?.transaction_data || {};
-        cobranca = { provedor: 'mercadopago', tipo: 'pix', id: String(r.id), url: t.ticket_url || '', pixCopiaCola: t.qr_code || '', qr: t.qr_code_base64 || '', criadaEm: new Date().toISOString(), expiraEm: expira.toISOString() };
-      } else {
-        const pg = teste ? {} : pagador(cliente);
-        const r = await api.criarPreferencia({
-          items: [{ id, title: descricao, quantity: 1, unit_price: valor, currency_id: 'BRL' }],
-          external_reference: `pag:${id}`,
-          ...(teste ? {} : { payer: { name: pg.first_name, surname: pg.last_name, ...(pg.email ? { email: pg.email } : {}), ...(pg.identification ? { identification: pg.identification } : {}) } }),
-          statement_descriptor: clinica.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 13) || undefined,
-          ...(avisoAceito(aviso) ? { notification_url: aviso } : {}),
-          expires: true, expiration_date_to: new Date(Date.now() + 15 * 24 * 3600e3).toISOString().replace('Z', '-00:00'),
-        });
-        cobranca = { provedor: 'mercadopago', tipo: 'link', id: String(r.id), url: r.init_point, criadaEm: new Date().toISOString() };
-      }
-      await store.gravar('pagamentos', id, (a) => ({ ...a, cobranca }), { usuario: req.usuario, ip: req.ip, acao: tipo === 'pix' ? 'gerou Pix no Mercado Pago' : 'gerou link de pagamento no Mercado Pago' });
-      return { ok: true, cobranca, avisoAutomatico: avisoAceito(aviso) };
+      const r = await gerarCobranca(req.params.id, req.body?.tipo === 'pix' ? 'pix' : 'link', { usuario: req.usuario, ip: req.ip, aviso: avisoUrl(req) });
+      if (r.erro) return reply.code(r.status).send({ erro: r.erro });
+      return { ok: true, ...r };
     } catch (e) { return responderErro(reply, e); }
   });
 

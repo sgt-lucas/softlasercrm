@@ -107,7 +107,8 @@ export function criarStore(db) {
 
     // Grava (substitui ou mescla) um documento. `transformar(antigo)` devolve o novo conteúdo
     // ou lança erro. Tudo numa transação, com registro no histórico.
-    async gravar(col, id, transformar, { usuario, ip, acao } = {}) {
+    // semHistorico: para documentos que mudam a toda hora e não precisam de histórico (conversas do WhatsApp, uso do robô).
+    async gravar(col, id, transformar, { usuario, ip, acao, semHistorico } = {}) {
       let antigoGravado = null;
       const r = await db.tx(async (q) => {
         const { rows } = await q.query('select data from docs where col = $1 and id = $2 for update', [col, id]);
@@ -118,7 +119,7 @@ export function criarStore(db) {
            on conflict (col, id) do update set data = excluded.data, atualizado_em = now(), atualizado_por = excluded.atualizado_por`,
           [col, id, JSON.stringify(novo), usuario?.id || null],
         );
-        await registrar(q, { usuario, acao: acao || (antigo ? 'alterou' : 'criou'), col, id, antes: antigo, depois: novo, ip });
+        if (!semHistorico) await registrar(q, { usuario, acao: acao || (antigo ? 'alterou' : 'criou'), col, id, antes: antigo, depois: novo, ip });
         antigoGravado = antigo;
         return novo;
       });

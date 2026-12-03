@@ -97,7 +97,7 @@ const DAY_START=7*60,DAY_END=21*60,PX=1.6,PASSO_AG=5; // a agenda trabalha de 5 
 /* ---------- estado ---------- */
 const S={db:null,dbState:"loading",readOnly:false,
   config:{nome:"Soft Laser",profissionais:[],salas:[],areas:[],pacotesModelo:[]},configLoaded:false,
-  clientes:[],ags:[],pacotes:[],pags:[],bloqueios:[],solicitacoes:[],leads:[],orcs:[],despesas:[],fechamentos:[],comissoes:[],fornecedores:[],exclusoes:[],produtos:[],movs:[],nps:[],campanhas:[],vendas:[],espera:[],fotos:[],creditos:[],arquivos:[],prontuario:[],receitas:[],comunicados:[],comLidos:[],missoes:[],rotinas:[],procedimentos:[],conciliacao:[],loaded:{missoes:false,rotinas:false,procedimentos:false,conciliacao:false,espera:false,fotos:false,creditos:false,arquivos:false,prontuario:false,receitas:false,comunicados:false,comLidos:false,vendas:false,produtos:false,movs:false,nps:false,campanhas:false,comissoes:false,fornecedores:false,exclusoes:false,despesas:false,fechamentos:false,clientes:false,ags:false,pacotes:false,pags:false,bloqueios:false,solicitacoes:false,leads:false,orcs:false},
+  clientes:[],ags:[],pacotes:[],pags:[],bloqueios:[],solicitacoes:[],leads:[],orcs:[],despesas:[],fechamentos:[],comissoes:[],fornecedores:[],exclusoes:[],produtos:[],movs:[],nps:[],campanhas:[],vendas:[],espera:[],fotos:[],creditos:[],arquivos:[],prontuario:[],receitas:[],comunicados:[],comLidos:[],missoes:[],rotinas:[],procedimentos:[],conciliacao:[],conversas:[],loaded:{conversas:false,missoes:false,rotinas:false,procedimentos:false,conciliacao:false,espera:false,fotos:false,creditos:false,arquivos:false,prontuario:false,receitas:false,comunicados:false,comLidos:false,vendas:false,produtos:false,movs:false,nps:false,campanhas:false,comissoes:false,fornecedores:false,exclusoes:false,despesas:false,fechamentos:false,clientes:false,ags:false,pacotes:false,pags:false,bloqueios:false,solicitacoes:false,leads:false,orcs:false},
   comTab:"funil",finTab:"resumo",finDate:today(),finDesp:"abertas",finConta:"",finMes:today().slice(0,7),comResp:"",comQ:"",comPer:"mes",relTab:"indicadores",rcTab:"campanhas",campSel:"",npsPer:90,estQ:"",relDe:today().slice(0,8)+"01",relAte:today(),dl:null,
   me:null,userNs:null,verComo:"",cfgTab:"clinica",
   view:"painel",agDate:today(),agMode:"dia",agGroup:"prof",agProf:"",
@@ -437,7 +437,7 @@ async function baixarCSV(nome,cols,rows,tot){if(!S.dl)return;
     if(c==="host_unavailable"){toast("Abra o app no navegador do computador para baixar arquivos");return}
     if(["bad_request","transform_error","too_large","rejected_extension","extension_not_enabled"].includes(c)){toast("Não foi possível gerar o arquivo");return}
     S.dl=null;render();toast("Download indisponível nesta visualização")}}
-const VIEW_MOD={painel:"painel",missoes:"painel",comercial:"comercial",financeiro:"financeiro",agenda:"agenda",clientes:"clientes",pacotes:"pacotes",pagamentos:"pagamentos",relacionamento:"relacionamento",estoque:"estoque",relatorios:"relatorios",config:"config"};
+const VIEW_MOD={painel:"painel",missoes:"painel",conversas:"comercial",comercial:"comercial",financeiro:"financeiro",agenda:"agenda",clientes:"clientes",pacotes:"pacotes",pagamentos:"pagamentos",relacionamento:"relacionamento",estoque:"estoque",relatorios:"relatorios",config:"config"};
 function blqDoDia(date,profId){return S.bloqueios.filter(b=>(b.semanal?(b.data<=date&&(!b.dataFim||b.dataFim>=date)&&parseYmd(b.data).getDay()===parseYmd(date).getDay()):(b.data<=date&&(b.dataFim||b.data)>=date))&&(!b.profissionalId||(profId!==undefined&&b.profissionalId===profId)))}
 function blqFaixa(b){return b.diaInteiro?[0,24*60]:[toMin(b.horaIni),toMin(b.horaFim)]}
 function intervalos(date,profId){const dw=parseYmd(date).getDay();const m=profId?prof(profId):null;const src=m?.horarioProprio&&m.horarios?m.horarios:horarios();const h={...HORARIO_PADRAO[dw],...HORARIO_VAZIO,...(src[dw]||{})};if(!h.aberto)return[];
@@ -541,7 +541,7 @@ function subscribe(){
   const done=()=>{if(S.configLoaded&&Object.values(S.loaded).every(Boolean)){clearTimeout(timer);S.slow=false}};
   S.db.doc("config/clinica").onSnapshot(s=>{if(s.exists){const d=clone(s.data());S.config={nome:"Soft Laser",profissionais:[],salas:[],areas:[],pacotesModelo:[],...d}}
     if(!s.metadata.fromCache)S.configLoaded=true;done();render()},err);
-  [["clientes","clientes"],["agendamentos","ags"],["pacotes","pacotes"],["pagamentos","pags"],["bloqueios","bloqueios"],["solicitacoes","solicitacoes"],["leads","leads"],["orcamentos","orcs"],["despesas","despesas"],["fechamentos","fechamentos"],["comissoes","comissoes"],["fornecedores","fornecedores"],["exclusoes","exclusoes"],["produtos","produtos"],["movEstoque","movs"],["nps","nps"],["campanhas","campanhas"],["vendas","vendas"],["espera","espera"],["fotos","fotos"],["creditos","creditos"],["arquivos","arquivos"],["prontuario","prontuario"],["receitas","receitas"],["comunicados","comunicados"],["comunicadosLidos","comLidos"],["missoes","missoes"],["rotinas","rotinas"],["procedimentos","procedimentos"],["conciliacao","conciliacao"]].forEach(([col,key])=>{
+  [["clientes","clientes"],["agendamentos","ags"],["pacotes","pacotes"],["pagamentos","pags"],["bloqueios","bloqueios"],["solicitacoes","solicitacoes"],["leads","leads"],["orcamentos","orcs"],["despesas","despesas"],["fechamentos","fechamentos"],["comissoes","comissoes"],["fornecedores","fornecedores"],["exclusoes","exclusoes"],["produtos","produtos"],["movEstoque","movs"],["nps","nps"],["campanhas","campanhas"],["vendas","vendas"],["espera","espera"],["fotos","fotos"],["creditos","creditos"],["arquivos","arquivos"],["prontuario","prontuario"],["receitas","receitas"],["comunicados","comunicados"],["comunicadosLidos","comLidos"],["missoes","missoes"],["rotinas","rotinas"],["procedimentos","procedimentos"],["conciliacao","conciliacao"],["conversas","conversas"]].forEach(([col,key])=>{
     S.db.collection(col).onSnapshot(s=>{S[key]=s.docs.map(d=>({id:d.id,...clone(d.data())}));if(!s.metadata.fromCache)S.loaded[key]=true;done();render()},err)});
   function err(e){clearTimeout(timer);S.dbState=e?.code==="revoked"?"revoked":"error";render()}
 }
@@ -591,6 +591,7 @@ function integracoesTab(){if(!S.integ&&!S._carregInteg){S._carregInteg=true;SL.a
   const g=S.integ;if(!g)return`<div class="empty">Carregando…</div>`;
   const prov=(k,nome)=>{const x=g[k]||{};return`<div class="li"><div class="who"><b>${nome}</b><small>Endereço para cadastrar no painel deles: <code>${esc(x.url||"")}</code></small></div>${x.configurado?`<span class="pill realizado">Ligado</span>`:`<span class="pill pendente">Aguardando credenciais</span>`}</div>`};
   return`${mercadoPagoCard()}
+  ${XC?XC.cardRobo():""}
   ${XT?XT.cardsIntegracoes():""}
   ${(g.eventos||[]).length?`<div class="card"><div class="card-head"><h2>Avisos de pagamento recebidos</h2></div><div class="tbl-wrap"><table><thead><tr><th>Quando</th><th>De</th><th>Válido</th><th>Resultado</th></tr></thead><tbody>${g.eventos.map(e=>`<tr><td>${esc(new Date(e.recebido_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}))}</td><td>${esc(e.provedor)}</td><td>${e.valido?"Sim":"Não"}</td><td>${esc(e.resultado||"")}</td></tr>`).join("")}</tbody></table></div></div>`:""}
   ${nfseCard()}
@@ -745,6 +746,7 @@ const ACOES_EXTRAS={
 
 /* ---------- ícones ---------- */
 const I={
+  conversas:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5 5.3 16A8 8 0 1 1 8 18.7z"/><path d="M9 10h6M9 13.5h4"/></svg>',
   missoes:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3.5" width="16" height="17.5" rx="2"/><path d="M9 3.5h6v3H9zM8 11.5l2 2 4-4M8 17h8"/></svg>',
   painel:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
   agenda:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
@@ -757,11 +759,11 @@ const I={
   relacionamento:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5h16v11H9l-5 4z"/><path d="M12 13.2s-3-1.8-3-3.7a1.6 1.6 0 0 1 3-.8 1.6 1.6 0 0 1 3 .8c0 1.9-3 3.7-3 3.7z"/></svg>',
   relatorios:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7M9 8h2"/></svg>',
   config:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>'};
-const VIEWS=[["painel","Painel","Dia a dia"],["agenda","Agenda","Dia a dia"],["clientes","Clientes","Dia a dia"],["missoes","Missões","Dia a dia"],["comercial","Leads e orçamentos","Comercial"],["pacotes","Vendas","Comercial"],["pagamentos","Contas a receber","Comercial"],["financeiro","Financeiro","Gestão"],["estoque","Estoque","Gestão"],["relacionamento","Relacionamento","Gestão"],["relatorios","Relatórios","Gestão"],["config","Configurações",""]];
+const VIEWS=[["painel","Painel","Dia a dia"],["agenda","Agenda","Dia a dia"],["clientes","Clientes","Dia a dia"],["missoes","Missões","Dia a dia"],["conversas","Conversas","Dia a dia"],["comercial","Leads e orçamentos","Comercial"],["pacotes","Vendas","Comercial"],["pagamentos","Contas a receber","Comercial"],["financeiro","Financeiro","Gestão"],["estoque","Estoque","Gestão"],["relacionamento","Relacionamento","Gestão"],["relatorios","Relatórios","Gestão"],["config","Configurações",""]];
 
 /* ---------- render ---------- */
 function renderNav(){const aval=(grupo(S.pags,"status").get("pago")||[]).length;
-  let gAnt=null;$("#nav").innerHTML=VIEWS.filter(([k])=>papel()!=="sem"&&pode(VIEW_MOD[k])).map(([k,l,g])=>{const h=g!==gAnt?(gAnt=g,g?`<div class="nav-g">${g}</div>`:`<div class="nav-g"></div>`):"";return h+`<a href="#${k}" class="${S.view===k?"on":""}">${I[k]}<span class="lbl">${l}</span>${k==="pagamentos"&&aval&&pode("pagamentos")?`<span class="badge" title="Pagamentos aguardando validação">${aval}</span>`:""}${k==="missoes"&&XT?XT.badge():""}</a>`}).join("");
+  let gAnt=null;$("#nav").innerHTML=VIEWS.filter(([k])=>papel()!=="sem"&&pode(VIEW_MOD[k])).map(([k,l,g])=>{const h=g!==gAnt?(gAnt=g,g?`<div class="nav-g">${g}</div>`:`<div class="nav-g"></div>`):"";return h+`<a href="#${k}" class="${S.view===k?"on":""}">${I[k]}<span class="lbl">${l}</span>${k==="pagamentos"&&aval&&pode("pagamentos")?`<span class="badge" title="Pagamentos aguardando validação">${aval}</span>`:""}${k==="missoes"&&XT?XT.badge():""}${k==="conversas"&&XC?XC.badge():""}</a>`}).join("");
   $("#brandName").textContent=S.config.nome||"Soft Laser";
   const real=papelReal();const foot=$("#sideFoot");
   const conta=`<div class="row acct-row"><button class="btn sm ghost" data-act="trocarSenha">Trocar senha</button><button class="btn sm ghost" data-act="sair">Sair</button></div>`;
@@ -2222,6 +2224,8 @@ const A={
 /* Missões, notificações, conciliação, maquininha e integrações novas (public/js/extras.js). */
 const XT=window.SLExtras?window.SLExtras({S,A,esc,opt,fld,toast,render,openModal,closeModal,today,addDays,fmtDate,BRL,pode,papel,papelReal,euMembro,cli,lead,patch,save,del,initials,digits,waTo}):null;
 V.missoes=()=>XT?XT.viewMissoes():"";
+const XC=window.SLConversas?window.SLConversas({S,A,esc,opt,fld,toast,render,pode,papelReal,cli}):null;
+V.conversas=()=>XC?XC.viewConversas():"";
 /* ---------- confirmações, lista de espera e busca rápida ---------- */
 const PERIODOS=[["m","Manhã"],["t","Tarde"],["n","Noite"]];
 const periodoDe=h=>{const m=toMin(h);return m<12*60?"m":m<18*60?"t":"n"};

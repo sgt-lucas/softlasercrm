@@ -60,6 +60,10 @@ export const COLECOES = {
   // Comunicados para a equipe: todos leem; quem cuida da gestão escreve. A leitura de cada pessoa fica à parte.
   comunicados:   { ler: TODOS, escrever: ['financeiro', 'config'] },
   comunicadosLidos: { ler: TODOS, escrever: TODOS, soCriar: true },
+  // Conversas do WhatsApp: quem atende o comercial vê; toda gravação passa pelas rotas de /api/conversas.
+  conversas:     { ler: ['comercial'], escrever: SO_ADMIN, soServidor: true },
+  conversasArquivo: { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  roboUso:       { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
 };
 
 // Documento visível para esta pessoa (coleções com linha: true).
@@ -110,7 +114,8 @@ function confere(regra, papel, config) {
 
 export const colecaoValida = (col) => Object.prototype.hasOwnProperty.call(COLECOES, col);
 export const podeLer = (col, papel, config) => colecaoValida(col) && confere(COLECOES[col].ler, papel, config);
-export const podeEscrever = (col, papel, config) => colecaoValida(col) && confere(COLECOES[col].escrever, papel, config);
+// soServidor: nem a administração grava pela API de dados (só as rotas próprias do servidor).
+export const podeEscrever = (col, papel, config) => colecaoValida(col) && !COLECOES[col].soServidor && confere(COLECOES[col].escrever, papel, config);
 export const soCriar = (col, papel) => papel !== 'admin' && !!COLECOES[col]?.soCriar;
 
 // Ajusta o documento antes de enviar para quem está vendo.
@@ -142,7 +147,7 @@ export function protegerEscrita(col, novo, antigo, papel, config, parcial) {
 // permissões nem a função/ativação das pessoas da equipe, para não aumentar o próprio acesso.
 // Campos de config cuidados só por rotas próprias do servidor (ex.: nota fiscal): a tela de
 // Configurações nunca os apaga nem altera ao salvar.
-const CONFIG_DO_SERVIDOR = ['nfse', 'email', 'missoes', 'meta', 'mpPoint'];
+const CONFIG_DO_SERVIDOR = ['nfse', 'email', 'missoes', 'meta', 'mpPoint', 'robo'];
 
 export function protegerConfig(novo, antigo, papel) {
   const velho = antigo || {};
