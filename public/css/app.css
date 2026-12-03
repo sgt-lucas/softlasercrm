@@ -400,3 +400,5 @@ canvas.sig-sm{max-height:140px}
 @media(max-width:640px){.rx-row{grid-template-columns:1fr 1fr}.rx-head{display:none}}
 .com-card{border-left:3px solid var(--accent)}
 .com-card .li small{white-space:pre-wrap}
+.com-card{padding:10px 12px;margin-top:8px;border-radius:8px;background:var(--surface-2,rgba(0,0,0,.03))}
+.com-card.novo{border-left-color:var(--gold,#c9a227)}

@@ -150,7 +150,13 @@ export default async function rotasIntegracoes(app, { db, cfg, store }) {
     if (new Date(v.resumoLink.expiraEm) < new Date()) return reply.code(410).send({ erro: 'Este link expirou. Peça um novo à clínica.' });
     const cliente = v.clienteId ? await store.obter('clientes', v.clienteId) : null;
     const itens = [];
-    for (const it of v.itens || []) {
+    // Vendas antigas (importadas) podem não ter a lista de itens: usa os pacotes ligados à venda.
+    let lista = Array.isArray(v.itens) && v.itens.length ? v.itens : [];
+    if (!lista.length) {
+      const { rows: pk } = await db.query("select id, data from docs where col = 'pacotes' and data->>'vendaId' = $1", [rows[0].id]);
+      lista = pk.map((x) => ({ pacoteId: x.id, nome: x.data.nome || 'Pacote', sessoes: x.data.sessoes }));
+    }
+    for (const it of lista) {
       const p = it.pacoteId ? await store.obter('pacotes', it.pacoteId) : null;
       const { rows: r } = await db.query("select count(*)::int as n from docs where col = 'agendamentos' and data->>'pacoteId' = $1 and data->>'status' = 'realizado'", [it.pacoteId || '-']);
       const { rows: nx } = await db.query("select data->>'data' as d, data->>'hora' as h from docs where col = 'agendamentos' and data->>'pacoteId' = $1 and data->>'status' in ('agendado','confirmado') and data->>'data' >= $2 order by 1, 2 limit 1",
