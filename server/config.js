@@ -31,6 +31,9 @@ export function lerConfig(over = {}) {
     publicUrl,
     cookieSecure: over.cookieSecure ?? (e.COOKIE_SECURE ? e.COOKIE_SECURE === 'true' : publicUrl.startsWith('https://')),
     sessaoHoras: Number(over.sessaoHoras ?? e.SESSAO_HORAS ?? 12),
+    sessaoMaxDias: Number(over.sessaoMaxDias ?? e.SESSAO_MAX_DIAS ?? 7),
+    // Emergência: desliga a verificação em 2 etapas desse login ao iniciar (celular perdido do dono).
+    resetar2fa: over.resetar2fa ?? e.RESETAR_2FA ?? '',
     webhookSecrets: {
       pagolivre: over.webhookPagolivre ?? e.WEBHOOK_SECRET_PAGOLIVRE ?? '',
       afinz: over.webhookAfinz ?? e.WEBHOOK_SECRET_AFINZ ?? '',

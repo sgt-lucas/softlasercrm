@@ -297,6 +297,12 @@ export default async function rotasSite(app, ctx) {
       const p = await store.obter('pedidosSite', pedidoId);
       if (!p) return { resultado: `pedido do site ${pedidoId} não encontrado` };
       if (p.status === 'pago') return { resultado: `pedido do site ${pedidoId} já estava pago` };
+      // O valor pago precisa cobrir o pedido (proteção contra pagamento parcial ou forjado com a mesma referência).
+      if ((pay.currency_id && pay.currency_id !== 'BRL') || arred(pay.transaction_amount) + 0.01 < arred(p.total)) {
+        if (p.divergencia?.pagamentoMP !== String(pay.id)) await store.gravar('pedidosSite', pedidoId, (a) => ({ ...a, divergencia: { pagamentoMP: String(pay.id), valor: arred(pay.transaction_amount), moeda: pay.currency_id || '', em: new Date().toISOString() } }),
+          { usuario: { id: null, nome: 'Site (Mercado Pago)' }, acao: 'pagamento do site com valor menor que o pedido' });
+        return { resultado: `pedido do site ${pedidoId}: valor pago (${pay.transaction_amount}) menor que o total (${p.total}); não confirmado` };
+      }
       const hoje = agoraLocal().data;
       const formaPaga = FORMA_MP[pay.payment_type_id] || (p.forma === 'parcelado' ? 'credito' : 'pix');
       const recebido = arred(pay.transaction_amount || p.total);
@@ -411,6 +417,7 @@ export default async function rotasSite(app, ctx) {
 
   // ---------- Já sou cliente: marcar a próxima sessão do pacote ----------
   const sessoes = new Map(); // token -> { clienteId, expira }
+  const falhasCpf = new Map(); // cpf -> { n, ate }
   const sessao = (tk) => {
     const x = sessoes.get(String(tk || ''));
     if (!x || x.expira < Date.now()) { sessoes.delete(String(tk || '')); return null; }
@@ -437,9 +444,18 @@ export default async function rotasSite(app, ctx) {
     if (conf().agendamentoOnline !== true) return semAgenda(reply);
     const cpf = soDig(req.body?.cpf); const nasc = String(req.body?.nasc || '');
     if (!cpfValido(cpf) || !DATA_OK.test(nasc)) return reply.code(400).send({ erro: 'Confira o CPF e a data de nascimento.' });
+    // Trava por CPF (além do limite por IP): 5 datas erradas seguram aquele CPF por 15 minutos.
+    const f = falhasCpf.get(cpf);
+    if (f && f.ate > Date.now()) return reply.code(429).send({ erro: 'Muitas tentativas. Espere 15 minutos ou fale com a clínica pelo WhatsApp.' });
     const todas = await listar('clientes');
     const c = todas.find((x) => soDig(x.cpf) === cpf && x.nasc === nasc) || todas.find((x) => soDig(x.resp?.cpf) === cpf && x.nasc === nasc);
-    if (!c) return reply.code(404).send({ erro: 'Não encontramos seu cadastro com esses dados. Fale com a clínica pelo WhatsApp.' });
+    if (!c) {
+      const n = (f && f.ate === 0 ? f.n : 0) + 1;
+      falhasCpf.set(cpf, n >= 5 ? { n: 0, ate: Date.now() + 15 * 60e3 } : { n, ate: 0 });
+      if (falhasCpf.size > 20000) falhasCpf.clear();
+      return reply.code(404).send({ erro: 'Não encontramos seu cadastro com esses dados. Fale com a clínica pelo WhatsApp.' });
+    }
+    falhasCpf.delete(cpf);
     const tk = token(24);
     sessoes.set(tk, { clienteId: c.id, expira: Date.now() + 30 * 60e3 });
     if (sessoes.size > 5000) for (const [k, v] of sessoes) if (v.expira < Date.now()) sessoes.delete(k);
