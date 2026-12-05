@@ -165,7 +165,7 @@ O robô atende no WhatsApp oficial da clínica (API da Meta) com IA da Anthropic
 
 1. Crie a conta em **console.anthropic.com** com o e-mail da clínica.
 2. Em **Billing**, coloque crédito pré-pago (US$ 5 a 10 dão para começar) e, em **Limits**, um limite mensal de gasto (ex.: US$ 15). É uma segunda trava, além do teto do sistema.
-3. Em **API Keys → Create Key**, crie a chave e cole em **Configurações → Integrações → Robô do WhatsApp → Chave da Anthropic**.
+3. Em **Settings → Workspaces**, crie um espaço por agente (whatsapp, cerebro, social, financeiro, estrategia), cada um com limite mensal de gasto. Em cada espaço, **API Keys → Create Key**, e cole em **Configurações → Agentes de IA → Visão geral → Chaves da Anthropic** (a chave geral serve de reserva para quem não tiver chave própria).
 4. Já dá para testar: **Dia a dia → Conversas → Testar o robô**. Nada é gravado no teste.
 
 ### Passo 2: WhatsApp na Meta
@@ -196,3 +196,15 @@ Crie no WhatsApp Manager → **Modelos de mensagem** um modelo da categoria **Ut
 - Depois de 24 horas sem mensagem da cliente, o WhatsApp não deixa a clínica mandar texto livre: fale pelo celular ou espere ela escrever.
 - O gasto de IA do mês aparece no cartão do robô. Ao chegar no teto, o robô para e as conversas vão para a equipe.
 - Áudios e fotos ainda não são entendidos pelo robô: ele pede para a pessoa escrever ou chama a equipe.
+
+## 8. Agentes de IA (Configurações → Agentes de IA)
+
+Tudo que é de inteligência artificial fica nesta aba, só para a administração:
+
+- **Visão geral:** gasto do mês de cada agente contra o teto (WhatsApp R$ 50, cérebro R$ 10, social media R$ 15 + R$ 25 de fotos, financeiro R$ 10, estratégia R$ 30) e o teto dos lembretes pagos à Meta (R$ 40). Aviso no celular em 80%; no teto, o agente para até o mês virar. O botão **Pausar todos os agentes agora** vale na hora.
+- **Base da clínica:** os textos que os agentes podem usar, por seção, marcando quais agentes usam cada uma. A antiga "base de dúvidas" do robô virou a seção Dúvidas frequentes.
+- **WhatsApp:** o cartão do robô (antes ficava em Integrações).
+- **Aprovações:** o que os agentes pedem para fazer. O pedido também chega como missão para a administração, com os botões Aprovar e Recusar.
+- **Registro:** cada resposta ou ação dos agentes por 90 dias (o que usou, para quem, quanto custou), sem o texto das conversas.
+
+Os agentes cérebro, social media, financeiro e estratégia aparecem como "chega na etapa N" até as próximas etapas do plano.

@@ -1,0 +1,197 @@
+/* Agentes de IA (Configurações → Agentes de IA, só administração). Etapa 1 do plano (dezembro/2026):
+   - Visão geral: interruptor geral, gasto do mês contra o teto de cada agente, tetos, modelos e chaves.
+   - Base da clínica (o "cérebro"): textos aprovados que os agentes consultam, por seção.
+   - WhatsApp: o cartão do robô (veio de Integrações).
+   - Aprovações: o que os agentes pediram; os mesmos botões aparecem na missão de aprovação.
+   - Registro: cada chamada dos agentes (90 dias).
+   Carregado antes de app.js; o app chama window.SLAgentes(ctx). */
+"use strict";
+window.SLAgentes = function (X) {
+const { S, A, esc, opt, fld, toast, render, openModal, papelReal, cardRobo } = X;
+const api = (m, u, b) => SL.api(m, u, b);
+const brl = (n) => (+n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const quando = (iso) => { try { return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); } catch (e) { return ""; } };
+const resumoChave = (r) => r?.configurado ? `salva (termina em ${esc(r.final)})` : "não informada";
+const SUBS = [["geral", "Visão geral"], ["base", "Base da clínica"], ["whatsapp", "WhatsApp"], ["aprovacoes", "Aprovações"], ["registro", "Registro"]];
+
+function carregar(chave, url) {
+  if (S[chave] === undefined && !S[`_c_${chave}`]) {
+    S[`_c_${chave}`] = true;
+    api("GET", url).then((r) => { S[chave] = r; render(); }).catch((e) => { S[chave] = { erro: e.userMessage || "Não foi possível carregar." }; render(); }).finally(() => { S[`_c_${chave}`] = false; });
+  }
+  return S[chave];
+}
+function recarregar(...chaves) { for (const c of chaves) S[c] = undefined; render(); }
+
+function tabAgentes() {
+  if (papelReal() !== "admin") return `<div class="empty">Só a administração configura os agentes de IA.</div>`;
+  const sub = S.agSub || "geral";
+  const g = carregar("agGeral", "/api/admin/agentes");
+  const pend = g?.aprovacoesPendentes || 0;
+  const corpo = sub === "base" ? subBase() : sub === "whatsapp" ? (cardRobo ? cardRobo() : "") : sub === "aprovacoes" ? subAprovacoes() : sub === "registro" ? subRegistro() : subGeral(g);
+  return `<p style="margin:0 0 10px;color:var(--muted);max-width:85ch">Os agentes de IA ajudam a equipe e as clientes, sempre com travas: cada um só usa as funções que o sistema libera para ele, tem teto de gasto por mês e pede aprovação para o que é público ou não tem volta.</p>
+    ${g?.pausaGeral ? `<div class="note bad" style="margin-bottom:12px"><b>Todos os agentes estão pausados.</b> O WhatsApp passa as conversas para a equipe e nenhum agente chama a IA. <button type="button" class="btn sm" data-act="agPausa" data-v="0">Retomar os agentes</button></div>` : ""}
+    <div class="tabs" role="tablist" style="margin-bottom:12px">${SUBS.map(([k, l]) => `<button type="button" class="tab ${sub === k ? "on" : ""}" data-act="agSub" data-t="${k}">${l}${k === "aprovacoes" && pend ? ` <span class="badge">${pend}</span>` : ""}</button>`).join("")}</div>
+    ${corpo}`;
+}
+
+/* ---------- visão geral ---------- */
+function situacao(a, g) {
+  if (!a.disponivel) return `<span class="pill">Chega na etapa ${a.etapa}</span>`;
+  if (g.pausaGeral) return `<span class="pill vencido">Pausado</span>`;
+  return a.ativo ? `<span class="pill realizado">Ligado</span>` : `<span class="pill pendente">Desligado</span>`;
+}
+function barra(u, teto) {
+  const pct = teto ? Math.min(100, Math.round((u / teto) * 100)) : 0;
+  return `<div class="meta-bar ${pct >= 100 ? "" : ""}" title="${pct}% do teto"><i style="width:${pct}%;${pct >= 80 ? "background:#b3261e" : ""}"></i></div><small style="color:var(--muted)">${brl(u)} de ${brl(teto)} (${pct}%)</small>`;
+}
+function subGeral(g) {
+  if (!g) return `<div class="empty">Carregando…</div>`;
+  if (g.erro) return `<div class="note bad">${esc(g.erro)}</div>`;
+  const ags = g.agentes || [];
+  const totalUso = ags.reduce((s, a) => s + (+a.uso?.reais || 0) + (+a.uso?.fotosReais || 0), 0);
+  const totalTeto = ags.reduce((s, a) => s + (+a.teto || 0) + (+a.tetoFotos || 0), 0);
+  const wa = ags.find((a) => a.id === "whatsapp");
+  const linhas = ags.map((a) => `<tr><td><b>${esc(a.nome)}</b><br><small style="color:var(--muted)">${esc(a.resumo)}</small></td><td>${situacao(a, g)}</td>
+      <td style="min-width:170px">${barra(a.uso?.reais || 0, a.teto)}${a.tetoFotos !== undefined ? `<div style="margin-top:6px"><small>Fotos:</small> ${barra(a.uso?.fotosReais || 0, a.tetoFotos)}</div>` : ""}</td>
+      <td><small>${esc((g.modelos || []).find((m) => m.id === a.modelo)?.nome || a.modelo)}</small></td>
+      <td><small>${a.chavePropria?.configurado ? `própria (…${esc(a.chavePropria.final)})` : "usa a geral"}</small></td></tr>`).join("");
+  const tetoIn = (a) => a.id === "whatsapp"
+    ? fld("ag_t_whatsapp", `${esc(a.nome)}: teto (R$/mês)`, `<input type="number" id="ag_t_whatsapp" name="tetoWhatsapp" min="0" step="1" value="${esc(a.teto)}">`)
+    : fld(`ag_t_${a.id}`, `${esc(a.nome)}: teto (R$/mês)`, `<input type="number" id="ag_t_${a.id}" name="teto_${a.id}" min="0" step="1" value="${esc(a.teto)}">`)
+      + (a.tetoFotos !== undefined ? fld(`ag_tf_${a.id}`, "Fotos do gerador: teto (R$/mês)", `<input type="number" id="ag_tf_${a.id}" name="tetoFotos_${a.id}" min="0" step="1" value="${esc(a.tetoFotos)}">`) : "");
+  const modeloIn = (a) => a.id === "whatsapp" ? "" : fld(`ag_m_${a.id}`, `${esc(a.nome)}: modelo de IA`, `<select id="ag_m_${a.id}" name="modelo_${a.id}">${(g.modelos || []).map((m) => opt(m.id, m.nome, m.id === a.modelo)).join("")}</select>`);
+  return `<div class="card"><div class="card-head"><h2>Gasto do mês</h2><span>${brl(totalUso)} de ${brl(totalTeto)}</span></div>
+      <div class="note info" style="margin-bottom:10px">Lembretes do WhatsApp cobrados pela Meta neste mês: <b>${wa?.uso?.lembretes || 0}</b> (cerca de ${brl(wa?.uso?.lembretesReais || 0)} de ${brl(g.meta?.teto)}). Ao chegar em 80% do teto de um agente, a administração recebe aviso no celular; no teto, o agente para até o mês virar.</div>
+      <div class="tbl-wrap"><table><thead><tr><th>Agente</th><th>Situação</th><th>Gasto no mês</th><th>Modelo</th><th>Chave</th></tr></thead><tbody>${linhas}</tbody></table></div>
+      ${g.aprovacoesPendentes ? `<div class="row" style="margin-top:10px"><button type="button" class="btn sm primary" data-act="agSub" data-t="aprovacoes">${g.aprovacoesPendentes} pedido(s) aguardando aprovação</button></div>` : ""}
+      <div class="row" style="margin-top:12px">${g.pausaGeral ? `<button type="button" class="btn" data-act="agPausa" data-v="0">Retomar os agentes</button>` : `<button type="button" class="btn danger" data-act="agPausa" data-v="1">Pausar todos os agentes agora</button>`}<small style="color:var(--muted)">Botão de emergência: vale na hora para todos.</small></div></div>
+    <div class="card"><div class="card-head"><h2>Tetos, modelos e chaves</h2></div>
+      <form id="agForm">
+        <h3 style="margin:6px 0">Tetos por mês</h3>
+        <div class="fgrid">${ags.map(tetoIn).join("")}
+          ${fld("ag_meta", "Lembretes pagos à Meta: teto (R$/mês)", `<input type="number" id="ag_meta" name="metaTeto" min="0" step="1" value="${esc(g.meta?.teto)}">`)}
+          ${fld("ag_cot", "Cotação do dólar usada nas contas", `<input type="number" id="ag_cot" name="cotacaoDolar" min="1" max="20" step="0.01" value="${esc(g.cotacaoDolar)}">`)}</div>
+        <h3 style="margin:6px 0">Modelos</h3>
+        <p style="margin:0 0 6px;color:var(--muted)">Haiku 5.5 é o econômico; Sonnet 5.5 pensa melhor e custa 20 vezes mais (fica só no relatório de estratégia). O modelo do WhatsApp fica na aba WhatsApp.</p>
+        <div class="fgrid">${ags.map(modeloIn).join("")}</div>
+        <h3 style="margin:6px 0">Chaves da Anthropic</h3>
+        <p style="margin:0 0 6px;color:var(--muted);max-width:85ch">Recomendado: no console da Anthropic, um espaço de trabalho (workspace) por agente, cada um com limite de gasto e chave própria. Se uma chave vazar, apaga só aquela. Sem chave própria, o agente usa a chave geral.</p>
+        <div class="fgrid">${fld("ag_cg", `Chave geral <small style="color:var(--muted)">${resumoChave(g.chaveGeral)}</small>`, `<input type="password" id="ag_cg" name="chaveGeral" autocomplete="off" placeholder="${g.chaveGeral?.configurado ? "deixe vazio para manter" : "sk-ant-..."}">`)}
+          ${ags.map((a) => fld(`ag_c_${a.id}`, `${esc(a.nome)} <small style="color:var(--muted)">${resumoChave(a.chavePropria)}</small>`, `<input type="password" id="ag_c_${a.id}" name="chave_${a.id}" autocomplete="off" placeholder="deixe vazio para manter">`)).join("")}</div>
+        <div class="row" style="margin-top:10px"><button type="submit" class="btn primary">Salvar</button></div>
+      </form></div>
+    <div class="card"><div class="card-head"><h2>O que cada agente faz</h2></div>
+      <p style="margin:0 0 8px;color:var(--muted);max-width:85ch">O que não está nestas listas o agente não consegue fazer, mesmo que alguém peça: as funções são travadas no servidor. Pedidos de aprovação chegam como missão para a administração.</p>
+      ${ags.map((a) => `<details style="margin-bottom:8px"><summary><b>${esc(a.nome)}</b> ${a.disponivel ? "" : `<small style="color:var(--muted)">(chega na etapa ${a.etapa})</small>`}</summary>
+        <div class="fgrid" style="margin-top:8px">${[["Faz sozinho", a.sozinho], ["Só com aprovação", a.aprovacao], ["Nunca faz", a.nunca]].map(([t, l]) => `<div><b>${t}</b><ul style="margin:4px 0 0;padding-left:18px">${(l || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</div></details>`).join("")}</div>`;
+}
+
+/* ---------- Base da clínica ---------- */
+function subBase() {
+  const b = carregar("agBase", "/api/admin/agentes/base");
+  if (!b) return `<div class="empty">Carregando…</div>`;
+  if (b.erro) return `<div class="note bad">${esc(b.erro)}</div>`;
+  if (!S.agSecoes || S.agSecoesVersao !== b.versao) { S.agSecoes = (b.secoes || []).map((s) => ({ ...s, usaEm: [...(s.usaEm || [])] })); S.agSecoesVersao = b.versao; }
+  const ags = b.agentes || [];
+  return `<div class="card"><div class="card-head"><h2>Base da clínica</h2><small style="color:var(--muted)">${b.atualizadoEm ? `Atualizada em ${esc(quando(b.atualizadoEm))}${b.atualizadoPor ? ` por ${esc(b.atualizadoPor)}` : ""}` : "Ainda não salva: mostrando o texto inicial"}</small></div>
+    <p style="margin:0 0 10px;color:var(--muted);max-width:85ch">É o "cérebro" da clínica: os agentes só respondem com o que está aqui. Escreva em frases simples e marque em cada seção quais agentes podem usá-la. Nada de dado pessoal de cliente nesta base.</p>
+    <form id="agBaseForm">
+      ${S.agSecoes.map((s, i) => `<div class="card" style="background:var(--bg,#fafafa);margin-bottom:10px">
+        <div class="row" style="justify-content:space-between;gap:8px">${fld(`agb_t_${i}`, "Título da seção", `<input type="text" id="agb_t_${i}" data-i="${i}" data-k="titulo" class="agb" maxlength="120" value="${esc(s.titulo)}">`)}<button type="button" class="btn sm ghost" data-act="agBaseTirar" data-i="${i}" aria-label="Tirar a seção ${esc(s.titulo)}">Tirar seção</button></div>
+        ${fld(`agb_x_${i}`, "Texto", `<textarea id="agb_x_${i}" data-i="${i}" data-k="texto" class="agb" rows="${Math.min(14, Math.max(4, Math.ceil((s.texto || "").length / 110)))}">${esc(s.texto)}</textarea>`)}
+        <div class="row" style="gap:14px;flex-wrap:wrap"><small style="color:var(--muted)">Usada por:</small>${ags.map((a) => `<label style="display:flex;gap:6px;align-items:center"><input type="checkbox" class="agb-usa" data-i="${i}" data-a="${esc(a.id)}" ${(s.usaEm || []).includes(a.id) ? "checked" : ""}> ${esc(a.nome)}</label>`).join("")}</div>
+      </div>`).join("")}
+      <div class="row" style="margin-top:6px"><button type="submit" class="btn primary">Salvar a base</button><button type="button" class="btn" data-act="agBaseNova">Nova seção</button><button type="button" class="btn ghost" data-act="agBaseDesfazer">Desfazer mudanças não salvas</button></div>
+    </form></div>`;
+}
+
+/* ---------- aprovações ---------- */
+function subAprovacoes() {
+  const r = carregar("agAprov", "/api/admin/agentes/aprovacoes");
+  if (!r) return `<div class="empty">Carregando…</div>`;
+  if (r.erro) return `<div class="note bad">${esc(r.erro)}</div>`;
+  const lista = r.aprovacoes || [];
+  const pend = lista.filter((a) => a.status === "pendente");
+  const hist = lista.filter((a) => a.status !== "pendente").slice(0, 50);
+  const item = (a) => `<div class="li"><div class="who"><b>${esc(a.titulo)}</b><small>${esc(a.agenteNome)} · pedido em ${esc(quando(a.criadoEm))}${a.status !== "pendente" ? ` · ${a.status === "aprovado" ? "aprovado" : "recusado"} por ${esc(a.decididoPorNome || "")} em ${esc(quando(a.decididoEm))}${a.motivo ? `: ${esc(a.motivo)}` : ""}` : ""}</small>${a.descricao ? `<small style="white-space:pre-wrap;display:block;margin-top:4px">${esc(a.descricao)}</small>` : ""}</div>
+    ${a.status === "pendente" ? `<div class="row" style="flex-wrap:nowrap"><button type="button" class="btn sm primary" data-act="iaAprovar" data-id="${esc(a.id)}">Aprovar</button><button type="button" class="btn sm" data-act="iaRecusar" data-id="${esc(a.id)}">Recusar</button></div>` : `<span class="pill ${a.status === "aprovado" ? "realizado" : "cancelado"}">${a.status === "aprovado" ? "Aprovado" : "Recusado"}</span>`}</div>`;
+  return `<div class="card"><div class="card-head"><h2>Aguardando aprovação</h2><span>${pend.length}</span></div>
+      ${pend.length ? `<div class="list">${pend.map(item).join("")}</div>` : `<div class="empty">Nenhum pedido aguardando. Os pedidos também chegam como missão em Dia a dia → Missões.</div>`}</div>
+    ${hist.length ? `<div class="card"><div class="card-head"><h2>Decididos</h2></div><div class="list">${hist.map(item).join("")}</div></div>` : ""}`;
+}
+
+/* ---------- registro ---------- */
+function subRegistro() {
+  const r = carregar("agReg", `/api/admin/agentes/registro${S.agRegAg ? `?agente=${encodeURIComponent(S.agRegAg)}` : ""}`);
+  const g = S.agGeral;
+  const filtro = `<select id="agRegAg" style="width:auto" aria-label="Agente">${opt("", "Todos os agentes", !S.agRegAg)}${(g?.agentes || []).map((a) => opt(a.id, a.nome, S.agRegAg === a.id)).join("")}</select>`;
+  if (!r) return `<div class="empty">Carregando…</div>`;
+  if (r.erro) return `<div class="note bad">${esc(r.erro)}</div>`;
+  const nome = (id) => id === "geral" ? "Geral" : (g?.agentes || []).find((a) => a.id === id)?.nome || id;
+  const regs = r.registros || [];
+  return `<div class="card"><div class="card-head"><h2>Registro das chamadas</h2>${filtro}</div>
+    <p style="margin:0 0 8px;color:var(--muted)">Cada resposta ou ação de um agente fica aqui por 90 dias: o que foi usado, para quem e quanto custou. O texto das conversas não entra no registro.</p>
+    ${regs.length ? `<div class="tbl-wrap"><table><thead><tr><th>Quando</th><th>Agente</th><th>O que fez</th><th>Para quem</th><th>Custo</th></tr></thead><tbody>${regs.map((x) => `<tr><td>${esc(quando(x.em))}</td><td>${esc(nome(x.agente))}</td><td>${x.erro ? `<b style="color:#b3261e">${esc(x.funcao)}</b>` : esc(x.funcao)}${x.detalhe ? `<br><small style="color:var(--muted)">${esc(x.detalhe)}</small>` : ""}</td><td><small>${esc(x.quem || "")}</small></td><td><small>${x.usd ? `US$ ${(+x.usd).toFixed(4)}` : "—"}</small></td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">Nenhuma chamada registrada ainda.</div>`}</div>`;
+}
+
+/* ---------- ações ---------- */
+async function decidir(id, decisao, motivo) {
+  try {
+    await api("POST", `/api/admin/agentes/aprovacoes/${encodeURIComponent(id)}`, { decisao, motivo });
+    toast(decisao === "aprovar" ? "Aprovado" : "Recusado");
+    recarregar("agAprov", "agGeral", "agBase");
+    return true;
+  } catch (e) { toast(e.userMessage); return false; }
+}
+
+document.addEventListener("submit", async (e) => {
+  const f = e.target;
+  if (f.id === "agForm") {
+    e.preventDefault();
+    const v = (n) => f.elements[n]?.value;
+    const o = { cotacaoDolar: v("cotacaoDolar"), meta: { teto: v("metaTeto") }, tetoWhatsapp: v("tetoWhatsapp"), chaveGeral: v("chaveGeral"), por: {} };
+    for (const a of S.agGeral?.agentes || []) {
+      if (f.elements[`chave_${a.id}`]?.value) o[`chave_${a.id}`] = f.elements[`chave_${a.id}`].value;
+      if (a.id === "whatsapp") continue;
+      o.por[a.id] = { teto: v(`teto_${a.id}`), modelo: v(`modelo_${a.id}`), ...(a.tetoFotos !== undefined ? { tetoFotos: v(`tetoFotos_${a.id}`) } : {}) };
+    }
+    try { await api("POST", "/api/admin/agentes", o); toast("Agentes salvos"); S._robo = null; S._cRobo = false; recarregar("agGeral"); } catch (err) { toast(err.userMessage); }
+  } else if (f.id === "agBaseForm") {
+    e.preventDefault();
+    try { await api("POST", "/api/admin/agentes/base", { versao: S.agBase?.versao || 0, secoes: S.agSecoes }); toast("Base da clínica salva"); S.agSecoes = null; recarregar("agBase"); } catch (err) { toast(err.userMessage); }
+  }
+});
+document.addEventListener("input", (e) => {
+  const t = e.target;
+  if (t.classList?.contains("agb") && S.agSecoes) { const s = S.agSecoes[+t.dataset.i]; if (s) s[t.dataset.k] = t.value; }
+});
+document.addEventListener("change", (e) => {
+  const t = e.target;
+  if (t.classList?.contains("agb-usa") && S.agSecoes) {
+    const s = S.agSecoes[+t.dataset.i]; if (!s) return;
+    const set = new Set(s.usaEm || []); if (t.checked) set.add(t.dataset.a); else set.delete(t.dataset.a); s.usaEm = [...set];
+  } else if (t.id === "agRegAg") { S.agRegAg = t.value; recarregar("agReg"); }
+});
+
+Object.assign(A, {
+  agSub: (d) => { S.agSub = d.t; if (d.t === "aprovacoes") S.agAprov = undefined; if (d.t === "registro") S.agReg = undefined; render(); },
+  agPausa: async (d, ev) => {
+    const pausar = d.v === "1";
+    const el = ev?.target?.closest?.("[data-act]");
+    if (pausar && el && !el.dataset.sure) { el.dataset.sure = "1"; el.textContent = "Toque de novo para pausar todos"; return; }
+    try { await api("POST", "/api/admin/agentes/pausa", { pausar }); toast(pausar ? "Todos os agentes pausados" : "Agentes retomados"); recarregar("agGeral"); } catch (e) { toast(e.userMessage); }
+  },
+  agBaseNova: () => { (S.agSecoes = S.agSecoes || []).push({ id: "", titulo: "Nova seção", texto: "", usaEm: ["cerebro"] }); render(); },
+  agBaseTirar: (d) => { if (!S.agSecoes) return; S.agSecoes.splice(+d.i, 1); toast("Seção tirada. Clique em Salvar a base para confirmar."); render(); },
+  agBaseDesfazer: () => { S.agSecoes = null; S.agSecoesVersao = undefined; render(); },
+  iaAprovar: async (d) => { await decidir(d.id, "aprovar"); },
+  iaRecusar: (d) => openModal({
+    title: "Recusar pedido", submit: "Recusar",
+    body: fld("ia_mot", "Motivo da recusa", `<textarea id="ia_mot" name="motivo" required maxlength="500" placeholder="Ex.: o texto promete resultado; o horário não serve"></textarea>`),
+    onSubmit: async (fd) => decidir(d.id, "recusar", fd.get("motivo")),
+  }),
+});
+
+return { tabAgentes };
+};

@@ -208,7 +208,9 @@ test('site seguro e pronto para o Google: cabeçalhos, robots, sitemap, 404 e da
   assert.equal(r.headers['x-robots-tag'], undefined);
   assert.equal((await app.inject({ method: 'GET', url: '/sistema' })).headers['x-robots-tag'], 'noindex, nofollow');
   const robots = (await app.inject({ method: 'GET', url: '/robots.txt' })).body;
-  assert.match(robots, /Disallow: \/sistema/);
+  assert.match(robots, /Disallow: \/api\//);
+  assert.doesNotMatch(robots, /Disallow: \/sistema/, 'o Google precisa abrir /sistema para ler o noindex');
+  assert.equal((await app.inject({ method: 'GET', url: '/entrar' })).headers['x-robots-tag'], 'noindex, nofollow');
   assert.match(robots, /Sitemap: https:\/\/softlaser\.exemplo\.com\.br\/sitemap\.xml/);
   const sm = (await app.inject({ method: 'GET', url: '/sitemap.xml' })).body;
   assert.match(sm, /<loc>https:\/\/softlaser\.exemplo\.com\.br\/termos<\/loc>/);
@@ -218,6 +220,32 @@ test('site seguro e pronto para o Google: cabeçalhos, robots, sitemap, 404 e da
   assert.equal((await req('GET', '/api/nao-existe', admin)).statusCode, 404, 'API desconhecida responde 404 em JSON');
   assert.match((await app.inject({ method: 'GET', url: '/.well-known/security.txt' })).body, /Contact:/);
   assert.match((await app.inject({ method: 'GET', url: '/marca/favicon.png' })).headers['cache-control'], /max-age=2592000/);
+});
+
+test('SEO local: título com o bairro, dados da clínica no HTML, verificação do Search Console e cache dos arquivos', async () => {
+  await req('PUT', '/api/dados/config/clinica', admin, { ...CONFIG, site: { ...CONFIG.site, endereco: 'Quadra 6, AR 04, Sala 507, Sobradinho - Brasília/DF', cep: '73.030-000', googleVerificacao: '<meta name="google-site-verification" content="abc_DEF-1234567890" />', perfilGoogle: 'https://maps.app.goo.gl/xyz' } });
+  const r = await app.inject({ method: 'GET', url: '/' });
+  assert.match(r.body, /<title>Depilação a Laser em Sobradinho, Brasília-DF \| Soft Laser<\/title>/);
+  assert.match(r.body, /<meta name="description" content="Clínica de depilação a laser em Sobradinho/);
+  assert.match(r.body, /<meta name="google-site-verification" content="abc_DEF-1234567890">/);
+  const ld = JSON.parse(r.body.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+  const cl = ld['@graph'].find((x) => x['@type'] === 'BeautySalon');
+  assert.equal(cl.address.addressLocality, 'Sobradinho');
+  assert.equal(cl.address.postalCode, '73030-000');
+  assert.ok(cl.openingHoursSpecification.length >= 1);
+  assert.ok(cl.sameAs.includes('https://maps.app.goo.gl/xyz'));
+  assert.ok(cl.hasOfferCatalog.itemListElement.some((o) => o.itemOffered.name === 'Axilas' && o.price === '120.00'));
+  assert.ok(!cl.hasOfferCatalog.itemListElement.some((o) => o.itemOffered.name === 'Oculta'), 'área oculta fica fora');
+  assert.ok(!cl.aggregateRating, 'sem nota inventada');
+  assert.match(r.body, /<h1>Depilação a laser com a <em>delicadeza<\/em>/, 'conteúdo já no HTML, sem depender do JavaScript');
+  assert.match(r.body, /Axilas: R\$\s?120,00/);
+  const emb = JSON.parse(r.body.match(/<script type="application\/json" id="dadosSite">(.*?)<\/script>/)[1]);
+  assert.equal(emb.google.bairro, 'Sobradinho');
+  const css = r.body.match(/\/css\/site\.css\?v=[0-9a-f]+/)[0];
+  assert.match((await app.inject({ method: 'GET', url: css })).headers['cache-control'], /immutable/);
+  const termos = (await app.inject({ method: 'GET', url: '/termos' })).body;
+  assert.doesNotMatch(termos, /google-site-verification/, 'verificação só na página inicial');
+  await req('PUT', '/api/dados/config/clinica', admin, CONFIG);
 });
 
 test('agendamento pelo WhatsApp (padrão): o site vende sem mexer na agenda e não deixa a cliente agendar', async () => {
@@ -234,4 +262,57 @@ test('agendamento pelo WhatsApp (padrão): o site vende sem mexer na agenda e n�
   assert.equal((await pub('GET', `/api/publico/site/pedido/${r.json().token}`)).json().horario, null);
   const site = (await app.inject({ method: 'GET', url: '/' })).body + (await app.inject({ method: 'GET', url: '/js/site.js' })).body;
   assert.ok(!/Mercado Pago/i.test(site), 'o site não cita o Mercado Pago');
+});
+
+// ---------- Adequação jurídica do site (LGPD, CDC, Decreto 7.962/2013) ----------
+test('site jurídico: páginas legais, dados da empresa e nada de fonte/script de fora sem consentimento', async () => {
+  await req('PUT', '/api/dados/config/clinica', admin, { ...CONFIG, site: { ...CONFIG.site, razaoSocial: 'Soft Laser Estética LTDA', cnpj: '12.345.678/0001-95', encarregadoEmail: 'dados@ex.com', multaCancelamentoPct: 10, metaPixelId: '123456789012345', googleAnalyticsId: 'abc' } });
+  for (const u of ['/termos', '/privacidade', '/cancelamento', '/cookies']) {
+    const r = await app.inject({ method: 'GET', url: u });
+    assert.equal(r.statusCode, 200, u);
+    assert.match(r.body, /rel="canonical"/);
+    assert.ok(!/fonts\.googleapis|fonts\.gstatic/.test(r.body), 'fontes servidas pelo próprio site');
+  }
+  assert.ok(!/fonts\.googleapis/.test(String((await app.inject({ method: 'GET', url: '/' })).headers['content-security-policy'])));
+  const c = (await pub('GET', '/api/publico/site')).json();
+  assert.equal(c.contato.razaoSocial, 'Soft Laser Estética LTDA');
+  assert.equal(c.legal.multaCancelamentoPct, 10);
+  assert.equal(c.legal.idadeMinima, 18);
+  assert.ok(c.legal.versao);
+  assert.equal(c.medicao.metaPixelId, '123456789012345');
+  assert.equal(c.medicao.googleAnalyticsId, '', 'ID inválido do Google não vai para o site');
+  const sitemap = (await app.inject({ method: 'GET', url: '/sitemap.xml' })).body;
+  assert.match(sitemap, /\/cancelamento/); assert.match(sitemap, /\/cookies/);
+});
+
+test('site jurídico: compra só para maiores de 18 e aceite/consentimento registrados', async () => {
+  await req('PUT', '/api/dados/config/clinica', admin, { ...CONFIG, site: { ...CONFIG.site, agendamentoOnline: false } });
+  const hoje = new Date(); const menor = `${hoje.getFullYear() - 16}-01-01`;
+  const r1 = await pub('POST', '/api/publico/site/pedido', { nome: 'Ana Menor', tel: '61955554444', email: 'ana@ex.com', cpf: '111.444.777-35', nasc: menor, itens: [{ tipo: 'area', id: 'a1' }], aceite: true });
+  assert.equal(r1.statusCode, 400); assert.match(r1.json().erro, /maiores de 18/);
+  const r2 = await pub('POST', '/api/publico/site/pedido', { nome: 'Bia Adulta', tel: '61944443333', email: 'bia@ex.com', cpf: '111.444.777-35', nasc: '1990-02-02', itens: [{ tipo: 'area', id: 'a1' }], aceite: true, marketing: true });
+  assert.equal(r2.statusCode, 200, r2.body);
+  const ped = (await dados('pedidosSite')).find((x) => x.token === r2.json().token);
+  const cli = (await dados('clientes')).find((x) => x.id === ped.clienteId);
+  assert.ok(cli.consentimentos.termos.versao);
+  assert.equal(cli.consentimentos.marketing.aceito, true);
+  assert.ok(ped.aceite.em); assert.equal(ped.marketing, true);
+});
+
+test('site jurídico: canal da cliente cria protocolo, missão para a administração e revoga promoções na hora', async () => {
+  await req('PUT', '/api/dados/config/clinica', admin, { ...CONFIG, profissionais: [...CONFIG.profissionais, { id: 'adm1', nome: 'Lucas', funcao: 'admin', ativo: true }] });
+  assert.equal((await pub('POST', '/api/publico/site/solicitacao', { tipo: 'xyz', nome: 'Bia Adulta', email: 'bia@ex.com' })).statusCode, 400);
+  assert.equal((await pub('POST', '/api/publico/site/solicitacao', { tipo: 'acesso', nome: 'Bia Adulta' })).statusCode, 400, 'precisa de e-mail ou WhatsApp');
+  const r = await pub('POST', '/api/publico/site/solicitacao', { tipo: 'revogar', nome: 'Bia Adulta', tel: '61944443333', cpf: '111.444.777-35' });
+  assert.equal(r.statusCode, 200, r.body);
+  assert.match(r.json().protocolo, /^SL\d{6}[A-Z0-9]{4}$/);
+  const p = (await dados('pedidosDireitos')).find((x) => x.protocolo === r.json().protocolo);
+  assert.equal(p.status, 'novo'); assert.ok(p.clienteId);
+  const cli = (await dados('clientes')).find((x) => x.id === p.clienteId);
+  assert.equal(cli.consentimentos.marketing.aceito, false);
+  assert.equal(cli.tags.semPromo, true, 'sai das campanhas de promoção');
+  const m = (await dados('missoes')).find((x) => x.titulo.includes(r.json().protocolo));
+  assert.ok(m, 'missão criada'); assert.equal(m.resp, 'adm1');
+  const arrep = await pub('POST', '/api/publico/site/solicitacao', { tipo: 'arrependimento', nome: 'Bia Adulta', email: 'bia@ex.com' });
+  assert.equal((await dados('missoes')).find((x) => x.titulo.includes(arrep.json().protocolo)).prioridade, 'urgente');
 });

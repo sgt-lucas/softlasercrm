@@ -1,7 +1,7 @@
 /* Site público da clínica. */
 :root{
   /* Identidade Soft Laser Clinic: azul-marinho #101B39, dourado #AF9767 e dourado claro #E7D3A0 */
-  --navy:#101B39;--navy-2:#1A2750;--gold:#AF9767;--gold-light:#E7D3A0;--gold-weak:#F4ECD8;--gold-text:#7D6A43;
+  --navy:#101B39;--navy-2:#1A2750;--gold:#AF9767;--gold-light:#E7D3A0;--gold-weak:#F4ECD8;--gold-text:#6B5932;
   --gold-grad:linear-gradient(100deg,#E7D3A0 0%,#CDB582 48%,#AF9767 100%);
   --bg:#FAF7F1;--surface:#fff;--surface-2:#F3EEE3;--fg:#101B39;--muted:#5E6479;--line:#E5DCC9;
   --accent:#101B39;--accent-strong:#0A1228;--accent-fg:#E7D3A0;--accent-weak:#F4ECD8;
@@ -53,7 +53,7 @@ img{max-width:100%}
 .link{background:none;border:0;padding:0;font:inherit;color:var(--accent);cursor:pointer;text-decoration:underline}
 
 /* Hero */
-.hero{position:relative;overflow:hidden;background:#EEEDEA url(/marca/foto-rosto.jpg) 72% 30%/cover no-repeat;min-height:min(78vh,640px);display:flex;align-items:center}
+.hero{position:relative;overflow:hidden;background:#EEEDEA url(/marca/foto-rosto.webp) 72% 30%/cover no-repeat;min-height:min(78vh,640px);display:flex;align-items:center}
 .hero::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(246,245,242,.96) 0%,rgba(246,245,242,.86) 38%,rgba(246,245,242,0) 64%)}
 .hero .secao{position:relative;width:100%;padding-top:72px;padding-bottom:72px}
 .hero .texto{max-width:540px}
@@ -68,7 +68,7 @@ img{max-width:100%}
 @media (max-width:760px){
   .hero{display:block;min-height:0;background:none}
   .hero::before{display:none}
-  .hero .foto{display:block;height:300px;background:url(/marca/foto-rosto.jpg) 70% 25%/cover no-repeat}
+  .hero .foto{display:block;height:300px;background:url(/marca/foto-rosto-800.webp) 70% 25%/cover no-repeat}
   .hero .secao{padding-top:32px;padding-bottom:40px}
 }
 @media (min-width:761px){.hero .foto{display:none}}
@@ -105,7 +105,7 @@ img{max-width:100%}
 .area .valor{font-family:var(--f-display);font-weight:600;font-size:1.25rem;white-space:nowrap}
 
 .como{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px;align-items:center}
-.como .foto{border-radius:var(--r);min-height:380px;height:100%;background:url(/marca/foto-pescoco.jpg) 40% center/cover no-repeat;border:1px solid rgba(231,211,160,.25)}
+.como .foto{border-radius:var(--r);min-height:380px;height:100%;background:url(/marca/foto-pescoco.webp) 40% center/cover no-repeat;border:1px solid rgba(231,211,160,.25)}
 @media (max-width:860px){.como{grid-template-columns:1fr}.como .foto{min-height:240px}}
 .etapas{display:grid;gap:14px;counter-reset:e}
 .etapa{border:1px solid rgba(231,211,160,.25);border-radius:var(--r);padding:20px 22px 20px 76px;position:relative}
@@ -184,13 +184,16 @@ img{max-width:100%}
 
 /* Rodapé */
 .rodape{background:var(--navy);color:#C3C8D6;border-top:1px solid rgba(231,211,160,.2);padding:44px 0 90px;font-size:.92rem}
-.rodape .secao{display:grid;grid-template-columns:2fr 1fr 1fr;gap:28px}
+.rodape .secao{display:grid;grid-template-columns:1.6fr 1fr 1.2fr 1fr;gap:28px}
 .rodape h3{color:var(--gold-light);font-family:var(--f-body);font-size:.78rem;font-weight:500;letter-spacing:.16em;text-transform:uppercase;margin-bottom:12px}
 .rodape .logo-rodape{height:64px;width:auto;margin-bottom:14px}
 .rodape a{color:#C3C8D6}
 .rodape a:hover{color:var(--gold-light)}
 .rodape ul{list-style:none;padding:0;margin:0;display:grid;gap:6px}
-.rodape .legal{grid-column:1/-1;border-top:1px solid rgba(231,211,160,.15);padding-top:18px;color:#8D99A6;font-size:.82rem}
+.rodape .legal{grid-column:1/-1;border-top:1px solid rgba(231,211,160,.15);padding-top:18px;color:#A9B2C2;font-size:.82rem;display:grid;gap:4px}
+.rodape .link{color:#C3C8D6;text-decoration:underline;font-size:inherit;text-align:left}
+.rodape .link:hover{color:var(--gold-light)}
+@media (max-width:1000px) and (min-width:761px){.rodape .secao{grid-template-columns:1fr 1fr}}
 @media (max-width:760px){.rodape .secao{grid-template-columns:1fr}}
 
 .zap{position:fixed;right:18px;bottom:18px;width:56px;height:56px;border-radius:50%;background:#1FA855;color:#fff;display:grid;place-items:center;box-shadow:0 6px 18px rgba(0,0,0,.2);z-index:15}
@@ -245,4 +248,29 @@ img{max-width:100%}
 
 .aviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--fg);color:#fff;padding:12px 18px;border-radius:12px;z-index:60;font-weight:500;max-width:calc(100% - 32px)}
 .carregando{padding:120px 20px;text-align:center;color:var(--muted)}
+/* Conteúdo já vindo no HTML (para o Google), trocado pelo site completo quando o JavaScript carrega. */
+.pre-lista{margin:14px 0 0 18px;padding:0;display:grid;gap:6px;color:var(--muted)}
 .pausado{max-width:640px;margin:80px auto;text-align:center;padding:0 20px}
+
+/* Políticas, formulários do canal da cliente e aviso de cookies (LGPD) */
+.pagina ul{padding-left:20px;margin:8px 0;display:grid;gap:6px}
+.pagina .versao{margin-top:28px}
+.pagina .form-pedido{margin-top:14px}
+.campo textarea{font:inherit;color:inherit;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:12px 14px;width:100%;resize:vertical}
+.campo select:focus,.campo textarea:focus{border-color:var(--gold);outline:none;box-shadow:0 0 0 3px var(--gold-weak)}
+.campo .dica{font-size:.8rem;color:var(--muted)}
+.campo-escondido{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.nota-resultado{font-size:.85rem;color:var(--muted);margin-top:6px}
+.tabela-legal{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.tabela-legal table{width:100%;border-collapse:collapse;font-size:.9rem}
+.tabela-legal th,.tabela-legal td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;color:#3A4552}
+.tabela-legal th{background:var(--surface-2);font-weight:600;color:var(--fg)}
+.tabela-legal tr:last-child td{border-bottom:0}
+.aviso-cookies{position:fixed;left:12px;right:12px;bottom:12px;z-index:30;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:16px;box-shadow:0 10px 40px rgba(16,27,57,.18);padding:16px 0;max-width:980px;margin:0 auto}
+.aviso-cookies .secao{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.aviso-cookies p{flex:1 1 420px;font-size:.9rem}
+.acoes-cookies{display:flex;gap:10px;flex-wrap:wrap}
+.acoes-cookies .btn{min-width:150px}
+@media (max-width:560px){.acoes-cookies{width:100%}.acoes-cookies .btn{flex:1}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}

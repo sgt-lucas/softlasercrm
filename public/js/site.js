@@ -11,8 +11,58 @@
   const soDig = (s) => String(s || "").replace(/\D/g, "");
   // Campanha do link (utm_source, utm_campaign…): guardada na visita e enviada junto com a compra.
   const UTM_K = ["source", "medium", "campaign", "content"];
-  try { const q = new URLSearchParams(location.search); const u = {}; UTM_K.forEach((k) => { const v = q.get("utm_" + k); if (v) u[k] = v.slice(0, 80); }); if (!u.source && q.get("fbclid")) u.source = "facebook/instagram"; if (!u.source && q.get("gclid")) u.source = "google ads"; if (Object.keys(u).length) sessionStorage.setItem("sl_utm", JSON.stringify(u)); } catch (e) { /* segue */ }
-  const lerUtm = () => { try { return JSON.parse(sessionStorage.getItem("sl_utm") || "{}"); } catch (e) { return {}; } };
+  // Só fica guardada no navegador (sessionStorage) se a visitante aceitar a medição no aviso de cookies.
+  let utmVisita = {};
+  try { const q = new URLSearchParams(location.search); UTM_K.forEach((k) => { const v = q.get("utm_" + k); if (v) utmVisita[k] = v.slice(0, 80); }); if (!utmVisita.source && q.get("fbclid")) utmVisita.source = "facebook/instagram"; if (!utmVisita.source && q.get("gclid")) utmVisita.source = "google ads"; } catch (e) { /* segue */ }
+  const lerUtm = () => { if (Object.keys(utmVisita).length) return utmVisita; if (!consentiu()) return {}; try { return JSON.parse(sessionStorage.getItem("sl_utm") || "{}"); } catch (e) { return {}; } };
+
+  // ---------- Aviso de cookies (LGPD) ----------
+  // "essenciais": carrinho e dados do formulário no próprio navegador (sem eles a compra não funciona).
+  // "medicao": campanha de origem, Meta Pixel e Google Analytics (só se configurados). Nada disso roda antes do "Aceitar".
+  const LS_COOKIES = "sl_cookies";
+  const lerEscolha = () => { try { return JSON.parse(localStorage.getItem(LS_COOKIES) || "null"); } catch (e) { return null; } };
+  const consentiu = () => lerEscolha()?.medicao === true;
+  function guardarEscolha(medicao) {
+    const antes = consentiu();
+    try { localStorage.setItem(LS_COOKIES, JSON.stringify({ medicao, em: new Date().toISOString(), versao: C?.legal?.versao || "" })); } catch (e) { /* sem armazenamento */ }
+    if (!medicao) { try { sessionStorage.removeItem("sl_utm"); } catch (e) { /* ignore */ } }
+    $("#avisoCookies").hidden = true;
+    if (antes && !medicao) { location.reload(); return; } // scripts já carregados só saem recarregando a página
+    if (medicao) iniciarMedicao();
+  }
+  function avisoCookies(forcar) {
+    const el = $("#avisoCookies"); if (!el) return;
+    if (!forcar && lerEscolha()) return;
+    el.innerHTML = `<div class="secao"><p><b>Cookies e privacidade.</b> Usamos só o armazenamento essencial para o carrinho e a compra funcionarem. Com a sua permissão, usamos também cookies de medição para saber de onde vêm as visitas${C?.medicao?.metaPixelId || C?.medicao?.googleAnalyticsId ? " e melhorar nossos anúncios (Meta e Google)" : ""}. <a href="/cookies">Saiba mais</a>.</p>
+      <div class="acoes-cookies"><button type="button" class="btn pequeno" data-cookies="nao">Só os essenciais</button><button type="button" class="btn pequeno primario" data-cookies="sim">Aceitar</button></div></div>`;
+    el.hidden = false;
+    if (forcar) setTimeout(() => el.querySelector("button")?.focus(), 30);
+  }
+  let medicaoIniciada = false;
+  function carregarScript(src) { const sc = document.createElement("script"); sc.async = true; sc.src = src; document.head.appendChild(sc); }
+  function iniciarMedicao() {
+    if (medicaoIniciada || !consentiu() || !C) return; medicaoIniciada = true;
+    if (Object.keys(utmVisita).length) { try { sessionStorage.setItem("sl_utm", JSON.stringify(utmVisita)); } catch (e) { /* ignore */ } }
+    const m = C.medicao || {};
+    if (m.metaPixelId) {
+      const f = window.fbq = function () { f.callMethod ? f.callMethod.apply(f, arguments) : f.queue.push(arguments); };
+      if (!window._fbq) window._fbq = f; f.push = f; f.loaded = true; f.version = "2.0"; f.queue = [];
+      carregarScript("https://connect.facebook.net/en_US/fbevents.js");
+      window.fbq("init", m.metaPixelId); window.fbq("track", "PageView");
+    }
+    if (m.googleAnalyticsId) {
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { window.dataLayer.push(arguments); };
+      carregarScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(m.googleAnalyticsId)}`);
+      window.gtag("js", new Date()); window.gtag("config", m.googleAnalyticsId, { anonymize_ip: true });
+    }
+  }
+  // Evento de medição (só se a visitante aceitou e o script está ligado).
+  function medir(evento, dados) {
+    if (!consentiu()) return;
+    try { if (window.fbq) window.fbq("track", evento, dados || {}); } catch (e) { /* ignore */ }
+    try { if (window.gtag) window.gtag("event", evento === "InitiateCheckout" ? "begin_checkout" : evento === "AddToCart" ? "add_to_cart" : evento, dados || {}); } catch (e) { /* ignore */ }
+  }
   const ICONE_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   async function api(metodo, url, corpo) {
@@ -53,7 +103,7 @@
 
   function alternar(tipo, id) {
     if (noCarrinho(tipo, id)) carrinho = carrinho.filter((x) => !(x.tipo === tipo && x.id === id));
-    else { carrinho.push({ tipo, id }); aviso("Adicionado ao carrinho"); }
+    else { carrinho.push({ tipo, id }); aviso("Adicionado ao carrinho"); medir("AddToCart", { currency: "BRL" }); }
     if (!temPacote()) forma = "vista";
     guardar(); atualizarCarrinho(); marcarBotoes();
   }
@@ -63,6 +113,7 @@
       b.classList.toggle("adicionado", ok);
       b.innerHTML = ok ? `${ICONE_OK.replace("<svg", '<svg width="18" height="18"')} No carrinho` : "Adicionar";
       b.setAttribute("aria-pressed", ok ? "true" : "false");
+      if (b.dataset.rotulo) b.setAttribute("aria-label", ok ? `${b.dataset.rotulo}: no carrinho (clique para remover)` : `Adicionar ${b.dataset.rotulo} ao carrinho`);
     });
   }
 
@@ -73,7 +124,7 @@
     const hoje = new Date().getDay();
     $("#conteudo").innerHTML = `
     <section class="hero"><div class="foto" role="img" aria-label="Mulher com a pele lisa e luminosa"></div><div class="secao"><div class="texto">
-        <span class="selo">Clínica de Depilação e Estética</span>
+        <span class="selo">Depilação a laser${C.google?.bairro ? ` em ${esc(C.google.bairro)}` : ""} · Brasília-DF</span>
         <h1>Depilação a laser com a <em>delicadeza</em> que a sua pele merece.</h1>
         <p class="sub">${esc(C.frase)}</p>
         <div class="acoes">
@@ -89,15 +140,15 @@
     </div></div></section>
 
     ${C.pacotes.length ? `<section class="bloco alt" id="pacotes"><div class="secao">
-      <div class="cabeca"><div><h2>Pacotes</h2><p>Para o laser funcionar bem são necessárias várias sessões. Nos pacotes cada sessão sai mais barata.</p></div></div>
+      <div class="cabeca"><div><h2>Pacotes</h2><p>Para o laser funcionar bem são necessárias várias sessões. Nos pacotes cada sessão sai mais barata.</p><p class="nota-resultado">O número de sessões indicado é uma média. O resultado varia conforme o tipo de pele, a cor e a espessura dos pelos, fatores hormonais e a área tratada.</p></div></div>
       <div class="grade">${C.pacotes.map((p) => `
         <article class="cartao">
           <h3>${esc(p.nome)}</h3>
           <div class="etiquetas"><span class="etq">${p.sessoes} sessões</span>${p.areas.map((a) => `<span class="etq">${esc(nomeArea(a))}</span>`).join("")}</div>
           <div><div class="preco">${BRL(p.precoVista)} <small>à vista</small></div>
-          ${p.maxParcelas > 1 ? `<div class="parcela">ou ${p.maxParcelas}x de ${BRL(p.precoPrazo / p.maxParcelas)} no cartão</div>` : ""}</div>
+          ${p.maxParcelas > 1 ? `<div class="parcela">ou ${p.maxParcelas}x de ${BRL(p.precoPrazo / p.maxParcelas)} no cartão${p.precoPrazo > p.precoVista ? ` (total a prazo ${BRL(p.precoPrazo)})` : " sem juros"}</div>` : ""}</div>
           ${p.economia > 0 ? `<div class="etiquetas"><span class="etq economia">Economia de ${BRL(p.economia)}</span></div>` : ""}
-          <div class="rodape-cartao"><button type="button" class="btn primario largo" data-add="pacote" data-id="${esc(p.id)}">Adicionar</button></div>
+          <div class="rodape-cartao"><button type="button" class="btn primario largo" data-add="pacote" data-id="${esc(p.id)}" data-rotulo="${esc(p.nome)}">Adicionar</button></div>
         </article>`).join("")}</div>
     </div></section>` : ""}
 
@@ -106,7 +157,7 @@
       ${C.areas.length > 8 ? `<div class="filtro"><input type="search" id="buscaArea" placeholder="Buscar área (ex.: axilas)" aria-label="Buscar área"></div>` : ""}
       <div class="lista-areas" id="listaAreas">${C.areas.map((a) => `
         <div class="area" data-nome="${esc(a.nome.toLowerCase())}"><div><b>${esc(a.nome)}</b><small>cerca de ${a.duracao} min</small></div><span class="valor">${BRL(a.preco)}</span>
-        <button type="button" class="btn pequeno" data-add="area" data-id="${esc(a.id)}">Adicionar</button></div>`).join("") || `<div class="vazio">Em breve.</div>`}</div>
+        <button type="button" class="btn pequeno" data-add="area" data-id="${esc(a.id)}" data-rotulo="${esc(a.nome)}, sessão avulsa">Adicionar</button></div>`).join("") || `<div class="vazio">Em breve.</div>`}</div>
     </div></section>
 
     <section class="bloco azul" id="como"><div class="secao como">
@@ -133,23 +184,27 @@
     <section class="bloco alt" id="duvidas"><div class="secao">
       <div class="cabeca"><div><h2>Dúvidas frequentes</h2></div></div>
       <div class="duvidas">
+        <details><summary>A depilação a laser é definitiva?</summary><p>O laser reduz os pelos de forma progressiva e duradoura, mas o resultado varia de pessoa para pessoa. Pelos muito claros, finos, grisalhos ou ruivos respondem menos, e alterações hormonais podem fazer pelos novos crescerem. Por isso não prometemos eliminação de 100% dos pelos, e algumas pessoas precisam de sessões de manutenção.</p></details>
+        <details><summary>Quem não pode fazer?</summary><p>A profissional avalia antes da primeira sessão. Em geral o procedimento é adiado ou não é indicado durante a gravidez, com pele bronzeada ou queimada de sol, com uso de isotretinoína (Roacutan) ou de remédios que deixam a pele sensível ao sol, e em algumas doenças de pele. Se houver contraindicação, você escolhe entre reembolso integral ou crédito.</p></details>
         <details><summary>Quantas sessões são necessárias?</summary><p>Depende da área, da cor e espessura dos pelos e do tipo de pele. Em geral são necessárias várias sessões para um bom resultado. Na primeira sessão a profissional avalia e orienta você.</p></details>
         <details><summary>Qual o intervalo entre as sessões?</summary><p>Normalmente entre 30 e 45 dias, que é o tempo do ciclo de crescimento do pelo. ${online() ? `Por isso o site só deixa marcar a próxima sessão do mesmo pacote depois de ${esc(String(C.intervaloMin || 25))} dias.` : "A equipe acompanha esse intervalo ao marcar as suas sessões."}</p></details>
         <details><summary>Como faço para agendar?</summary><p>${online() ? "Você escolhe o horário na hora da compra e marca as próximas sessões em “Já sou cliente”." : "Pelo WhatsApp da clínica. Depois do pagamento, é só chamar a nossa equipe e escolher o melhor dia e horário."}</p></details>
         <details><summary>Preciso me preparar para a sessão?</summary><p>Raspe a área com lâmina de 1 a 2 dias antes, não use cera ou pinça, e evite sol forte e bronzeamento nas semanas anteriores. Avise a clínica se estiver usando algum medicamento ou se estiver grávida.</p></details>
-        <details><summary>Posso remarcar ou cancelar?</summary><p>Sim. Fale com a clínica pelo WhatsApp com pelo menos 24 horas de antecedência. Veja as regras completas nos <a href="/termos">termos de compra</a>.</p></details>
+        <details><summary>Posso remarcar ou cancelar?</summary><p>Sim. Remarque com pelo menos ${esc(String(C.legal.remarcarHoras))} horas de antecedência pelo WhatsApp. Compras feitas pelo site podem ser canceladas em até 7 dias com devolução integral. Veja <a href="/cancelamento">cancelamento e reembolso</a>.</p></details>
+        <details><summary>Menores de idade podem fazer?</summary><p>A compra pelo site é só para maiores de ${C.legal.idadeMinima} anos. Menores podem ser atendidos com autorização e presença da mãe, do pai ou responsável: fale com a clínica pelo WhatsApp.</p></details>
         <details><summary>O pagamento é seguro?</summary><p>Sim. O pagamento é feito em ambiente seguro de uma instituição de pagamento autorizada pelo Banco Central, com Pix ou cartão. A clínica não recebe nem guarda os dados do seu cartão.</p></details>
       </div>
     </div></section>
 
     <section class="bloco" id="contato"><div class="secao">
-      <div class="cabeca"><div><h2>Contato e endereço</h2></div></div>
+      <div class="cabeca"><div><h2>Contato e endereço</h2><p>Clínica de depilação a laser em ${C.google?.bairro ? `${esc(C.google.bairro)}, ` : ""}Brasília-DF, com atendimento por hora marcada.</p></div></div>
       <div class="contato">
         <div class="cartao"><dl>
           ${c.endereco ? `<div><dt>Endereço</dt><dd>${esc(c.endereco)}<br><a href="${esc(c.mapa || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.endereco)}`)}" target="_blank" rel="noopener">Ver no mapa</a></dd></div>` : ""}
           ${c.whatsapp ? `<div><dt>WhatsApp</dt><dd><a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">${esc(c.whatsapp)}</a></dd></div>` : ""}
           ${c.telefone ? `<div><dt>Telefone</dt><dd><a href="tel:${esc(soDig(c.telefone))}">${esc(c.telefone)}</a></dd></div>` : ""}
           ${c.email ? `<div><dt>E-mail</dt><dd><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></dd></div>` : ""}
+          ${C.google?.perfil || C.google?.avaliar ? `<div><dt>Google</dt><dd>${C.google.perfil ? `<a href="${esc(C.google.perfil)}" target="_blank" rel="noopener">Ver no Google</a>` : ""}${C.google.perfil && C.google.avaliar ? " · " : ""}${C.google.avaliar ? `<a href="${esc(C.google.avaliar)}" target="_blank" rel="noopener">Avaliar a clínica</a>` : ""}</dd></div>` : ""}
           ${c.instagram ? `<div><dt>Instagram</dt><dd><a href="https://instagram.com/${esc(c.instagram.replace(/^@/, ""))}" target="_blank" rel="noopener">@${esc(c.instagram.replace(/^@/, ""))}</a></dd></div>` : ""}
           ${C.sobre ? `<div><dt>Sobre nós</dt><dd>${esc(C.sobre)}</dd></div>` : ""}
         </dl></div>
@@ -188,18 +243,32 @@
         ? `<button type="button" class="btn dourado largo" id="finalizar">Continuar</button><p class="parcela" style="text-align:center">${online() ? "Na próxima etapa você escolhe o horário da sessão." : "Depois do pagamento, você agenda a sessão pelo WhatsApp."}</p>`
         : `<div class="msg info">O pagamento online estará disponível em breve. Envie seu pedido pelo WhatsApp e a equipe confirma com você.</div>${C.contato.whatsapp ? `<a class="btn primario largo" target="_blank" rel="noopener" href="${esc(zapLink(`Olá! Quero comprar pelo site:\n${ls.map((x) => `• ${x.nome} (${BRL(x.valor)})`).join("\n")}\nTotal: ${BRL(total())}`))}">Enviar pedido pelo WhatsApp</a>` : ""}`}`;
   }
-  function abrirGaveta() { $("#gaveta").hidden = false; desenharGaveta(); document.body.style.overflow = "hidden"; setTimeout(() => $("#gaveta .fechar").focus(), 30); }
-  function fecharGaveta() { $("#gaveta").hidden = true; document.body.style.overflow = ""; }
+  // Teclado: o foco fica preso dentro da janela aberta e volta para o botão que a abriu ao fechar.
+  let focoAntes = null;
+  const guardarFoco = () => { if (!$("#gaveta").hidden || !$("#janela").hidden) return; focoAntes = document.activeElement; };
+  const devolverFoco = () => { if ($("#gaveta").hidden && $("#janela").hidden && focoAntes && document.contains(focoAntes)) { focoAntes.focus(); focoAntes = null; } };
+  function prenderFoco(e) {
+    const caixa = !$("#janela").hidden ? $("#janela .janela-caixa") : !$("#gaveta").hidden ? $("#gaveta .gaveta-painel") : null;
+    if (!caixa) return;
+    const f = [...caixa.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select,textarea,[tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null);
+    if (!f.length) return;
+    if (!caixa.contains(document.activeElement)) { e.preventDefault(); f[0].focus(); return; }
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  }
+  function abrirGaveta() { guardarFoco(); $("#gaveta").hidden = false; desenharGaveta(); document.body.style.overflow = "hidden"; setTimeout(() => $("#gaveta .fechar").focus(), 30); }
+  function fecharGaveta() { if ($("#gaveta").hidden) return; $("#gaveta").hidden = true; document.body.style.overflow = ""; devolverFoco(); }
 
   // ---------- Compra (janela em 3 passos) ----------
   const compra = { passo: 1, dados: {}, horario: null, depois: false };
   function abrirJanela(titulo) { $("#janelaTitulo").textContent = titulo; $("#janela").hidden = false; document.body.style.overflow = "hidden"; }
-  function fecharJanela() { $("#janela").hidden = true; document.body.style.overflow = ""; }
+  function fecharJanela() { $("#janela").hidden = true; document.body.style.overflow = ""; devolverFoco(); }
   const nPassos = () => (online() ? 3 : 2);
   const passos = (n, de) => { $("#passos").innerHTML = Array.from({ length: de }, (_, i) => `<span class="${i < n ? "feito" : ""}"></span>`).join(""); };
 
   function iniciarCompra() {
-    fecharGaveta();
+    $("#gaveta").hidden = true; // sem devolver o foco: ele vai para a janela da compra
+    medir("InitiateCheckout", { currency: "BRL", value: total() });
     try { Object.assign(compra.dados, JSON.parse(sessionStorage.getItem("sl_dados") || "{}")); } catch { /* ignore */ }
     compra.passo = 1; compra.horario = null; compra.depois = false;
     abrirJanela("Seus dados"); passoDados();
@@ -216,11 +285,11 @@
           <div class="campo"><label for="cEmail">E-mail</label><input id="cEmail" name="email" type="email" autocomplete="email" required value="${esc(d.email || "")}"></div>
         </div>
         <div class="duas">
-          <div class="campo"><label for="cCpf">CPF</label><input id="cCpf" name="cpf" inputmode="numeric" placeholder="000.000.000-00" required value="${esc(d.cpf || "")}"></div>
-          <div class="campo"><label for="cNasc">Data de nascimento</label><input id="cNasc" name="nasc" type="date" required value="${esc(d.nasc || "")}"></div>
+          <div class="campo"><label for="cCpf">CPF</label><input id="cCpf" name="cpf" inputmode="numeric" placeholder="000.000.000-00" required aria-describedby="hCpf" value="${esc(d.cpf || "")}"><small class="dica" id="hCpf">Para a nota fiscal e para achar o seu cadastro.</small></div>
+          <div class="campo"><label for="cNasc">Data de nascimento</label><input id="cNasc" name="nasc" type="date" required aria-describedby="hNasc" value="${esc(d.nasc || "")}"><small class="dica" id="hNasc">Compra só para maiores de ${C.legal.idadeMinima} anos.</small></div>
         </div>
-        <p class="parcela">Usamos esses dados para o seu cadastro na clínica e para emitir a nota fiscal. Veja a <a href="/privacidade" target="_blank">política de privacidade</a>.</p>
-        <div id="eDados" class="msg erro" hidden></div>
+        <p class="parcela">Pedimos só o necessário: nome, WhatsApp e e-mail para o cadastro, a confirmação da compra e o agendamento; CPF para a nota fiscal. Veja a <a href="/privacidade" target="_blank">política de privacidade<span class="sr"> (abre em nova aba)</span></a>.</p>
+        <div id="eDados" class="msg erro" role="alert" hidden></div>
         <div class="acoes-janela"><button type="button" class="btn" data-voltar-carrinho>Voltar ao carrinho</button><button class="btn primario">Continuar</button></div>
       </form>`;
     mascaraCpf($("#cCpf")); mascaraTel($("#cTel"));
@@ -233,6 +302,7 @@
       if (!/^\S+@\S+\.\S+$/.test(f.email)) return erro("Informe um e-mail válido.");
       if (!cpfOk(f.cpf)) return erro("Confira o CPF.");
       if (!f.nasc) return erro("Informe a data de nascimento.");
+      if (idade(f.nasc) < C.legal.idadeMinima) return erro(`A compra pelo site é só para maiores de ${C.legal.idadeMinima} anos. Menores podem ser atendidos com a mãe, o pai ou responsável: fale com a clínica pelo WhatsApp.`);
       compra.dados = f;
       try { sessionStorage.setItem("sl_dados", JSON.stringify(f)); } catch { /* ignore */ }
       if (online()) passoHorario(); else passoRevisao();
@@ -265,8 +335,10 @@
         <div><span>Cliente</span><b>${esc(d.nome)}</b></div>
         <div><span>Primeira sessão</span><b>${!online() ? "Agendamento pelo WhatsApp" : compra.horario ? `${esc(fmtData(compra.horario.data))}, ${esc(compra.horario.hora)}` : "Vou marcar depois"}</b></div>
       </div>
-      <label class="chk"><input type="checkbox" id="aceite"> <span>Li e aceito os <a href="/termos" target="_blank">termos de compra e cancelamento</a> e a <a href="/privacidade" target="_blank">política de privacidade</a>.</span></label>
-      <div id="ePag" class="msg erro" hidden></div>
+      <label class="chk"><input type="checkbox" id="aceite"> <span>Li e aceito os <a href="/termos" target="_blank">termos de uso e compra</a>, a <a href="/cancelamento" target="_blank">política de cancelamento e reembolso</a> e a <a href="/privacidade" target="_blank">política de privacidade</a>.</span></label>
+      <label class="chk"><input type="checkbox" id="marketing"> <span>Quero receber novidades e promoções da clínica por WhatsApp e e-mail (opcional; dá para cancelar quando quiser).</span></label>
+      <p class="parcela">Compras pelo site podem ser canceladas em até 7 dias com devolução integral (Código de Defesa do Consumidor, art. 49).</p>
+      <div id="ePag" class="msg erro" role="alert" hidden></div>
       <div class="acoes-janela"><button type="button" class="btn" id="voltar2">Voltar</button><button type="button" class="btn dourado" id="pagar">Ir para o pagamento</button></div>
       <p class="parcela" style="text-align:center">Você será levada ao ambiente seguro de pagamento (Pix ou cartão).</p>`;
     $("#voltar2").onclick = online() ? passoHorario : passoDados;
@@ -275,8 +347,8 @@
       if (!$("#aceite").checked) { el.textContent = "Marque que aceita os termos para continuar."; el.hidden = false; return; }
       b.disabled = true; b.textContent = "Abrindo o pagamento…";
       try {
-        const r = await api("POST", "/api/publico/site/pedido", { ...d, itens: carrinho, forma, horario: compra.horario, aceite: true, utm: lerUtm() });
-        try { localStorage.setItem("sl_ultimo_pedido", r.token); } catch { /* ignore */ }
+        const r = await api("POST", "/api/publico/site/pedido", { ...d, itens: carrinho, forma, horario: compra.horario, aceite: true, marketing: $("#marketing").checked, utm: lerUtm() });
+        try { localStorage.setItem("sl_ultimo_pedido", r.token); sessionStorage.removeItem("sl_dados"); } catch { /* ignore */ }
         carrinho = []; guardar();
         location.href = r.url;
       } catch (err) {
@@ -331,7 +403,7 @@
     box.innerHTML = `<div class="painel-cliente"><form class="form cartao" id="fCli" novalidate>
         <div class="campo"><label for="clCpf">CPF</label><input id="clCpf" name="cpf" inputmode="numeric" placeholder="000.000.000-00" required></div>
         <div class="campo"><label for="clNasc">Data de nascimento</label><input id="clNasc" name="nasc" type="date" required></div>
-        <div id="eCli" class="msg erro" hidden></div>
+        <div id="eCli" class="msg erro" role="alert" hidden></div>
         <button class="btn primario">Ver minhas sessões</button>
       </form>
       <div class="parcela">Ainda não é cliente? <a href="#pacotes">Veja os pacotes</a> e marque a primeira sessão na hora da compra.${C.contato.whatsapp ? ` Dúvidas? <a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">Fale no WhatsApp</a>.` : ""}</div></div>`;
@@ -364,7 +436,7 @@
             <div><b>${esc(p.nome)}</b><small>${esc(p.areas.join(", "))}</small><small>${p.feitas} de ${p.total} sessões feitas${p.vencido ? " · validade terminou" : p.disponiveis > 0 ? ` · ${p.disponiveis} para marcar` : " · todas já marcadas"}</small><div class="barra"><i style="width:${Math.round((p.feitas / Math.max(1, p.total)) * 100)}%"></i></div></div></button>`).join("")
           : `<div class="vazio">Você não tem pacote com sessões disponíveis. <a href="#pacotes">Ver pacotes</a></div>`}
         <div id="selCli"></div>
-        <div id="eAg" class="msg erro" hidden></div>
+        <div id="eAg" class="msg erro" role="alert" hidden></div>
         <button type="button" class="btn primario" id="confAg" hidden>Confirmar horário</button>
       </div></div>`;
     $("#sairCli").onclick = () => { sessaoCli = null; clienteEntrar(); };
@@ -422,49 +494,203 @@
     mostrar();
   }
 
-  // ---------- Termos e privacidade ----------
-  function paginaTexto(tipo) {
-    const c = C.contato; const nome = c.razaoSocial || C.clinica;
-    const ident = `${esc(nome)}${c.cnpj ? `, CNPJ ${esc(c.cnpj)}` : ""}${c.endereco ? `, ${esc(c.endereco)}` : ""}`;
-    const contato = [c.whatsapp && `WhatsApp ${esc(c.whatsapp)}`, c.email && `e-mail ${esc(c.email)}`].filter(Boolean).join(" ou ") || "os canais da clínica";
-    document.title = `${tipo === "termos" ? "Termos de compra" : "Política de privacidade"} · ${C.clinica}`;
-    $("#conteudo").innerHTML = tipo === "termos" ? `<article class="pagina">
-      <h1>Termos de compra e cancelamento</h1>
-      <p>Estes termos valem para compras feitas neste site de ${ident}.</p>
-      <h2>1. O que você compra</h2><p>Sessões de depilação a laser, avulsas ou em pacotes, nas áreas e quantidades descritas no pedido. Os preços são os exibidos no momento da compra. O pagamento é processado por instituição de pagamento autorizada, com Pix ou cartão.</p>
-      <h2>2. Agendamento</h2><p>${online() ? `O horário escolhido na compra fica reservado por ${C.reservaMinutos} minutos e é confirmado quando o pagamento é aprovado. As demais sessões são marcadas pelo site, na área "Já sou cliente", ou com a equipe, respeitando o intervalo indicado entre sessões.` : `As sessões são agendadas com a equipe da clínica pelo WhatsApp ou telefone, conforme a disponibilidade da agenda e respeitando o intervalo indicado entre sessões.`}</p>
-      <h2>3. Avaliação e segurança</h2><p>Antes da primeira sessão a profissional confirma se o procedimento é indicado para você (anamnese). Se houver contraindicação, a sessão não é realizada e você pode escolher entre crédito ou reembolso integral.</p>
-      <h2>4. Remarcação e faltas</h2><p>Remarcações e cancelamentos de horário devem ser pedidos com pelo menos 24 horas de antecedência por ${contato}. Faltas sem aviso podem contar como sessão realizada do pacote.</p>
-      <h2>5. Direito de arrependimento</h2><p>Em compras pela internet você pode desistir em até 7 dias após a compra (art. 49 do Código de Defesa do Consumidor), com devolução integral, desde que nenhuma sessão tenha sido realizada. Depois de iniciado o tratamento, o cancelamento do pacote devolve o valor das sessões não realizadas, descontadas as sessões já feitas pelo preço avulso.</p>
-      <h2>6. Validade</h2><p>Salvo outra indicação no pedido, as sessões de pacote devem ser utilizadas em até 24 meses.</p>
-      <h2>7. Contato</h2><p>Dúvidas e pedidos: ${contato}.</p>
-      <p class="parcela" style="margin-top:28px">Última atualização: ${new Date().toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}.</p>
-      <p style="margin-top:20px"><a class="btn" href="/">Voltar ao site</a></p></article>`
-      : `<article class="pagina">
+  // ---------- Páginas legais: termos, privacidade, cancelamento e cookies ----------
+  // Os textos usam os dados de Configurações > Site (razão social, CNPJ, regras de cancelamento…).
+  const dataBR = (ymd) => String(ymd || "").split("-").reverse().join("/");
+  function dadosLegais() {
+    const c = C.contato; const L = C.legal;
+    const nome = c.razaoSocial || C.clinica;
+    const ident = `<b>${esc(nome)}</b>${c.razaoSocial && C.clinica && c.razaoSocial !== C.clinica ? ` (nome fantasia ${esc(C.clinica)})` : ""}${c.cnpj ? `, CNPJ ${esc(c.cnpj)}` : ""}${c.endereco ? `, com endereço em ${esc(c.endereco)}` : ""}`;
+    const zap = c.whatsapp ? `<a href="${esc(zapLink("Olá! Vim pela página de políticas do site."))}" target="_blank" rel="noopener">WhatsApp ${esc(c.whatsapp)}</a>` : c.telefone ? `telefone ${esc(c.telefone)}` : "";
+    const mail = c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : "";
+    const contato = [zap, mail && `e-mail ${mail}`].filter(Boolean).join(" ou ") || "os canais de atendimento da clínica";
+    const emailDados = L.encarregadoEmail || c.email;
+    const dpo = L.encarregadoNome
+      ? `${esc(L.encarregadoNome)}${emailDados ? `, pelo e-mail <a href="mailto:${esc(emailDados)}">${esc(emailDados)}</a>` : ""}`
+      : emailDados ? `a administração da clínica, pelo e-mail <a href="mailto:${esc(emailDados)}">${esc(emailDados)}</a>` : "a administração da clínica, pelos canais de atendimento";
+    const versao = `<p class="parcela versao">Versão de ${esc(dataBR(L.versao))}. Se mudarmos este texto, a data acima muda; a versão que vale para a sua compra é a que você aceitou ao comprar.</p>`;
+    return { c, L, nome, ident, contato, dpo, versao };
+  }
+  const voltar = `<p style="margin-top:28px"><a class="btn" href="/">Voltar ao site</a></p>`;
+
+  function paginaTermos() {
+    const { L, ident, contato, versao } = dadosLegais();
+    return `<article class="pagina">
+      <h1>Termos de uso e compra</h1>
+      <p>Estes termos valem para o uso deste site e para as compras feitas nele, oferecidas por ${ident}. Ao comprar, você declara que leu e aceita estes termos, a <a href="/cancelamento">política de cancelamento e reembolso</a> e a <a href="/privacidade">política de privacidade</a>.</p>
+      <h2>1. Uso do site</h2><p>O site mostra informações sobre a clínica, os preços das sessões e permite comprar sessões avulsas e pacotes. As fotos são ilustrativas e não representam resultado de tratamento. Não é permitido usar o site para fins ilegais, tentar acessar áreas restritas ou copiar o conteúdo (textos, marca e imagens) sem autorização.</p>
+      <h2>2. O que você compra</h2><p>Sessões de depilação a laser, avulsas ou em pacotes, nas áreas e quantidades descritas no pedido. Os preços à vista e parcelados (com o valor total a prazo) aparecem antes do pagamento e valem os do momento da compra. Antes de pagar você vê o resumo do pedido; depois da aprovação, recebe a confirmação por e-mail. A nota fiscal é emitida em seu nome.</p>
+      <h2>3. Pagamento</h2><p>O pagamento é processado por uma instituição de pagamento autorizada pelo Banco Central, com Pix ou cartão. A clínica não recebe nem guarda os dados do seu cartão.</p>
+      <h2>4. Idade mínima</h2><p>A compra pelo site é só para maiores de ${L.idadeMinima} anos. Menores de idade podem ser atendidos na clínica com autorização e presença da mãe, do pai ou responsável legal.</p>
+      <h2>5. Avaliação e segurança</h2><p>Antes da primeira sessão a profissional faz uma avaliação (anamnese) para confirmar se o procedimento é indicado para você. Informe com sinceridade seu histórico de saúde, medicamentos, gravidez e exposição ao sol. Se houver contraindicação, a sessão não é feita e você escolhe entre crédito ou reembolso integral do que não foi usado.</p>
+      <h2>6. Resultados</h2><p>A depilação a laser reduz os pelos de forma progressiva. O número de sessões e o resultado variam conforme o tipo de pele, a cor e a espessura dos pelos, fatores hormonais, medicamentos e a área tratada. A clínica se compromete a usar técnica e equipamentos adequados, mas <b>não garante um resultado específico nem a eliminação de 100% dos pelos</b>. Podem ser necessárias sessões além das do pacote ou de manutenção.</p>
+      <h2>7. Agendamento, remarcação e faltas</h2><p>${online() ? `O horário escolhido na compra fica reservado por ${C.reservaMinutos} minutos e é confirmado quando o pagamento é aprovado. As demais sessões são marcadas pelo site, em “Já sou cliente”, ou com a equipe.` : `As sessões são agendadas com a equipe pelo WhatsApp ou telefone, conforme a disponibilidade da agenda.`} É preciso respeitar o intervalo indicado entre sessões. Para remarcar sem perder a sessão, avise com pelo menos ${L.remarcarHoras} horas de antecedência por ${contato}.${L.faltaContaSessao ? " A falta sem aviso conta como sessão realizada do pacote, salvo motivo de força maior comprovado." : ""}</p>
+      <h2>8. Cancelamento e reembolso</h2><p>Você pode desistir da compra em até 7 dias, com devolução integral, e cancelar o pacote depois disso, recebendo o valor das sessões não realizadas. As regras completas estão na <a href="/cancelamento">política de cancelamento e reembolso</a>.</p>
+      <h2>9. Validade</h2><p>${L.validadeMeses ? `As sessões de pacote devem ser usadas em até ${L.validadeMeses} meses a partir da compra, salvo outro prazo indicado no pedido. Antes de vencer, avisamos você.` : "As sessões compradas não têm prazo de validade."}</p>
+      <h2>10. Privacidade</h2><p>Seus dados são tratados conforme a <a href="/privacidade">política de privacidade</a> e a Lei Geral de Proteção de Dados (Lei 13.709/2018).</p>
+      <h2>11. Lei aplicável e foro</h2><p>Valem as leis brasileiras, em especial o Código de Defesa do Consumidor. Qualquer questão pode ser levada ao foro da cidade onde você mora. Antes disso, fale com a gente: a maioria dos problemas se resolve rápido.</p>
+      <h2>12. Contato</h2><p>Dúvidas e pedidos: ${contato}.</p>
+      ${versao}${voltar}</article>`;
+  }
+
+  function paginaCancelamento() {
+    const { L, ident, contato, versao } = dadosLegais();
+    const desconto = L.descontoSessoesFeitas === "avulso"
+      ? "As sessões já feitas são descontadas pelo preço da sessão avulsa da mesma área na tabela vigente na data da compra, sem passar do valor pago."
+      : "As sessões já feitas são descontadas pelo valor proporcional que você pagou no pacote (valor pago dividido pelo número de sessões do pacote).";
+    return `<article class="pagina">
+      <h1>Cancelamento e reembolso</h1>
+      <p>Regras para desistir da compra, cancelar pacotes e pedir reembolso de compras feitas com ${ident}.</p>
+      <h2>Desistência em até 7 dias (direito de arrependimento)</h2><p>Em compras pela internet, você pode desistir em até <b>7 dias corridos</b> a partir da compra, sem precisar dar motivo (Código de Defesa do Consumidor, art. 49). Devolvemos <b>todo o valor pago</b>, inclusive taxas. Se você já fez alguma sessão nesse período a seu pedido, descontamos apenas o valor proporcional dessa sessão.</p>
+      <h2>Cancelamento depois de 7 dias</h2><p>Você pode cancelar o pacote a qualquer momento. Devolvemos o valor das sessões não realizadas. ${desconto}${L.multaCancelamentoPct > 0 ? ` Sobre o valor a devolver é cobrada multa de ${L.multaCancelamentoPct}%, que não se aplica quando o cancelamento for por contraindicação de saúde ou por falha da clínica.` : " Não cobramos multa."}</p>
+      <h2>Contraindicação ou falha da clínica</h2><p>Se a avaliação mostrar que o procedimento não é indicado para você, ou se a clínica não puder prestar o serviço, você escolhe entre crédito ou reembolso integral do valor não usado, sem desconto nem multa.</p>
+      <h2>Como e quando o dinheiro volta</h2><p>Devolvemos pelo mesmo meio de pagamento em até <b>${L.prazoReembolsoDias} dias</b> depois de confirmado o pedido: Pix é devolvido na mesma conta; no cartão de crédito pedimos o estorno à instituição de pagamento, e o valor aparece na fatura conforme o banco emissor (em geral na fatura seguinte ou na outra).</p>
+      <h2>Remarcação e faltas</h2><p>Remarque com pelo menos ${L.remarcarHoras} horas de antecedência por ${contato}.${L.faltaContaSessao ? " A falta sem aviso conta como sessão realizada, salvo motivo de força maior comprovado." : " Faltas não descontam sessões do pacote."}</p>
+      ${L.validadeMeses ? `<h2>Validade</h2><p>Sessões de pacote valem por ${L.validadeMeses} meses a partir da compra.</p>` : ""}
+      <h2 id="pedir">Pedir desistência ou cancelamento</h2><p>Preencha o formulário abaixo ou fale por ${contato}. Você recebe um número de protocolo na hora${L.emailAutomatico ? " e uma confirmação por e-mail" : ""}.</p>
+      ${formPedido(["arrependimento", "cancelamento"])}
+      ${versao}${voltar}</article>`;
+  }
+
+  function paginaPrivacidade() {
+    const { c, L, ident, contato, dpo, versao } = dadosLegais();
+    const m = C.medicao || {};
+    return `<article class="pagina">
       <h1>Política de privacidade</h1>
-      <p>Esta política explica como ${ident} trata seus dados pessoais, conforme a Lei Geral de Proteção de Dados (Lei 13.709/2018).</p>
-      <h2>Quais dados coletamos</h2><p>Nome, CPF, data de nascimento, WhatsApp e e-mail informados na compra ou no agendamento, os dados do pedido e, na clínica, as informações de saúde da anamnese necessárias para o atendimento seguro.</p>
-      <h2>Para que usamos</h2><p>Para cadastrar você como cliente, agendar e realizar as sessões, emitir nota fiscal, confirmar pagamentos e falar com você sobre seus atendimentos. Não vendemos nem compartilhamos seus dados para publicidade.</p>
-      <h2>Com quem compartilhamos</h2><p>Com a instituição de pagamento que processa a compra (a clínica não recebe os dados do cartão) e com a Receita/Prefeitura na emissão da nota fiscal.</p>
-      <h2>Por quanto tempo guardamos</h2><p>Pelo tempo do tratamento e pelos prazos exigidos em lei (por exemplo, registros de saúde e fiscais).</p>
-      <h2>Seus direitos</h2><p>Você pode pedir acesso, correção, cópia ou exclusão dos seus dados (quando a lei permitir) por ${contato}.</p>
-      <h2>Cookies e armazenamento no navegador</h2><p>Este site não usa cookies de publicidade nem de rastreamento. O carrinho fica guardado apenas no seu próprio navegador para você não perder o que escolheu. A área da equipe usa um cookie de login, necessário para o funcionamento do sistema.</p>
-      <h2>Segurança</h2><p>Os dados ficam em sistema próprio com acesso por login individual da equipe, conexão segura (HTTPS) e registro de todas as alterações.</p>
-      <p style="margin-top:20px"><a class="btn" href="/">Voltar ao site</a></p></article>`;
+      <p>Esta política explica, em linguagem simples, como ${ident} trata os seus dados pessoais, conforme a Lei Geral de Proteção de Dados (LGPD, Lei 13.709/2018).</p>
+      <h2>Quem cuida dos seus dados</h2><p>A clínica é a controladora dos dados. Para qualquer assunto sobre os seus dados, fale com ${dpo}, ou use o <a href="#direitos">formulário no fim desta página</a>.</p>
+      <h2>Quais dados coletamos</h2><ul>
+        <li><b>Na compra pelo site:</b> nome, CPF, data de nascimento, WhatsApp, e-mail e os itens do pedido. Não pedimos mais do que isso.</li>
+        <li><b>Na navegação:</b> endereço IP, data e hora da compra e, se você aceitar os cookies de medição, a campanha ou anúncio de onde veio.</li>
+        <li><b>Na clínica:</b> ficha de cadastro, avaliação de saúde (anamnese), registros das sessões, contrato assinado e, só com a sua autorização por escrito, fotos de antes e depois.</li>
+        <li><b>Nas conversas:</b> mensagens trocadas com a clínica pelo WhatsApp.</li></ul>
+      <h2>Para que usamos e com qual base legal</h2>
+      <div class="tabela-legal" role="region" aria-label="Finalidades e bases legais" tabindex="0"><table><thead><tr><th scope="col">Finalidade</th><th scope="col">Base legal (LGPD)</th></tr></thead><tbody>
+        <tr><td>Cadastro, compra, agendamento, lembretes e atendimento</td><td>Execução de contrato (art. 7º, V)</td></tr>
+        <tr><td>Nota fiscal e registros contábeis</td><td>Obrigação legal (art. 7º, II)</td></tr>
+        <tr><td>Avaliação de saúde e prontuário, para atender com segurança</td><td>Tutela da saúde e obrigação legal (art. 11, II, “a” e “f”)</td></tr>
+        <tr><td>Segurança, prevenção a fraudes e registros de acesso</td><td>Legítimo interesse e Marco Civil da Internet (art. 7º, IX; Lei 12.965/2014)</td></tr>
+        <tr><td>Novidades e promoções por WhatsApp e e-mail</td><td>Consentimento (art. 7º, I), que você pode retirar quando quiser</td></tr>
+        <tr><td>Medição de visitas e anúncios${m.metaPixelId || m.googleAnalyticsId ? " (Meta e Google)" : ""}</td><td>Consentimento no aviso de cookies (art. 7º, I)</td></tr>
+        <tr><td>Fotos de antes e depois</td><td>Consentimento específico e por escrito (art. 11, I)</td></tr>
+      </tbody></table></div>
+      <p><b>Inteligência artificial:</b> a clínica usa assistentes de inteligência artificial com regras fixas. O assistente do WhatsApp se apresenta como automático, só consulta a agenda e as cobranças da própria pessoa que está escrevendo e passa para a equipe questões de saúde, reclamações e negociações. As análises internas de vendas e finanças usam só números totais, sem nome, CPF ou telefone. Prontuário e avaliação de saúde não são enviados à inteligência artificial. Fotos de clientes só são divulgadas com autorização por escrito, e imagens criadas por inteligência artificial nunca são apresentadas como cliente ou resultado real.</p>
+      <p>Não vendemos dados. Não usamos dados de saúde para publicidade. Não tomamos decisões sobre você só com base em tratamento automatizado; se usarmos atendimento automático no WhatsApp, você pode pedir para falar com uma pessoa a qualquer momento.</p>
+      <h2>Com quem compartilhamos</h2><p>Só com empresas que nos ajudam a prestar o serviço, e só com o necessário:</p><ul>
+        <li><b>Instituição de pagamento autorizada pelo Banco Central:</b> processa os pagamentos (Pix e cartão);</li>
+        <li><b>Render:</b> hospedagem do site e do sistema da clínica;</li>
+        <li><b>Brevo:</b> envio de e-mails de confirmação e recibos;</li>
+        <li><b>Meta (WhatsApp, Instagram e Facebook):</b> mensagens pelo WhatsApp; se você chegou por um anúncio, informamos à Meta que houve uma compra, com e-mail e telefone cifrados${m.metaPixelId ? "; e o Meta Pixel, se você aceitar os cookies de medição" : ""};</li>
+        <li><b>Anthropic:</b> inteligência artificial usada, quando ligada, para ajudar a responder mensagens do WhatsApp e para a equipe consultar as informações da clínica. Pelos termos dela, os dados enviados não são usados para treinar a inteligência artificial;</li>
+        ${m.googleAnalyticsId ? "<li><b>Google:</b> Google Analytics, se você aceitar os cookies de medição;</li>" : ""}
+        <li><b>Receita Federal e órgãos públicos:</b> emissão de nota fiscal e quando a lei exigir.</li></ul>
+      <p>Alguns desses serviços guardam dados em servidores fora do Brasil (por exemplo, nos Estados Unidos e na União Europeia). Nesses casos usamos empresas que oferecem garantias de proteção compatíveis com a LGPD (art. 33).</p>
+      <h2>Por quanto tempo guardamos</h2><ul>
+        <li>Cadastro, compras e contratos: enquanto você for cliente e por 5 anos depois do último atendimento (prazos do Código de Defesa do Consumidor e das leis fiscais);</li>
+        <li>Prontuário e avaliação de saúde: pelo prazo exigido pelas normas de saúde (até 20 anos);</li>
+        <li>Registros de acesso ao site: 6 meses (Marco Civil da Internet);</li>
+        <li>Consentimento para promoções e cookies de medição: até você retirar.</li></ul>
+      <p>Depois desses prazos, os dados são apagados ou anonimizados.</p>
+      <h2>Seus direitos</h2><p>Você pode, a qualquer momento e sem custo: confirmar se tratamos seus dados; ter acesso a eles; corrigir dados errados ou desatualizados; pedir a anonimização, o bloqueio ou a exclusão de dados desnecessários; pedir a portabilidade; saber com quem compartilhamos; retirar o consentimento; e se opor a um tratamento (LGPD, art. 18). Respondemos em até 15 dias. Alguns dados precisam ser mantidos por obrigação legal (como prontuário e dados fiscais), e nesse caso explicamos o motivo. Você também pode reclamar na Autoridade Nacional de Proteção de Dados (ANPD), em <a href="https://www.gov.br/anpd" target="_blank" rel="noopener">gov.br/anpd</a>.</p>
+      <h2>Crianças e adolescentes</h2><p>O site não vende para menores de ${L.idadeMinima} anos. O atendimento de menores na clínica só acontece com autorização e presença da mãe, do pai ou responsável legal, no melhor interesse do menor (LGPD, art. 14).</p>
+      <h2>Cookies</h2><p>Usamos só o armazenamento essencial para o site funcionar; cookies de medição só com o seu “Aceitar”. Veja a <a href="/cookies">política de cookies</a> ou <button type="button" class="link" data-prefs-cookies>mude suas preferências</button>.</p>
+      <h2>Segurança</h2><p>Conexão segura (HTTPS), acesso ao sistema por login individual da equipe com verificação em 2 etapas, acesso aos dados de saúde só para quem atende, registro de todas as alterações e cópias de segurança. Se acontecer um incidente de segurança que possa causar risco ou dano relevante, avisamos você e a ANPD (art. 48).</p>
+      <h2 id="direitos">Fazer um pedido sobre os seus dados</h2><p>Use o formulário abaixo${c.email || L.encarregadoEmail ? ` ou escreva para <a href="mailto:${esc(L.encarregadoEmail || c.email)}">${esc(L.encarregadoEmail || c.email)}</a>` : ""}. Você recebe um número de protocolo na hora. Para sua segurança, podemos pedir uma confirmação de identidade antes de enviar dados.</p>
+      ${formPedido(["acesso", "correcao", "exclusao", "revogar", "outro"])}
+      <p style="margin-top:14px">Outros contatos: ${contato}.</p>
+      ${versao}${voltar}</article>`;
+  }
+
+  function paginaCookies() {
+    const { versao } = dadosLegais(); const m = C.medicao || {};
+    const e = lerEscolha();
+    return `<article class="pagina">
+      <h1>Política de cookies</h1>
+      <p>Cookies e armazenamento local são pequenos arquivos que o site guarda no seu navegador. Usamos o mínimo possível.</p>
+      <p><b>Sua escolha atual:</b> ${e ? (e.medicao ? "você aceitou os cookies de medição" : "só os essenciais") : "você ainda não escolheu"}. <button type="button" class="btn pequeno" data-prefs-cookies>Mudar minhas preferências</button></p>
+      <h2>Essenciais (sempre ligados)</h2><p>Sem eles o site não funciona. Não identificam você para publicidade.</p>
+      <div class="tabela-legal" role="region" aria-label="Cookies essenciais" tabindex="0"><table><thead><tr><th scope="col">Nome</th><th scope="col">Para que serve</th><th scope="col">Duração</th></tr></thead><tbody>
+        <tr><td>sl_carrinho</td><td>Guarda os itens do carrinho no seu navegador</td><td>Até você esvaziar o carrinho</td></tr>
+        <tr><td>sl_dados</td><td>Guarda os dados do formulário de compra enquanto você navega, para não precisar digitar de novo</td><td>Até fechar a aba ou concluir a compra</td></tr>
+        <tr><td>sl_ultimo_pedido</td><td>Mostra a situação do seu último pedido</td><td>Até limpar o navegador</td></tr>
+        <tr><td>sl_cookies</td><td>Lembra a sua escolha neste aviso</td><td>Até limpar o navegador</td></tr>
+        <tr><td>sl_sessao</td><td>Login da equipe da clínica (só na área da equipe)</td><td>Até 7 dias</td></tr>
+      </tbody></table></div>
+      <h2>Medição (só com o seu “Aceitar”)</h2>
+      <div class="tabela-legal" role="region" aria-label="Cookies de medição" tabindex="0"><table><thead><tr><th scope="col">Nome</th><th scope="col">Para que serve</th><th scope="col">Duração</th></tr></thead><tbody>
+        <tr><td>sl_utm</td><td>Anota a campanha ou anúncio de onde você veio, para sabermos quais divulgações funcionam</td><td>Até fechar a aba</td></tr>
+        ${m.metaPixelId ? `<tr><td>_fbp (Meta Pixel)</td><td>Mede visitas e compras vindas de anúncios do Instagram e Facebook</td><td>3 meses</td></tr>` : ""}
+        ${m.googleAnalyticsId ? `<tr><td>_ga, _ga_* (Google Analytics)</td><td>Conta visitas e páginas vistas, com IP anonimizado</td><td>Até 2 anos</td></tr>` : ""}
+      </tbody></table></div>
+      ${m.metaPixelId || m.googleAnalyticsId ? "" : "<p>Hoje o site não usa Meta Pixel nem Google Analytics. Se passar a usar, eles só vão funcionar para quem aceitar.</p>"}
+      <p>Você também pode apagar os cookies nas configurações do seu navegador.</p>
+      ${versao}${voltar}</article>`;
+  }
+
+  // Formulário do canal da cliente (desistência, cancelamento e LGPD).
+  function formPedido(tipos) {
+    const T = C.legal.tiposPedido;
+    return `<form class="form cartao form-pedido" data-form-pedido novalidate>
+      <div class="campo"><label for="pTipo">O que você precisa?</label><select id="pTipo" name="tipo" required>${tipos.map((t) => `<option value="${t}">${esc(T[t])}</option>`).join("")}</select></div>
+      <div class="campo"><label for="pNome">Nome completo</label><input id="pNome" name="nome" autocomplete="name" required></div>
+      <div class="duas">
+        <div class="campo"><label for="pEmail">E-mail</label><input id="pEmail" name="email" type="email" autocomplete="email"></div>
+        <div class="campo"><label for="pTel">WhatsApp com DDD</label><input id="pTel" name="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(61) 90000-0000"></div>
+      </div>
+      <div class="duas">
+        <div class="campo"><label for="pCpf">CPF (opcional)</label><input id="pCpf" name="cpf" inputmode="numeric" placeholder="000.000.000-00" aria-describedby="hpCpf"><small class="dica" id="hpCpf">Ajuda a achar o seu cadastro mais rápido.</small></div>
+        <div class="campo"><label for="pPedido">Número do pedido ou data da compra (opcional)</label><input id="pPedido" name="pedido" maxlength="60"></div>
+      </div>
+      <div class="campo"><label for="pMsg">Mensagem (opcional)</label><textarea id="pMsg" name="mensagem" rows="3" maxlength="2000"></textarea></div>
+      <div class="campo-escondido" aria-hidden="true"><label for="pEmpresa">Não preencha</label><input id="pEmpresa" name="empresa" tabindex="-1" autocomplete="off"></div>
+      <p class="parcela">Usamos estes dados só para responder ao seu pedido e guardamos o registro como comprovante. Informe e-mail ou WhatsApp.</p>
+      <div class="msg erro" role="alert" hidden data-erro-pedido></div>
+      <button class="btn primario">Enviar pedido</button>
+    </form>`;
+  }
+  async function enviarPedido(form) {
+    const f = Object.fromEntries(new FormData(form));
+    const el = form.querySelector("[data-erro-pedido]"); el.hidden = true;
+    const erro = (t) => { el.textContent = t; el.hidden = false; };
+    if (String(f.nome).trim().split(/\s+/).length < 2) return erro("Informe o nome completo.");
+    if (!f.email && soDig(f.tel).length < 10) return erro("Informe um e-mail ou um WhatsApp com DDD para a resposta.");
+    if (f.email && !/^\S+@\S+\.\S+$/.test(f.email)) return erro("Confira o e-mail.");
+    if (f.cpf && !cpfOk(f.cpf)) return erro("Confira o CPF (ou deixe em branco).");
+    const b = form.querySelector("button"); b.disabled = true; b.textContent = "Enviando…";
+    try {
+      const r = await api("POST", "/api/publico/site/solicitacao", f);
+      form.outerHTML = `<div class="msg ok" role="status" tabindex="-1" id="pedidoOk"><b>Pedido recebido.</b> Protocolo <b>${esc(r.protocolo)}</b>. Vamos responder até ${esc(dataBR(r.prazo))}${r.emailEnviado ? "; enviamos a confirmação para o seu e-mail" : ". Anote o protocolo: ele comprova a data do seu pedido"}.</div>`;
+      $("#pedidoOk")?.focus();
+    } catch (e) { erro(e.message); b.disabled = false; b.textContent = "Enviar pedido"; }
+  }
+
+  function paginaTexto(tipo) {
+    const P = { termos: ["Termos de uso e compra", paginaTermos], privacidade: ["Política de privacidade", paginaPrivacidade], cancelamento: ["Cancelamento e reembolso", paginaCancelamento], cookies: ["Política de cookies", paginaCookies] }[tipo];
+    document.title = `${P[0]} · ${C.clinica}`;
+    $("#conteudo").innerHTML = P[1]();
+    document.querySelectorAll("[data-form-pedido] input[name=cpf]").forEach(mascaraCpf);
+    document.querySelectorAll("[data-form-pedido] input[name=tel]").forEach(mascaraTel);
+    if (location.hash) setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 50);
   }
 
   // ---------- Rodapé ----------
   function rodape() {
-    const c = C.contato;
+    const c = C.contato; const L = C.legal;
+    const legal = [c.razaoSocial || C.clinica, c.cnpj && `CNPJ ${c.cnpj}`, c.endereco].filter(Boolean).map(esc).join(" · ");
     $("#rodape").innerHTML = `<div class="secao">
-      <div><img class="logo-rodape" src="/marca/logo-dourado.png" alt="${esc(C.clinica)}" width="228" height="64"><p>${esc(C.frase)}</p></div>
-      <div><h3>Site</h3><ul><li><a href="/#pacotes">Pacotes</a></li><li><a href="/#areas">Áreas</a></li><li><a href="/#cliente">Já sou cliente</a></li><li><a href="/termos">Termos de compra</a></li><li><a href="/privacidade">Privacidade</a></li></ul></div>
-      <div><h3>Contato</h3><ul>${c.whatsapp ? `<li><a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">WhatsApp ${esc(c.whatsapp)}</a></li>` : ""}${c.email ? `<li><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></li>` : ""}${c.instagram ? `<li><a href="https://instagram.com/${esc(c.instagram.replace(/^@/, ""))}" target="_blank" rel="noopener">Instagram</a></li>` : ""}<li><a href="/entrar">Área da equipe</a></li></ul></div>
-      <div class="legal">${esc(c.razaoSocial || C.clinica)}${c.cnpj ? ` · CNPJ ${esc(c.cnpj)}` : ""}${c.endereco ? ` · ${esc(c.endereco)}` : ""}</div>
+      <div><img class="logo-rodape" src="/marca/logo-dourado.webp" alt="${esc(C.clinica)}" width="228" height="64" loading="lazy"><p>${esc(C.frase)}</p></div>
+      <nav aria-label="Páginas do site"><h3>Site</h3><ul><li><a href="/#pacotes">Pacotes</a></li><li><a href="/#areas">Áreas</a></li><li><a href="/#cliente">Já sou cliente</a></li><li><a href="/#duvidas">Dúvidas frequentes</a></li><li><a href="/entrar" rel="nofollow">Área da equipe</a></li></ul></nav>
+      <nav aria-label="Políticas"><h3>Políticas</h3><ul><li><a href="/termos">Termos de uso e compra</a></li><li><a href="/cancelamento">Cancelamento e reembolso</a></li><li><a href="/privacidade">Privacidade (LGPD)</a></li><li><a href="/cookies">Cookies</a></li><li><button type="button" class="link" data-prefs-cookies>Preferências de cookies</button></li><li><a href="/privacidade#direitos">Pedidos sobre seus dados</a></li></ul></nav>
+      <div><h3>Contato</h3><ul>${c.whatsapp ? `<li><a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">WhatsApp ${esc(c.whatsapp)}</a></li>` : ""}${c.telefone ? `<li><a href="tel:${esc(soDig(c.telefone))}">${esc(c.telefone)}</a></li>` : ""}${c.email ? `<li><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></li>` : ""}${c.instagram ? `<li><a href="https://instagram.com/${esc(c.instagram.replace(/^@/, ""))}" target="_blank" rel="noopener">Instagram</a></li>` : ""}${C.google?.perfil ? `<li><a href="${esc(C.google.perfil)}" target="_blank" rel="noopener">Google</a></li>` : ""}</ul></div>
+      <div class="legal"><p>${legal}</p>${L.responsavelTecnico ? `<p>Responsável técnico: ${esc(L.responsavelTecnico)}</p>` : ""}<p>Imagens ilustrativas${L.creditoImagens ? `: ${esc(L.creditoImagens)}` : ""}. Resultados variam de pessoa para pessoa. © ${new Date().getFullYear()} ${esc(c.razaoSocial || C.clinica)}. Todos os direitos reservados.</p></div>
     </div>`;
   }
 
   // ---------- Utilidades de formulário ----------
+  function idade(nasc) {
+    const [a, m, d] = String(nasc).split("-").map(Number); const h = new Date();
+    return h.getFullYear() - a - ((h.getMonth() + 1 < m || (h.getMonth() + 1 === m && h.getDate() < d)) ? 1 : 0);
+  }
   function cpfOk(c) {
     const d = soDig(c); if (d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
     for (const n of [9, 10]) { let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i); if (((s * 10) % 11) % 10 !== Number(d[n])) return false; }
@@ -482,13 +708,19 @@
     if (t.closest("#abrirCarrinho")) { abrirGaveta(); return; }
     if (t.closest("#finalizar")) { iniciarCompra(); return; }
     if (t.closest("[data-voltar-carrinho]")) { fecharJanela(); abrirGaveta(); return; }
-    if (t.closest("#fecharJanela")) { fecharJanela(); }
+    if (t.closest("#fecharJanela")) { fecharJanela(); return; }
+    const ck = t.closest("[data-cookies]"); if (ck) { guardarEscolha(ck.dataset.cookies === "sim"); if (location.pathname === "/cookies") paginaTexto("cookies"); return; }
+    if (t.closest("[data-prefs-cookies]")) { avisoCookies(true); }
   });
+  document.addEventListener("submit", (e) => { const f = e.target.closest("[data-form-pedido]"); if (f) { e.preventDefault(); enviarPedido(f); } });
   document.addEventListener("change", (e) => { if (e.target.name === "forma") { forma = e.target.value; desenharGaveta(); } });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (!$("#janela").hidden) fecharJanela(); else fecharGaveta(); } });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (!$("#janela").hidden) fecharJanela(); else fecharGaveta(); } if (e.key === "Tab") prenderFoco(e); });
 
   async function carregar() {
-    C = await api("GET", "/api/publico/site");
+    // Os dados vêm embutidos na página (mais rápido); sem eles, busca na API.
+    const emb = document.getElementById("dadosSite");
+    try { C = emb ? JSON.parse(emb.textContent) : null; } catch { C = null; }
+    if (!C) C = await api("GET", "/api/publico/site");
     const ids = new Set([...C.areas.map((a) => "area:" + a.id), ...C.pacotes.map((p) => "pacote:" + p.id)]);
     carrinho = carrinho.filter((x) => ids.has(`${x.tipo}:${x.id}`)); guardar();
   }
@@ -497,11 +729,11 @@
     try { await carregar(); } catch (e) { $("#conteudo").innerHTML = `<div class="pausado"><h1>Site em manutenção</h1><p class="parcela" style="margin-top:12px">Voltamos em instantes.</p></div>`; return; }
     document.querySelectorAll("[data-nome]").forEach((el) => { el.textContent = C.clinica; });
     if (C.contato.whatsapp) { const z = $("#zap"); z.href = zapLink("Olá! Vim pelo site."); z.hidden = false; }
-    rodape(); atualizarCarrinho();
+    rodape(); atualizarCarrinho(); avisoCookies(); iniciarMedicao();
     const caminho = location.pathname;
     if (caminho.startsWith("/pedido/")) return paginaPedido(caminho.split("/").pop());
-    if (caminho === "/termos") return paginaTexto("termos");
-    if (caminho === "/privacidade") return paginaTexto("privacidade");
+    const legais = { "/termos": "termos", "/privacidade": "privacidade", "/cancelamento": "cancelamento", "/cookies": "cookies" };
+    if (legais[caminho]) return paginaTexto(legais[caminho]);
     if (caminho !== "/") {
       $("#conteudo").innerHTML = `<div class="pagina"><div class="status-pedido"><h1>Página não encontrada</h1><p>O endereço pode ter mudado ou ter sido digitado errado.</p><div class="acoes-janela"><a class="btn primario" href="/">Ir para o início</a><a class="btn" href="/#pacotes">Ver pacotes</a></div></div></div>`;
       return;

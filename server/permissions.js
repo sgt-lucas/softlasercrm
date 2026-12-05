@@ -38,6 +38,8 @@ export const COLECOES = {
   campanhas:     { ler: ['relacionamento'], escrever: ['relacionamento'] },
   solicitacoes:  { ler: SO_ADMIN, escrever: SO_ADMIN },
   pedidosSite:   { ler: ['comercial', 'pacotes', 'pagamentos'], escrever: ['pacotes'] },
+  // Pedidos das clientes pelo site (desistência, cancelamento, LGPD): só a administração (e quem tem Configurações).
+  pedidosDireitos: { ler: ['config'], escrever: ['config'] },
   espera:        { ler: ['agenda', 'comercial'], escrever: ['agenda', 'comercial'] },
   // Fotos de antes e depois: dados sensíveis. As imagens só passam pelas rotas de /api/fotos.
   fotos:         { ler: ['anamnese'], escrever: [] },
@@ -64,6 +66,10 @@ export const COLECOES = {
   conversas:     { ler: ['comercial'], escrever: SO_ADMIN, soServidor: true },
   conversasArquivo: { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
   roboUso:       { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  // Agentes de IA: gasto por agente, registro das chamadas e pedidos de aprovação. Só pelas rotas de /api/admin/agentes.
+  iaUso:         { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  iaRegistro:    { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  iaAprovacoes:  { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
 };
 
 // Documento visível para esta pessoa (coleções com linha: true).

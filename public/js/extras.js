@@ -44,9 +44,14 @@ function vincBtn(v) {
   if (!v || !VINC_ACT[v.tipo]) return "";
   return `<button type="button" class="btn sm ghost" data-act="${VINC_ACT[v.tipo]}" data-id="${esc(v.id)}">${esc(VINC_TXT[v.tipo])}: ${esc(v.nome || "abrir")}</button>`;
 }
+// Pedido de aprovação de um agente de IA: Aprovar e Recusar direto na missão (só administração).
+function aprovBtns(m) {
+  if (!m.aprovacao || m.status !== "aberta" || papelReal() !== "admin") return "";
+  return `<div class="row" style="margin-top:8px"><button type="button" class="btn sm primary" data-act="iaAprovar" data-id="${esc(m.aprovacao)}">Aprovar</button><button type="button" class="btn sm" data-act="iaRecusar" data-id="${esc(m.aprovacao)}">Recusar</button><a href="#config" class="btn sm ghost" data-act="cfgGo" data-t="agentes">Ver em Agentes de IA</a></div>`;
+}
 function pills(m) {
   const st = ST_M[m.status] || ["", ""];
-  return `${vencida(m) ? `<span class="pill vencido">Vencida</span>` : m.status !== "aberta" ? `<span class="pill ${st[1]}">${st[0]}</span>` : ""}${m.prioridade === "urgente" ? `<span class="pill contra">Urgente</span>` : ""}${m.tipo === "aviso" ? `<span class="pill foto">Aviso</span>` : ""}${m.auto ? `<span class="pill confirmado">Automática</span>` : ""}${m.ajuda && m.status === "aberta" ? `<span class="pill atencao">Pediu ajuda</span>` : ""}${(m.adiamentos || 0) >= 2 ? `<span class="pill atencao">Adiada ${m.adiamentos}×</span>` : ""}`;
+  return `${vencida(m) ? `<span class="pill vencido">Vencida</span>` : m.status !== "aberta" ? `<span class="pill ${st[1]}">${st[0]}</span>` : ""}${m.prioridade === "urgente" ? `<span class="pill contra">Urgente</span>` : ""}${m.tipo === "aviso" ? `<span class="pill foto">Aviso</span>` : ""}${m.aprovacao ? `<span class="pill atencao">Aprovação</span>` : m.auto ? `<span class="pill confirmado">Automática</span>` : ""}${m.ajuda && m.status === "aberta" ? `<span class="pill atencao">Pediu ajuda</span>` : ""}${(m.adiamentos || 0) >= 2 ? `<span class="pill atencao">Adiada ${m.adiamentos}×</span>` : ""}`;
 }
 function cardMissao(m, modo) {
   const ult = (m.despachos || []).slice(-1)[0];
@@ -57,10 +62,11 @@ function cardMissao(m, modo) {
     <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">
       <div style="min-width:0"><b class="click" data-act="missVer" data-id="${esc(m.id)}" style="cursor:pointer">${esc(m.titulo)}</b>
         <div class="row" style="margin-top:4px;gap:6px">${pills(m)}<small style="color:var(--muted)">Prazo ${fmtDate(m.prazo)}${m.hora ? ` às ${esc(m.hora)}` : ""}${modo !== "minhas" ? ` · para <b>${esc(m.respNome || membro(m.resp)?.nome || "")}</b>` : ""} · de ${esc(m.criadoPorNome || "")}</small></div></div>
-      <div class="row" style="flex-wrap:nowrap">${meu ? (m.tipo === "aviso" ? `<button class="btn sm primary" data-act="missCiente" data-id="${esc(m.id)}">Li e estou ciente</button>` : `<button class="btn sm primary" data-act="missDespachar" data-id="${esc(m.id)}">Despachar</button>`) : ""}${confere && m.status === "conferir" ? `<button class="btn sm primary" data-act="missConferir" data-id="${esc(m.id)}">Conferir</button>` : ""}</div>
+      <div class="row" style="flex-wrap:nowrap">${meu && !m.aprovacao ? (m.tipo === "aviso" ? `<button class="btn sm primary" data-act="missCiente" data-id="${esc(m.id)}">Li e estou ciente</button>` : `<button class="btn sm primary" data-act="missDespachar" data-id="${esc(m.id)}">Despachar</button>`) : ""}${confere && m.status === "conferir" ? `<button class="btn sm primary" data-act="missConferir" data-id="${esc(m.id)}">Conferir</button>` : ""}</div>
     </div>
     ${m.desc ? `<p style="margin:8px 0 0;white-space:pre-wrap">${esc(m.desc.length > 280 ? m.desc.slice(0, 280) + "…" : m.desc)}</p>` : ""}${passos}
     ${m.vinculo ? `<div class="row" style="margin-top:6px">${vincBtn(m.vinculo)}</div>` : ""}
+    ${aprovBtns(m)}
     ${ult ? `<div class="note ${ult.tipo === "ajuda" || ult.tipo === "devolvida" ? "warn" : "info"}" style="margin-top:8px"><b>${esc(DESP[ult.tipo] || ult.tipo)}</b> · ${esc(ult.porNome || "")} · ${quando(ult.em)}${ult.texto ? `<br>${esc(ult.texto)}` : ""}${ult.prazoNovo ? `<br><small>Novo prazo: ${fmtDate(ult.prazoNovo)}</small>` : ""}</div>` : ""}
   </div>`;
 }
@@ -76,6 +82,7 @@ function verModal(m) {
       ${m.desc ? `<p style="white-space:pre-wrap">${esc(m.desc)}</p>` : ""}
       ${(m.passos || []).length ? `<ul>${m.passos.map((p) => `<li>${p.ok ? "✓ " : ""}${esc(p.t)}</li>`).join("")}</ul>` : ""}
       ${m.vinculo ? `<div class="row">${vincBtn(m.vinculo)}</div>` : ""}
+      ${aprovBtns(m)}
       <h3 style="margin:16px 0 6px">Linha do tempo</h3>
       ${(m.despachos || []).length ? `<div class="list">${[...m.despachos].reverse().map((d) => `<div class="li"><div class="who"><b>${esc(DESP[d.tipo] || d.tipo)}</b><small>${esc(d.porNome || "")} · ${quando(d.em)}${d.prazoNovo ? ` · novo prazo ${fmtDate(d.prazoNovo)}` : ""}</small>${d.texto ? `<span style="white-space:pre-wrap">${esc(d.texto)}</span>` : ""}</div></div>`).join("")}</div>` : `<div class="empty">Ainda sem despacho.</div>`}`,
     onOpen: () => { const b = document.getElementById("missCanc"); if (b) b.onclick = async () => { if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Confirmar cancelamento"; return; } try { await api("DELETE", `/api/missoes/${encodeURIComponent(m.id)}`, {}); toast("Missão cancelada"); closeModal(); } catch (e) { toast(e.userMessage); } }; },

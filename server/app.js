@@ -5,6 +5,12 @@ import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import compress from '@fastify/compress';
 import helmet from '@fastify/helmet';
+// Endereços dos scripts de medição (Meta Pixel e Google Analytics), liberados só para quando a cliente consentir.
+const RASTREIO = {
+  script: ['https://connect.facebook.net', 'https://www.googletagmanager.com'],
+  img: ['https://www.facebook.com', 'https://www.google-analytics.com', 'https://www.googletagmanager.com'],
+  connect: ['https://www.facebook.com', 'https://connect.facebook.net', 'https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://www.googletagmanager.com'],
+};
 import rateLimit from '@fastify/rate-limit';
 import estatico from '@fastify/static';
 import { ROOT } from './config.js';
@@ -34,6 +40,8 @@ import rotasEquipe from './routes/equipe.js';
 import rotasMeta from './meta.js';
 import rotasMpPoint, { criarMpPoint } from './mpPoint.js';
 import rotasConversas from './routes/conversas.js';
+import rotasAgentes from './routes/agentes.js';
+import { criarAgentes } from './agentes.js';
 
 // Rotas da API que não exigem login.
 const PUBLICAS = ['/api/estado', '/api/configurar', '/api/entrar', '/api/sair', '/api/publico/', '/api/webhooks/', '/api/saude'];
@@ -42,6 +50,13 @@ export async function criarApp(cfg) {
   const db = await abrirBanco(cfg);
   const store = criarStore(db);
   await store.carregarConfig();
+  // Troca única de 05/12/2026: a frase antiga do topo do site prometia "resultado de verdade"
+  // (propaganda de saúde não pode prometer resultado). Só troca se ainda estiver exatamente o texto antigo.
+  const FRASE_ANTIGA = 'Depilação a laser com tecnologia de ponta, conforto e resultado de verdade. Mais liberdade para sua pele.';
+  if (store.config().site?.frase === FRASE_ANTIGA) {
+    await store.gravar('config', 'clinica', (c) => ({ ...c, site: { ...c.site, frase: 'Depilação a laser com tecnologia de ponta, conforto e acompanhamento profissional em cada sessão.' } }), { acao: 'alterou' })
+      .catch((e) => console.error('frase do site', e?.message || e));
+  }
 
   // Servidor na internet sem código de instalação definido: gera um e mostra no registro (log)
   // enquanto ninguém configurou o sistema. Assim só quem tem acesso ao painel da hospedagem cria a administração.
@@ -107,11 +122,13 @@ export async function criarApp(cfg) {
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
-        imgSrc: ["'self'", 'data:', 'blob:'],
-        connectSrc: ["'self'"],
+        // Meta Pixel e Google Analytics: só carregam no site se estiverem configurados E a visitante aceitar
+        // os cookies de medição (aviso de cookies). Sem isso, nenhum script de fora é carregado.
+        scriptSrc: ["'self'", ...RASTREIO.script],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        fontSrc: ["'self'"],
+        imgSrc: ["'self'", 'data:', 'blob:', ...RASTREIO.img],
+        connectSrc: ["'self'", ...RASTREIO.connect],
         frameAncestors: ["'none'"],
         formAction: ["'self'"],
         objectSrc: ["'none'"],
@@ -189,7 +206,10 @@ export async function criarApp(cfg) {
   await app.register(async (sub) => rotasEmail(sub, ctx));
   await app.register(async (sub) => rotasMeta(sub, ctx));
   await app.register(async (sub) => rotasMpPoint(sub, ctx));
+  ctx.agentes = criarAgentes(ctx);
   await app.register(async (sub) => rotasConversas(sub, ctx));
+  await app.register(async (sub) => rotasAgentes(sub, ctx));
+  app.decorate('agentes', ctx.agentes);
   app.decorate('roboOcioso', () => ctx.roboOcioso());
   app.decorate('rodadaLembretesWhatsApp', () => ctx.rodadaLembretesWhatsApp());
   app.decorate('rodadaMissoes', () => ctx.rodadaMissoes());
@@ -198,12 +218,18 @@ export async function criarApp(cfg) {
     const rodar = () => ctx.rodadaMissoes().catch((e) => console.error('missões', e?.message || e));
     const t1 = setTimeout(rodar, 30000); const t2 = setInterval(rodar, 15 * 60 * 1000);
     app.addHook('onClose', async () => { clearTimeout(t1); clearInterval(t2); });
+    // Registro das chamadas dos agentes de IA: guardado por 90 dias.
+    const limparIA = () => ctx.agentes.limparRegistro().catch((e) => console.error('registro IA', e?.message || e));
+    const t3 = setTimeout(limparIA, 60000); const t4 = setInterval(limparIA, 12 * 3600e3);
+    app.addHook('onClose', async () => { clearTimeout(t3); clearInterval(t4); });
   }
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.
   app.addHook('onSend', async (req, reply, payload) => {
     // Imagens da marca mudam pouco: o navegador guarda por 30 dias (site mais rápido).
-    if (req.url.startsWith('/marca/') && reply.statusCode === 200) reply.header('Cache-Control', 'public, max-age=2592000');
+    if ((req.url.startsWith('/marca/') || req.url.startsWith('/fontes/')) && reply.statusCode === 200) reply.header('Cache-Control', 'public, max-age=2592000');
+    // CSS e JS do site com a versão no endereço (?v=...): guardados por 1 ano (o endereço muda quando o arquivo muda).
+    if (/^\/(css|js)\/[\w.-]+\.(css|js)\?v=[0-9a-f-]+$/.test(req.url) && reply.statusCode === 200) reply.header('Cache-Control', 'public, max-age=31536000, immutable');
     if (!reply.getHeader('cache-control')) reply.header('Cache-Control', 'no-cache');
     return payload;
   });

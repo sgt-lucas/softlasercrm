@@ -19,6 +19,7 @@ const JANELA_MS = 24 * 3600e3; // o WhatsApp só aceita texto livre até 24 h de
 export default async function rotasConversas(app, ctx) {
   const { db, cfg, store, segredos, avisos } = ctx;
   const robo = criarRobo(ctx);
+  ctx.basePadraoRobo = BASE_PADRAO;
   const wa = criarWhatsApp(ctx);
   ctx.robo = robo; ctx.whatsapp = wa;
   const conf = () => confRobo(store.config());
@@ -129,6 +130,10 @@ export default async function rotasConversas(app, ctx) {
         return passarParaEquipe(id, 'Teto mensal de gasto do robô atingido', { avisarCliente: 'Obrigada pela mensagem! Uma pessoa da nossa equipe vai continuar o atendimento por aqui.' });
       }
       if (res.erro === 'vazio') return;
+      if (res.erro === 'pausa') {
+        if (c.teste) { await anexar(id, [{ de: 'sistema', texto: 'Os agentes de IA estão pausados (Configurações → Agentes de IA).' }]); return; }
+        return passarParaEquipe(id, 'Agentes de IA pausados pela administração', { avisarCliente: 'Obrigada pela mensagem! Uma pessoa da nossa equipe vai continuar o atendimento por aqui.' });
+      }
       const motivo = res.erro === 'sem_chave' ? 'Robô sem a chave da Anthropic' : 'Falha ao falar com a IA';
       if (c.teste) { await anexar(id, [{ de: 'sistema', texto: `${motivo}${res.detalhe ? `: ${res.detalhe}` : ''}` }]); return; }
       return passarParaEquipe(id, motivo, { avisarCliente: 'Tive um probleminha para responder agora. Já chamei a equipe, que continua por aqui.' });
@@ -306,12 +311,12 @@ export default async function rotasConversas(app, ctx) {
       antecedenciaRemarcar: num(b.antecedenciaRemarcar, 0, 168, ROBO_PADRAO.antecedenciaRemarcar),
       duracaoAvaliacao: num(b.duracaoAvaliacao, 15, 120, ROBO_PADRAO.duracaoAvaliacao),
       modoHorario: b.modoHorario === 'foraDoHorario' ? 'foraDoHorario' : 'sempre',
-      base: texto(b.base, 20000) || BASE_PADRAO,
+      base: b.base === undefined ? conf().base : (texto(b.base, 20000) || BASE_PADRAO), // a base agora fica na Base da clínica
       nunca: texto(b.nunca, 3000),
       phoneNumberId: soDig(b.phoneNumberId).slice(0, 30),
       lembrete: { ativo: !!b.lembrete?.ativo, modelo: String(b.lembrete?.modelo || '').replace(/[^a-z0-9_]/g, '').slice(0, 100), idioma: String(b.lembrete?.idioma || 'pt_BR').replace(/[^A-Za-z_]/g, '').slice(0, 10) || 'pt_BR', hora },
     };
-    if (robo.ativo && !(await segredos.ler('ANTHROPIC_API_KEY'))) return reply.code(400).send({ erro: 'Para ligar o robô, cole antes a chave da Anthropic.' });
+    if (robo.ativo && !(await (ctx.agentes ? ctx.agentes.chave('whatsapp') : segredos.ler('ANTHROPIC_API_KEY')))) return reply.code(400).send({ erro: 'Para ligar o robô, cole antes a chave da Anthropic.' });
     if (robo.ativo && !(robo.phoneNumberId && await segredos.ler('WHATSAPP_TOKEN'))) return reply.code(400).send({ erro: 'Para ligar o robô no WhatsApp, informe o ID do número e o token da Meta.' });
     await store.gravar('config', 'clinica', (a) => ({ ...(a || {}), robo }), { usuario: req.usuario, ip: req.ip, acao: 'configurou o robô do WhatsApp' });
     return { ok: true };
@@ -329,6 +334,8 @@ export default async function rotasConversas(app, ctx) {
       .filter((x) => x.status === 'agendado' && x.clienteId && x.lembreteWa !== a.data);
     let n = 0;
     for (const ag of ags) {
+      // Teto das mensagens pagas à Meta (Configurações → Agentes de IA) e interruptor geral.
+      if (ctx.agentes && !(await ctx.agentes.podeLembrete())) break;
       const c = await store.obter('clientes', ag.clienteId);
       const tel = soDig(c?.tel);
       if (tel.length < 10) continue;
@@ -339,6 +346,7 @@ export default async function rotasConversas(app, ctx) {
       const resumo = `Lembrete: ${primeiro(c.nome)}, ${amanha.split('-').reverse().join('/')} às ${ag.hora}`;
       try {
         const waId = await wa.modelo(para, r.lembrete.modelo, r.lembrete.idioma, [primeiro(c.nome), amanha.split('-').reverse().slice(0, 2).join('/'), ag.hora]);
+        await ctx.agentes?.somarLembrete();
         await anexar(id, [{ de: 'robo', texto: resumo, waId, modelo: true }], (cv) => ({ canal: 'whatsapp', tel: cv.tel || para, telFmt: telBR(para), nome: cv.nome || c.nome || '', modo: cv.modo || 'robo', criadoEm: cv.criadoEm || new Date().toISOString(), lembrete: { agendamentoId: ag.id, em: new Date().toISOString() } }));
         n++;
       } catch (e) {
