@@ -36,7 +36,24 @@ export const SITE_PADRAO = {
   prazoReembolsoDias: 10,
   // Medição (só carregam depois que a visitante aceita no aviso de cookies).
   metaPixelId: '', googleAnalyticsId: '',
+  // Google e buscas (SEO). Bairro em branco: o site tira do endereço (ex.: "Sobradinho").
+  bairro: '', cep: '', areasAtendidas: '',
+  perfilGoogle: '', // link do Perfil da Empresa no Google (Maps)
+  googleVerificacao: '', bingVerificacao: '', // código da meta tag de verificação (Search Console / Bing)
+  tituloGoogle: '', descricaoGoogle: '', // em branco = texto padrão com o bairro
 };
+
+// Bairro/cidade da clínica para os textos do Google: o campo próprio ou o trecho do endereço antes de "- Brasília".
+export function bairroDoSite(s) {
+  if (String(s.bairro || '').trim()) return String(s.bairro).trim();
+  const m = String(s.endereco || '').match(/,\s*([^,]+?)\s*-\s*Bras[ií]lia/i);
+  return m ? m[1].trim() : '';
+}
+// Aceita o código puro ou a meta tag inteira colada do Search Console / Bing.
+export function codigoVerificacao(v) {
+  const t = String(v || '').trim(); const m = t.match(/content=["']([^"']+)["']/i);
+  return (m ? m[1] : t).replace(/[^A-Za-z0-9_\-]/g, '').slice(0, 100);
+}
 // Versão das políticas do site (termos, privacidade, cancelamento, cookies). Mude ao alterar os textos:
 // cada compra e cada consentimento guardam a versão que a cliente aceitou.
 export const VERSAO_POLITICAS = '2026-12-05';
@@ -164,7 +181,10 @@ export default async function rotasSite(app, ctx) {
   }
 
   // ---------- Catálogo ----------
-  app.get('/api/publico/site', limite(120), async () => {
+  app.get('/api/publico/site', limite(120), async () => dadosPublicos());
+  // Também usado pelas páginas do site (dados já embutidos no HTML: abre mais rápido e o Google lê sem esperar).
+  ctx.site.dadosPublicos = () => dadosPublicos();
+  async function dadosPublicos() {
     const c = store.config(); const s = conf();
     const H = horariosClinica(c);
     return {
@@ -191,8 +211,9 @@ export default async function rotasSite(app, ctx) {
       diasAgenda: +s.diasAgenda || 30,
       reservaMinutos: +s.reservaMinutos || 30,
       intervaloMin: +s.intervaloMinDias || 0,
+      google: { bairro: bairroDoSite(s), perfil: /^https:\/\//.test(s.perfilGoogle || '') ? s.perfilGoogle : '', avaliar: /^https:\/\//.test(c.google?.link || '') ? c.google.link : '' },
     };
-  });
+  }
 
   // Dias com horário livre (para o calendário) e horários de um dia.
   const semAgenda = (reply) => reply.code(403).send({ erro: 'O agendamento é feito pelo WhatsApp da clínica.' });

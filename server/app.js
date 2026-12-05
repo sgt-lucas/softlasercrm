@@ -221,6 +221,8 @@ export async function criarApp(cfg) {
   app.addHook('onSend', async (req, reply, payload) => {
     // Imagens da marca mudam pouco: o navegador guarda por 30 dias (site mais rápido).
     if ((req.url.startsWith('/marca/') || req.url.startsWith('/fontes/')) && reply.statusCode === 200) reply.header('Cache-Control', 'public, max-age=2592000');
+    // CSS e JS do site com a versão no endereço (?v=...): guardados por 1 ano (o endereço muda quando o arquivo muda).
+    if (/^\/(css|js)\/[\w.-]+\.(css|js)\?v=[0-9a-f-]+$/.test(req.url) && reply.statusCode === 200) reply.header('Cache-Control', 'public, max-age=31536000, immutable');
     if (!reply.getHeader('cache-control')) reply.header('Cache-Control', 'no-cache');
     return payload;
   });

@@ -3,65 +3,138 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './config.js';
-import { SITE_PADRAO } from './routes/site.js';
+import crypto from 'node:crypto';
+import { SITE_PADRAO, VERSAO_POLITICAS, bairroDoSite, codigoVerificacao } from './routes/site.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const soDig = (s) => String(s || '').replace(/\D/g, '');
+const local = (b) => (b ? `${b}, Brasília-DF` : 'Brasília-DF');
 const PAGINAS = {
-  '/': { titulo: (n) => `${n} · Depilação a laser em Brasília`, desc: 'Depilação a laser com tecnologia e cuidado. Veja preços de áreas e pacotes, compre online com segurança e agende sua sessão pelo WhatsApp.' },
+  '/': {
+    titulo: (n, b) => `Depilação a Laser em ${local(b)} | ${n}`,
+    desc: (n, b) => `Clínica de depilação a laser em ${local(b)}. Veja os preços das áreas e dos pacotes, pague com Pix ou cartão e agende sua sessão pelo WhatsApp.`,
+  },
   '/termos': { titulo: (n) => `Termos de uso e compra · ${n}`, desc: 'Regras de uso do site, compra, agendamento, remarcação e resultados das sessões compradas pelo site.' },
   '/cancelamento': { titulo: (n) => `Cancelamento e reembolso · ${n}`, desc: 'Direito de arrependimento em 7 dias, cancelamento de pacotes, prazos e formas de reembolso.' },
   '/privacidade': { titulo: (n) => `Política de privacidade · ${n}`, desc: 'Como a clínica trata os seus dados pessoais, conforme a LGPD, e como exercer os seus direitos.' },
   '/cookies': { titulo: (n) => `Política de cookies · ${n}`, desc: 'Quais cookies o site usa e como mudar as suas preferências.' },
 };
-// Áreas que não devem aparecer no Google.
+// Áreas que não devem aparecer no Google (recebem o cabeçalho X-Robots-Tag: noindex).
 export const NAO_INDEXAR = ['/sistema', '/entrar', '/assinar/', '/resumo/', '/pedido/', '/api/'];
+// Destas, o robots.txt bloqueia só a API e os links com código (o Google precisa abrir /sistema e /entrar
+// para ler o "noindex"; se o robots.txt bloquear, ele pode listar o endereço sem descrição).
+const BLOQUEAR_ROBOS = ['/api/', '/assinar/', '/resumo/', '/pedido/'];
+const DIAS_LD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DIAS_PT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const BRL = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const jsonSeguro = (o) => JSON.stringify(o).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, '');
+const INICIO = new Date().toISOString().slice(0, 10); // data da versão publicada (sitemap)
 
-export default async function rotasPaginas(app, { cfg, store }) {
+export default async function rotasPaginas(app, ctx) {
+  const { cfg, store } = ctx;
   const modelo = fs.readFileSync(path.join(ROOT, 'public', 'site.html'), 'utf8');
   const base = (req) => cfg.publicUrl || `${req.protocol}://${req.headers.host}`;
 
-  function dadosClinica(url) {
-    const c = store.config(); const s = { ...SITE_PADRAO, ...(c.site || {}) };
-    const nome = c.nome || 'Soft Laser Clinic';
-    const ld = {
-      '@context': 'https://schema.org', '@type': 'BeautySalon', name: nome, url: `${url}/`,
-      image: `${url}/marca/foto-rosto.jpg`, logo: `${url}/marca/logo-azul.png`, description: s.frase,
+  // Versão de cada arquivo do site no endereço (?v=...): o navegador guarda por 1 ano e baixa de novo só quando muda.
+  const versao = (arq) => { try { return crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, 'public', arq))).digest('hex').slice(0, 10); } catch { return INICIO; } };
+  const modeloV = ['css/fontes.css', 'css/site.css', 'js/site.js'].reduce((h, arq) => h.replace(`"/${arq}"`, `"/${arq}?v=${versao(arq)}"`), modelo);
+
+  // Dados estruturados (schema.org) para o Google: empresa local, endereço, horário, preços e perfis.
+  function dadosEstruturados(url, d, s, nome, desc) {
+    const b = d.google?.bairro || '';
+    const precos = [...d.areas.map((a) => a.preco), ...d.pacotes.map((p) => p.precoVista)].filter((v) => v > 0);
+    const grupos = new Map();
+    for (const h of d.horarios.filter((x) => x.aberto)) {
+      const k = `${h.ini}-${h.fim}`; if (!grupos.has(k)) grupos.set(k, { ini: h.ini, fim: h.fim, dias: [] }); grupos.get(k).dias.push(DIAS_LD[h.dia]);
+    }
+    const atendidas = String(s.areasAtendidas || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
+    const sameAs = [s.instagram && `https://www.instagram.com/${s.instagram.replace(/^@/, '')}/`, d.google?.perfil].filter(Boolean);
+    const oferta = (nomeItem, preco, descItem) => ({ '@type': 'Offer', price: preco.toFixed(2), priceCurrency: 'BRL', itemOffered: { '@type': 'Service', name: nomeItem, ...(descItem ? { description: descItem } : {}) } });
+    const empresa = {
+      '@type': 'BeautySalon', '@id': `${url}/#clinica`, name: nome, url: `${url}/`, description: desc,
+      image: [`${url}/marca/foto-rosto.jpg`], logo: `${url}/marca/logo-azul.png`,
       ...(s.razaoSocial ? { legalName: s.razaoSocial } : {}),
       ...(s.cnpj ? { taxID: s.cnpj } : {}),
       ...(s.whatsapp || s.telefone ? { telephone: `+55${soDig(s.telefone || s.whatsapp)}` } : {}),
       ...(s.email ? { email: s.email } : {}),
-      ...(s.endereco ? { address: { '@type': 'PostalAddress', streetAddress: s.endereco, addressLocality: 'Brasília', addressRegion: 'DF', addressCountry: 'BR' } } : {}),
-      ...(s.instagram ? { sameAs: [`https://instagram.com/${s.instagram.replace(/^@/, '')}`] } : {}),
-      priceRange: 'R$',
+      ...(s.endereco ? { address: { '@type': 'PostalAddress', streetAddress: s.endereco, addressLocality: b || 'Brasília', addressRegion: 'DF', ...(soDig(s.cep).length === 8 ? { postalCode: soDig(s.cep).replace(/(\d{5})(\d{3})/, '$1-$2') } : {}), addressCountry: 'BR' } } : {}),
+      ...(/^https:\/\//.test(s.mapa || '') ? { hasMap: s.mapa } : {}),
+      ...(grupos.size ? { openingHoursSpecification: [...grupos.values()].map((g) => ({ '@type': 'OpeningHoursSpecification', dayOfWeek: g.dias, opens: g.ini, closes: g.fim })) } : {}),
+      areaServed: (atendidas.length ? atendidas : [b, 'Brasília'].filter(Boolean)).map((n) => ({ '@type': 'Place', name: n })),
+      ...(sameAs.length ? { sameAs } : {}),
+      ...(precos.length ? { priceRange: `${BRL(Math.min(...precos))} a ${BRL(Math.max(...precos))}` } : {}),
+      currenciesAccepted: 'BRL', paymentAccepted: 'Pix, Cartão de crédito, Cartão de débito',
+      ...(precos.length ? { hasOfferCatalog: { '@type': 'OfferCatalog', name: 'Pacotes e sessões', itemListElement: [
+        ...d.pacotes.map((p) => oferta(p.nome, p.precoVista, `${p.sessoes} sessões`)),
+        ...d.areas.map((a) => oferta(a.nome, a.preco, 'Sessão avulsa')),
+      ].slice(0, 60) } } : {}),
     };
-    return { nome, ld };
+    return { '@context': 'https://schema.org', '@graph': [
+      { '@type': 'WebSite', '@id': `${url}/#site`, name: nome, url: `${url}/`, inLanguage: 'pt-BR', publisher: { '@id': `${url}/#clinica` } },
+      empresa,
+    ] };
   }
 
-  function pagina(req, reply, caminho, status = 200) {
+  // Conteúdo da página inicial já no HTML (o Google, o Bing e as IAs leem sem rodar o JavaScript).
+  // O site.js desenha a versão completa por cima assim que carrega.
+  function conteudoInicial(d) {
+    const b = d.google?.bairro || ''; const c = d.contato;
+    const lista = (itens) => `<ul class="pre-lista">${itens.join('')}</ul>`;
+    return `<section class="hero"><div class="foto" role="img" aria-label="Mulher com a pele lisa e luminosa"></div><div class="secao"><div class="texto">
+        <span class="selo">Depilação a laser${b ? ` em ${esc(b)}` : ''} · Brasília-DF</span>
+        <h1>Depilação a laser com a <em>delicadeza</em> que a sua pele merece.</h1>
+        <p class="sub">${esc(d.frase)}</p>
+        <div class="acoes"><a class="btn dourado" href="#${d.pacotes.length ? 'pacotes' : 'areas'}">Ver pacotes e preços</a></div>
+    </div></div></section>
+    ${d.pacotes.length ? `<section class="bloco alt" id="pacotes"><div class="secao"><h2>Pacotes de depilação a laser</h2>${lista(d.pacotes.map((p) => `<li>${esc(p.nome)}: ${p.sessoes} sessões, ${BRL(p.precoVista)} à vista</li>`))}</div></section>` : ''}
+    ${d.areas.length ? `<section class="bloco" id="areas"><div class="secao"><h2>Sessão avulsa por área</h2>${lista(d.areas.map((a) => `<li>${esc(a.nome)}: ${BRL(a.preco)}</li>`))}</div></section>` : ''}
+    <section class="bloco" id="contato"><div class="secao"><h2>Contato e endereço</h2>
+      <p>Clínica de depilação a laser em ${esc(local(b))}.${c.endereco ? ` Endereço: ${esc(c.endereco)}.` : ''}${c.whatsapp ? ` WhatsApp: ${esc(c.whatsapp)}.` : ''}</p>
+      ${lista(d.horarios.map((h) => `<li>${DIAS_PT[h.dia]}: ${h.aberto ? `${h.ini} às ${h.fim}` : 'fechado'}</li>`))}
+    </div></section>`;
+  }
+
+  async function pagina(req, reply, caminho, status = 200) {
     const url = base(req);
-    const { nome, ld } = dadosClinica(url);
-    const p = PAGINAS[caminho] || { titulo: (n) => `Página não encontrada · ${n}`, desc: '' };
-    const titulo = p.titulo(nome);
+    const c = store.config(); const s = { ...SITE_PADRAO, ...(c.site || {}) };
+    if (!s.cnpj && c.nfse?.cnpj) s.cnpj = c.nfse.cnpj;
+    const nome = c.nome || 'Soft Laser Clinic';
+    let d = null;
+    try { d = await ctx.site?.dadosPublicos?.(); } catch { d = null; }
+    const b = d?.google?.bairro || bairroDoSite(s);
+    const p = PAGINAS[caminho] || { titulo: (n) => `Página não encontrada · ${n}`, desc: () => '' };
+    const inicio = caminho === '/';
+    const titulo = (inicio && String(s.tituloGoogle || '').trim()) || p.titulo(nome, b);
+    const desc = (inicio && String(s.descricaoGoogle || '').trim()) || (typeof p.desc === 'function' ? p.desc(nome, b) : p.desc);
+    const gv = codigoVerificacao(s.googleVerificacao); const bv = codigoVerificacao(s.bingVerificacao);
     const cab = [
       `<title>${esc(titulo)}</title>`,
-      p.desc ? `<meta name="description" content="${esc(p.desc)}">` : '',
+      desc ? `<meta name="description" content="${esc(desc)}">` : '',
       PAGINAS[caminho] ? `<link rel="canonical" href="${esc(url + caminho)}">` : '<meta name="robots" content="noindex">',
+      inicio && gv ? `<meta name="google-site-verification" content="${esc(gv)}">` : '',
+      inicio && bv ? `<meta name="msvalidate.01" content="${esc(bv)}">` : '',
       '<meta property="og:type" content="website">',
       '<meta property="og:locale" content="pt_BR">',
       `<meta property="og:site_name" content="${esc(nome)}">`,
       `<meta property="og:title" content="${esc(titulo)}">`,
-      p.desc ? `<meta property="og:description" content="${esc(p.desc)}">` : '',
+      desc ? `<meta property="og:description" content="${esc(desc)}">` : '',
       `<meta property="og:url" content="${esc(url + caminho)}">`,
       `<meta property="og:image" content="${esc(url)}/marca/foto-rosto.jpg">`,
+      '<meta property="og:image:width" content="2000">',
+      '<meta property="og:image:height" content="1333">',
+      `<meta property="og:image:alt" content="${esc(`${nome}, depilação a laser em ${local(b)}`)}">`,
       '<meta name="twitter:card" content="summary_large_image">',
-      caminho === '/' ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>` : '',
+      inicio ? '<link rel="preload" as="image" href="/marca/foto-rosto.webp" media="(min-width: 761px)" fetchpriority="high">' : '',
+      inicio ? '<link rel="preload" as="image" href="/marca/foto-rosto-800.webp" media="(max-width: 760px)" fetchpriority="high">' : '',
+      inicio && d ? `<script type="application/ld+json">${jsonSeguro(dadosEstruturados(url, d, s, nome, desc))}</script>` : '',
     ].filter(Boolean).join('\n');
-    const html = modelo
+    let html = modeloV
       .replace(/<title>[\s\S]*?<\/title>\n/, '')
       .replace(/<meta name="description"[^>]*>\n/, '')
       .replace(/<meta property="og:image"[^>]*>\n/, '')
       .replace('<!--CABECALHO-->', cab);
+    if (d) html = html.replace('<script src="/js/site.js', `<script type="application/json" id="dadosSite">${jsonSeguro(d)}</script>\n<script src="/js/site.js`);
+    if (inicio && d && d.ativo) html = html.replace('<div class="carregando">Carregando…</div>', conteudoInicial(d));
     return reply.code(status).type('text/html; charset=utf-8').send(html);
   }
 
@@ -73,12 +146,13 @@ export default async function rotasPaginas(app, { cfg, store }) {
   app.get('/pedido/:token', (req, reply) => pagina(req, reply, '/pedido'));
 
   app.get('/robots.txt', (req, reply) => reply.type('text/plain; charset=utf-8').send(
-    `User-agent: *\nAllow: /\n${NAO_INDEXAR.map((p) => `Disallow: ${p}`).join('\n')}\n\nSitemap: ${base(req)}/sitemap.xml\n`,
+    `User-agent: *\nAllow: /\n${BLOQUEAR_ROBOS.map((p) => `Disallow: ${p}`).join('\n')}\n\nSitemap: ${base(req)}/sitemap.xml\n`,
   ));
 
   app.get('/sitemap.xml', (req, reply) => {
-    const url = base(req); const hoje = new Date().toISOString().slice(0, 10);
-    const itens = Object.keys(PAGINAS).map((p) => `  <url><loc>${esc(url + p)}</loc><lastmod>${hoje}</lastmod><priority>${p === '/' ? '1.0' : '0.3'}</priority></url>`).join('\n');
+    // Data real da última mudança: a página inicial muda com a versão publicada; as políticas, com VERSAO_POLITICAS.
+    const url = base(req);
+    const itens = Object.keys(PAGINAS).map((p) => `  <url><loc>${esc(url + p)}</loc><lastmod>${p === '/' ? INICIO : VERSAO_POLITICAS}</lastmod></url>`).join('\n');
     return reply.type('application/xml; charset=utf-8').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${itens}\n</urlset>\n`);
   });
 

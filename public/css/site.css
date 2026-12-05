@@ -53,7 +53,7 @@ img{max-width:100%}
 .link{background:none;border:0;padding:0;font:inherit;color:var(--accent);cursor:pointer;text-decoration:underline}
 
 /* Hero */
-.hero{position:relative;overflow:hidden;background:#EEEDEA url(/marca/foto-rosto.jpg) 72% 30%/cover no-repeat;min-height:min(78vh,640px);display:flex;align-items:center}
+.hero{position:relative;overflow:hidden;background:#EEEDEA url(/marca/foto-rosto.webp) 72% 30%/cover no-repeat;min-height:min(78vh,640px);display:flex;align-items:center}
 .hero::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(246,245,242,.96) 0%,rgba(246,245,242,.86) 38%,rgba(246,245,242,0) 64%)}
 .hero .secao{position:relative;width:100%;padding-top:72px;padding-bottom:72px}
 .hero .texto{max-width:540px}
@@ -68,7 +68,7 @@ img{max-width:100%}
 @media (max-width:760px){
   .hero{display:block;min-height:0;background:none}
   .hero::before{display:none}
-  .hero .foto{display:block;height:300px;background:url(/marca/foto-rosto.jpg) 70% 25%/cover no-repeat}
+  .hero .foto{display:block;height:300px;background:url(/marca/foto-rosto-800.webp) 70% 25%/cover no-repeat}
   .hero .secao{padding-top:32px;padding-bottom:40px}
 }
 @media (min-width:761px){.hero .foto{display:none}}
@@ -105,7 +105,7 @@ img{max-width:100%}
 .area .valor{font-family:var(--f-display);font-weight:600;font-size:1.25rem;white-space:nowrap}
 
 .como{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:40px;align-items:center}
-.como .foto{border-radius:var(--r);min-height:380px;height:100%;background:url(/marca/foto-pescoco.jpg) 40% center/cover no-repeat;border:1px solid rgba(231,211,160,.25)}
+.como .foto{border-radius:var(--r);min-height:380px;height:100%;background:url(/marca/foto-pescoco.webp) 40% center/cover no-repeat;border:1px solid rgba(231,211,160,.25)}
 @media (max-width:860px){.como{grid-template-columns:1fr}.como .foto{min-height:240px}}
 .etapas{display:grid;gap:14px;counter-reset:e}
 .etapa{border:1px solid rgba(231,211,160,.25);border-radius:var(--r);padding:20px 22px 20px 76px;position:relative}
@@ -248,6 +248,8 @@ img{max-width:100%}
 
 .aviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--fg);color:#fff;padding:12px 18px;border-radius:12px;z-index:60;font-weight:500;max-width:calc(100% - 32px)}
 .carregando{padding:120px 20px;text-align:center;color:var(--muted)}
+/* Conteúdo já vindo no HTML (para o Google), trocado pelo site completo quando o JavaScript carrega. */
+.pre-lista{margin:14px 0 0 18px;padding:0;display:grid;gap:6px;color:var(--muted)}
 .pausado{max-width:640px;margin:80px auto;text-align:center;padding:0 20px}
 
 /* Políticas, formulários do canal da cliente e aviso de cookies (LGPD) */

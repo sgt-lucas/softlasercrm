@@ -208,7 +208,9 @@ test('site seguro e pronto para o Google: cabeçalhos, robots, sitemap, 404 e da
   assert.equal(r.headers['x-robots-tag'], undefined);
   assert.equal((await app.inject({ method: 'GET', url: '/sistema' })).headers['x-robots-tag'], 'noindex, nofollow');
   const robots = (await app.inject({ method: 'GET', url: '/robots.txt' })).body;
-  assert.match(robots, /Disallow: \/sistema/);
+  assert.match(robots, /Disallow: \/api\//);
+  assert.doesNotMatch(robots, /Disallow: \/sistema/, 'o Google precisa abrir /sistema para ler o noindex');
+  assert.equal((await app.inject({ method: 'GET', url: '/entrar' })).headers['x-robots-tag'], 'noindex, nofollow');
   assert.match(robots, /Sitemap: https:\/\/softlaser\.exemplo\.com\.br\/sitemap\.xml/);
   const sm = (await app.inject({ method: 'GET', url: '/sitemap.xml' })).body;
   assert.match(sm, /<loc>https:\/\/softlaser\.exemplo\.com\.br\/termos<\/loc>/);
@@ -218,6 +220,32 @@ test('site seguro e pronto para o Google: cabeçalhos, robots, sitemap, 404 e da
   assert.equal((await req('GET', '/api/nao-existe', admin)).statusCode, 404, 'API desconhecida responde 404 em JSON');
   assert.match((await app.inject({ method: 'GET', url: '/.well-known/security.txt' })).body, /Contact:/);
   assert.match((await app.inject({ method: 'GET', url: '/marca/favicon.png' })).headers['cache-control'], /max-age=2592000/);
+});
+
+test('SEO local: título com o bairro, dados da clínica no HTML, verificação do Search Console e cache dos arquivos', async () => {
+  await req('PUT', '/api/dados/config/clinica', admin, { ...CONFIG, site: { ...CONFIG.site, endereco: 'Quadra 6, AR 04, Sala 507, Sobradinho - Brasília/DF', cep: '73.030-000', googleVerificacao: '<meta name="google-site-verification" content="abc_DEF-1234567890" />', perfilGoogle: 'https://maps.app.goo.gl/xyz' } });
+  const r = await app.inject({ method: 'GET', url: '/' });
+  assert.match(r.body, /<title>Depilação a Laser em Sobradinho, Brasília-DF \| Soft Laser<\/title>/);
+  assert.match(r.body, /<meta name="description" content="Clínica de depilação a laser em Sobradinho/);
+  assert.match(r.body, /<meta name="google-site-verification" content="abc_DEF-1234567890">/);
+  const ld = JSON.parse(r.body.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+  const cl = ld['@graph'].find((x) => x['@type'] === 'BeautySalon');
+  assert.equal(cl.address.addressLocality, 'Sobradinho');
+  assert.equal(cl.address.postalCode, '73030-000');
+  assert.ok(cl.openingHoursSpecification.length >= 1);
+  assert.ok(cl.sameAs.includes('https://maps.app.goo.gl/xyz'));
+  assert.ok(cl.hasOfferCatalog.itemListElement.some((o) => o.itemOffered.name === 'Axilas' && o.price === '120.00'));
+  assert.ok(!cl.hasOfferCatalog.itemListElement.some((o) => o.itemOffered.name === 'Oculta'), 'área oculta fica fora');
+  assert.ok(!cl.aggregateRating, 'sem nota inventada');
+  assert.match(r.body, /<h1>Depilação a laser com a <em>delicadeza<\/em>/, 'conteúdo já no HTML, sem depender do JavaScript');
+  assert.match(r.body, /Axilas: R\$\s?120,00/);
+  const emb = JSON.parse(r.body.match(/<script type="application\/json" id="dadosSite">(.*?)<\/script>/)[1]);
+  assert.equal(emb.google.bairro, 'Sobradinho');
+  const css = r.body.match(/\/css\/site\.css\?v=[0-9a-f]+/)[0];
+  assert.match((await app.inject({ method: 'GET', url: css })).headers['cache-control'], /immutable/);
+  const termos = (await app.inject({ method: 'GET', url: '/termos' })).body;
+  assert.doesNotMatch(termos, /google-site-verification/, 'verificação só na página inicial');
+  await req('PUT', '/api/dados/config/clinica', admin, CONFIG);
 });
 
 test('agendamento pelo WhatsApp (padrão): o site vende sem mexer na agenda e não deixa a cliente agendar', async () => {

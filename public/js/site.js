@@ -124,7 +124,7 @@
     const hoje = new Date().getDay();
     $("#conteudo").innerHTML = `
     <section class="hero"><div class="foto" role="img" aria-label="Mulher com a pele lisa e luminosa"></div><div class="secao"><div class="texto">
-        <span class="selo">Clínica de Depilação e Estética</span>
+        <span class="selo">Depilação a laser${C.google?.bairro ? ` em ${esc(C.google.bairro)}` : ""} · Brasília-DF</span>
         <h1>Depilação a laser com a <em>delicadeza</em> que a sua pele merece.</h1>
         <p class="sub">${esc(C.frase)}</p>
         <div class="acoes">
@@ -197,13 +197,14 @@
     </div></section>
 
     <section class="bloco" id="contato"><div class="secao">
-      <div class="cabeca"><div><h2>Contato e endereço</h2></div></div>
+      <div class="cabeca"><div><h2>Contato e endereço</h2><p>Clínica de depilação a laser em ${C.google?.bairro ? `${esc(C.google.bairro)}, ` : ""}Brasília-DF, com atendimento por hora marcada.</p></div></div>
       <div class="contato">
         <div class="cartao"><dl>
           ${c.endereco ? `<div><dt>Endereço</dt><dd>${esc(c.endereco)}<br><a href="${esc(c.mapa || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.endereco)}`)}" target="_blank" rel="noopener">Ver no mapa</a></dd></div>` : ""}
           ${c.whatsapp ? `<div><dt>WhatsApp</dt><dd><a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">${esc(c.whatsapp)}</a></dd></div>` : ""}
           ${c.telefone ? `<div><dt>Telefone</dt><dd><a href="tel:${esc(soDig(c.telefone))}">${esc(c.telefone)}</a></dd></div>` : ""}
           ${c.email ? `<div><dt>E-mail</dt><dd><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></dd></div>` : ""}
+          ${C.google?.perfil || C.google?.avaliar ? `<div><dt>Google</dt><dd>${C.google.perfil ? `<a href="${esc(C.google.perfil)}" target="_blank" rel="noopener">Ver no Google</a>` : ""}${C.google.perfil && C.google.avaliar ? " · " : ""}${C.google.avaliar ? `<a href="${esc(C.google.avaliar)}" target="_blank" rel="noopener">Avaliar a clínica</a>` : ""}</dd></div>` : ""}
           ${c.instagram ? `<div><dt>Instagram</dt><dd><a href="https://instagram.com/${esc(c.instagram.replace(/^@/, ""))}" target="_blank" rel="noopener">@${esc(c.instagram.replace(/^@/, ""))}</a></dd></div>` : ""}
           ${C.sobre ? `<div><dt>Sobre nós</dt><dd>${esc(C.sobre)}</dd></div>` : ""}
         </dl></div>
@@ -677,10 +678,10 @@
     const c = C.contato; const L = C.legal;
     const legal = [c.razaoSocial || C.clinica, c.cnpj && `CNPJ ${c.cnpj}`, c.endereco].filter(Boolean).map(esc).join(" · ");
     $("#rodape").innerHTML = `<div class="secao">
-      <div><img class="logo-rodape" src="/marca/logo-dourado.png" alt="${esc(C.clinica)}" width="228" height="64"><p>${esc(C.frase)}</p></div>
-      <nav aria-label="Páginas do site"><h3>Site</h3><ul><li><a href="/#pacotes">Pacotes</a></li><li><a href="/#areas">Áreas</a></li><li><a href="/#cliente">Já sou cliente</a></li><li><a href="/#duvidas">Dúvidas frequentes</a></li><li><a href="/entrar">Área da equipe</a></li></ul></nav>
+      <div><img class="logo-rodape" src="/marca/logo-dourado.webp" alt="${esc(C.clinica)}" width="228" height="64" loading="lazy"><p>${esc(C.frase)}</p></div>
+      <nav aria-label="Páginas do site"><h3>Site</h3><ul><li><a href="/#pacotes">Pacotes</a></li><li><a href="/#areas">Áreas</a></li><li><a href="/#cliente">Já sou cliente</a></li><li><a href="/#duvidas">Dúvidas frequentes</a></li><li><a href="/entrar" rel="nofollow">Área da equipe</a></li></ul></nav>
       <nav aria-label="Políticas"><h3>Políticas</h3><ul><li><a href="/termos">Termos de uso e compra</a></li><li><a href="/cancelamento">Cancelamento e reembolso</a></li><li><a href="/privacidade">Privacidade (LGPD)</a></li><li><a href="/cookies">Cookies</a></li><li><button type="button" class="link" data-prefs-cookies>Preferências de cookies</button></li><li><a href="/privacidade#direitos">Pedidos sobre seus dados</a></li></ul></nav>
-      <div><h3>Contato</h3><ul>${c.whatsapp ? `<li><a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">WhatsApp ${esc(c.whatsapp)}</a></li>` : ""}${c.telefone ? `<li><a href="tel:${esc(soDig(c.telefone))}">${esc(c.telefone)}</a></li>` : ""}${c.email ? `<li><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></li>` : ""}${c.instagram ? `<li><a href="https://instagram.com/${esc(c.instagram.replace(/^@/, ""))}" target="_blank" rel="noopener">Instagram</a></li>` : ""}</ul></div>
+      <div><h3>Contato</h3><ul>${c.whatsapp ? `<li><a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">WhatsApp ${esc(c.whatsapp)}</a></li>` : ""}${c.telefone ? `<li><a href="tel:${esc(soDig(c.telefone))}">${esc(c.telefone)}</a></li>` : ""}${c.email ? `<li><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></li>` : ""}${c.instagram ? `<li><a href="https://instagram.com/${esc(c.instagram.replace(/^@/, ""))}" target="_blank" rel="noopener">Instagram</a></li>` : ""}${C.google?.perfil ? `<li><a href="${esc(C.google.perfil)}" target="_blank" rel="noopener">Google</a></li>` : ""}</ul></div>
       <div class="legal"><p>${legal}</p>${L.responsavelTecnico ? `<p>Responsável técnico: ${esc(L.responsavelTecnico)}</p>` : ""}<p>Imagens ilustrativas${L.creditoImagens ? `: ${esc(L.creditoImagens)}` : ""}. Resultados variam de pessoa para pessoa. © ${new Date().getFullYear()} ${esc(c.razaoSocial || C.clinica)}. Todos os direitos reservados.</p></div>
     </div>`;
   }
@@ -716,7 +717,10 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (!$("#janela").hidden) fecharJanela(); else fecharGaveta(); } if (e.key === "Tab") prenderFoco(e); });
 
   async function carregar() {
-    C = await api("GET", "/api/publico/site");
+    // Os dados vêm embutidos na página (mais rápido); sem eles, busca na API.
+    const emb = document.getElementById("dadosSite");
+    try { C = emb ? JSON.parse(emb.textContent) : null; } catch { C = null; }
+    if (!C) C = await api("GET", "/api/publico/site");
     const ids = new Set([...C.areas.map((a) => "area:" + a.id), ...C.pacotes.map((p) => "pacote:" + p.id)]);
     carrinho = carrinho.filter((x) => ids.has(`${x.tipo}:${x.id}`)); guardar();
   }
