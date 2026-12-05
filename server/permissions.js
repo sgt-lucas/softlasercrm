@@ -38,6 +38,8 @@ export const COLECOES = {
   campanhas:     { ler: ['relacionamento'], escrever: ['relacionamento'] },
   solicitacoes:  { ler: SO_ADMIN, escrever: SO_ADMIN },
   pedidosSite:   { ler: ['comercial', 'pacotes', 'pagamentos'], escrever: ['pacotes'] },
+  // Pedidos das clientes pelo site (desistência, cancelamento, LGPD): só a administração (e quem tem Configurações).
+  pedidosDireitos: { ler: ['config'], escrever: ['config'] },
   espera:        { ler: ['agenda', 'comercial'], escrever: ['agenda', 'comercial'] },
   // Fotos de antes e depois: dados sensíveis. As imagens só passam pelas rotas de /api/fotos.
   fotos:         { ler: ['anamnese'], escrever: [] },

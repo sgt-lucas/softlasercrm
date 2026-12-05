@@ -14,24 +14,57 @@ import { token, novoId } from '../seguranca.js';
 import { idValido } from '../store.js';
 import { urlBase } from './integracoes.js';
 import { livresNoDia, agoraLocal, somarDias, horariosClinica, ABERTO, OCUPA } from '../agenda.js';
+import { montarMissao } from './missoes.js';
 
 export const SITE_PADRAO = {
   ativo: true,
-  frase: 'Depilação a laser com tecnologia de ponta, conforto e resultado de verdade.',
+  frase: 'Depilação a laser com tecnologia, conforto e acompanhamento profissional em cada sessão.',
   sobre: '',
   whatsapp: '', telefone: '', email: '', instagram: '', endereco: '', mapa: '',
   razaoSocial: '', cnpj: '',
   areasOcultas: [], pacotesOcultos: [],
   antecedenciaHoras: 12, diasAgenda: 30, reservaMinutos: 30, intervaloMinDias: 25, passoMinutos: 30,
   agendamentoOnline: false, // desligado: a cliente agenda pelo WhatsApp
+  // Dados legais (rodapé, termos e política de privacidade). Só o Lucas tem: ficam editáveis em Configurações > Site.
+  responsavelTecnico: '', // ex.: "Dra. Fulana de Tal, Biomédica, CRBM-DF 0000"
+  encarregadoNome: '', encarregadoEmail: '', // encarregado de dados (LGPD, art. 41)
+  creditoImagens: '', // origem/licença das fotos do site
+  // Cancelamento e reembolso (página /cancelamento e termos).
+  remarcarHoras: 24, faltaContaSessao: true, validadeMeses: 24,
+  multaCancelamentoPct: 0, // multa sobre o valor das sessões não feitas, ao cancelar depois dos 7 dias (0 = sem multa)
+  descontoSessoesFeitas: 'proporcional', // proporcional ao preço pago no pacote | avulso (preço da sessão avulsa)
+  prazoReembolsoDias: 10,
+  // Medição (só carregam depois que a visitante aceita no aviso de cookies).
+  metaPixelId: '', googleAnalyticsId: '',
+};
+// Versão das políticas do site (termos, privacidade, cancelamento, cookies). Mude ao alterar os textos:
+// cada compra e cada consentimento guardam a versão que a cliente aceitou.
+export const VERSAO_POLITICAS = '2026-12-05';
+export const IDADE_MINIMA = 18;
+export const TIPOS_PEDIDO_DIREITO = {
+  arrependimento: 'Desistir da compra (até 7 dias)',
+  cancelamento: 'Cancelar pacote ou pedir reembolso',
+  acesso: 'Saber quais dados a clínica tem sobre mim (LGPD)',
+  correcao: 'Corrigir meus dados (LGPD)',
+  exclusao: 'Apagar meus dados (LGPD)',
+  revogar: 'Não quero mais receber mensagens/promoções',
+  outro: 'Outro pedido sobre meus dados',
 };
 
 const soDig = (s) => String(s || '').replace(/\D/g, '');
+const escH = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const arred = (n) => Math.round(Number(n || 0) * 100) / 100;
 const DATA_OK = /^\d{4}-\d{2}-\d{2}$/;
 const HORA_OK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const texto = (v, max = 120) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, ' ').trim().slice(0, max);
 const FORMA_MP = { pix: 'pix', bank_transfer: 'pix', ticket: 'boleto', credit_card: 'credito', debit_card: 'debito', account_money: 'pix' };
+
+// Idade completa em anos na data `hoje` (YYYY-MM-DD).
+export function idade(nasc, hoje) {
+  if (!DATA_OK.test(nasc || '') || !DATA_OK.test(hoje || '')) return 0;
+  const [a, m, d] = nasc.split('-').map(Number); const [ha, hm, hd] = hoje.split('-').map(Number);
+  return ha - a - (hm < m || (hm === m && hd < d) ? 1 : 0);
+}
 
 export function cpfValido(c) {
   const d = soDig(c);
@@ -139,6 +172,14 @@ export default async function rotasSite(app, ctx) {
       clinica: c.nome || 'Soft Laser',
       frase: s.frase, sobre: s.sobre,
       contato: { whatsapp: s.whatsapp, telefone: s.telefone, email: s.email, instagram: s.instagram, endereco: s.endereco, mapa: s.mapa, razaoSocial: s.razaoSocial, cnpj: s.cnpj },
+      legal: {
+        responsavelTecnico: s.responsavelTecnico, encarregadoNome: s.encarregadoNome, encarregadoEmail: s.encarregadoEmail, creditoImagens: s.creditoImagens,
+        remarcarHoras: Math.max(0, +s.remarcarHoras || 0), faltaContaSessao: s.faltaContaSessao !== false, validadeMeses: Math.max(0, +s.validadeMeses || 0),
+        multaCancelamentoPct: Math.min(100, Math.max(0, +s.multaCancelamentoPct || 0)), descontoSessoesFeitas: s.descontoSessoesFeitas === 'avulso' ? 'avulso' : 'proporcional',
+        prazoReembolsoDias: Math.max(1, +s.prazoReembolsoDias || 10), versao: VERSAO_POLITICAS, idadeMinima: IDADE_MINIMA,
+        tiposPedido: TIPOS_PEDIDO_DIREITO, emailAutomatico: !!store.config().email?.remetente,
+      },
+      medicao: { metaPixelId: /^\d{5,20}$/.test(String(s.metaPixelId || '').trim()) ? String(s.metaPixelId).trim() : '', googleAnalyticsId: /^G-[A-Z0-9]{4,15}$/i.test(String(s.googleAnalyticsId || '').trim()) ? String(s.googleAnalyticsId).trim().toUpperCase() : '' },
       horarios: [1, 2, 3, 4, 5, 6, 0].map((i) => ({ dia: i, aberto: !!H[i].aberto, ini: H[i].ini, fim: H[i].fim })),
       areas: areasVisiveis().map((a) => ({ id: a.id, nome: a.nome, preco: +a.preco, duracao: +a.duracao || 15 })),
       pacotes: pacotesVisiveis().map((m) => {
@@ -174,6 +215,72 @@ export default async function rotasSite(app, ctx) {
     return { horarios: (await horariosDoDia(data, dur)).map((h) => h.hora) };
   });
 
+  // ---------- Canal da cliente: desistência, cancelamento e pedidos da LGPD ----------
+  // Decreto 7.962/2013 (art. 5º): meio fácil para desistir da compra online, com confirmação imediata.
+  // LGPD (art. 18 e 19): canal para a titular pedir acesso, correção, exclusão e revogar o consentimento.
+  // Cada pedido vira um protocolo em "pedidosDireitos" (aba Configurações > Site > Pedidos das clientes),
+  // uma missão para a administração e um aviso no celular.
+  app.post('/api/publico/site/solicitacao', limite(5), async (req, reply) => {
+    const b = req.body || {};
+    if (b.empresa) return { ok: true, protocolo: 'SL' + Date.now().toString(36).toUpperCase() }; // robô (campo escondido preenchido)
+    const tipo = String(b.tipo || '');
+    if (!TIPOS_PEDIDO_DIREITO[tipo]) return reply.code(400).send({ erro: 'Escolha o tipo do pedido.' });
+    const nome = texto(b.nome, 100); const email = texto(b.email, 120).toLowerCase(); const tel = soDig(b.tel).slice(0, 13); const cpf = soDig(b.cpf);
+    if (nome.split(/\s+/).length < 2) return reply.code(400).send({ erro: 'Informe o nome completo.' });
+    if (email && !/^\S+@\S+\.\S+$/.test(email)) return reply.code(400).send({ erro: 'Confira o e-mail.' });
+    if (!email && tel.length < 10) return reply.code(400).send({ erro: 'Informe um e-mail ou um WhatsApp com DDD para a resposta.' });
+    if (cpf && !cpfValido(cpf)) return reply.code(400).send({ erro: 'Confira o CPF (ou deixe em branco).' });
+    const hoje = agoraLocal().data;
+    const lgpd = !['arrependimento', 'cancelamento'].includes(tipo);
+    const prazo = somarDias(hoje, lgpd ? 15 : 5);
+    const protocolo = `SL${hoje.slice(2).replace(/-/g, '')}${token(6).replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase().padEnd(4, 'X')}`;
+    const cli = cpf || tel ? await acharCliente({ cpf, tel }) : null;
+    const id = novoId();
+    const doc = {
+      protocolo, tipo, tipoNome: TIPOS_PEDIDO_DIREITO[tipo], nome, email, tel, cpf: cpf ? texto(b.cpf, 14) : '',
+      pedido: texto(b.pedido, 60), mensagem: String(b.mensagem ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, ' ').trim().slice(0, 2000),
+      clienteId: cli?.id || '', status: 'novo', criadoEm: new Date().toISOString(), prazo, ip: req.ip, versaoPoliticas: VERSAO_POLITICAS,
+    };
+    await store.gravar('pedidosDireitos', id, () => doc, { usuario: SISTEMA, ip: req.ip, acao: 'pedido da cliente pelo site' });
+    // Promoções: o "não quero mais" vale na hora, sem esperar a equipe.
+    if (tipo === 'revogar' && cli) {
+      await store.gravar('clientes', cli.id, (a) => ({ ...a, consentimentos: { ...(a.consentimentos || {}), marketing: { aceito: false, em: doc.criadoEm, versao: VERSAO_POLITICAS, origem: 'site (revogação)' } } }), { usuario: SISTEMA, ip: req.ip, acao: 'revogou promoções pelo site' });
+    }
+    const titulo = `${lgpd ? 'LGPD' : 'Cancelamento'}: ${doc.tipoNome} · ${nome} (${protocolo})`;
+    const desc = [
+      `Pedido feito pelo site em ${hoje.split('-').reverse().join('/')}. Prazo para responder: ${prazo.split('-').reverse().join('/')}${lgpd ? ' (LGPD: até 15 dias)' : ''}.`,
+      `Contato: ${[email, tel].filter(Boolean).join(' · ')}${doc.cpf ? ` · CPF ${doc.cpf}` : ''}${doc.pedido ? ` · Pedido/compra: ${doc.pedido}` : ''}`,
+      doc.mensagem ? `Mensagem: ${doc.mensagem}` : '',
+      tipo === 'arrependimento' ? 'Direito de arrependimento (CDC art. 49): até 7 dias da compra, devolução integral. Estorne no Mercado Pago (ou Pix) e responda à cliente.' : '',
+      tipo === 'exclusao' ? 'Use Clientes > ficha > LGPD > Anonimizar. Dados que a lei manda guardar (prontuário, fiscais) ficam, e a cliente deve ser avisada disso.' : '',
+      tipo === 'acesso' ? 'Use Clientes > ficha > LGPD > Exportar dados e envie o arquivo à cliente por um canal seguro.' : '',
+      tipo === 'revogar' ? (cli ? 'Já foi marcado na ficha que ela não quer mais receber promoções.' : 'Cliente não encontrada pelo CPF/telefone: procure a ficha e desmarque as promoções.') : '',
+      'Depois de responder, marque como respondido em Configurações > Site > Pedidos das clientes.',
+    ].filter(Boolean).join('\n\n');
+    try {
+      const config = store.config();
+      const membros = (config.profissionais || []).filter((x) => x.ativo !== false);
+      const alvo = membros.filter((x) => x.funcao === 'admin');
+      for (const m of (alvo.length ? alvo : membros.filter((x) => x.funcao === 'gerente')).slice(0, 5)) {
+        await ctx.criarMissao?.(`d_${id}_${m.id}`.slice(0, 80), montarMissao({ titulo, desc, prazo, prioridade: tipo === 'arrependimento' ? 'urgente' : 'normal', vinculo: cli ? { tipo: 'cliente', id: cli.id, nome: cli.nome } : null, auto: { regra: 'pedidoDireito' } }, m, { id: 'sistema', nome: 'Site' }), { id: null, nome: 'Site' });
+      }
+      await ctx.avisos?.notificar({ papeis: ['admin'] }, { titulo: 'Pedido de cliente pelo site', corpo: titulo, url: '/sistema#config', tag: 'pedido-direito' });
+    } catch (e) { console.error('pedido da cliente', e?.message || e); }
+    // Confirmação imediata por e-mail (se o e-mail automático estiver configurado).
+    let emailEnviado = false;
+    if (email && ctx.email) {
+      try {
+        const c = store.config();
+        await ctx.email.enviar({
+          para: email, nomePara: nome, assunto: `Recebemos seu pedido · protocolo ${protocolo}`,
+          html: ctx.email.moldura(c, 'Recebemos seu pedido', `<p>Olá, ${escH(nome.split(' ')[0])}.</p><p>Recebemos o seu pedido <b>${escH(doc.tipoNome)}</b> em ${hoje.split('-').reverse().join('/')}.</p><p>Protocolo: <b>${protocolo}</b></p><p>Vamos responder até <b>${prazo.split('-').reverse().join('/')}</b>. Guarde este e-mail: ele comprova a data do seu pedido.</p>`),
+        });
+        emailEnviado = true;
+      } catch { /* e-mail não configurado: o protocolo aparece na tela */ }
+    }
+    return { ok: true, protocolo, prazo, emailEnviado };
+  });
+
   // ---------- Pedido (compra) ----------
   app.post('/api/publico/site/pedido', limite(10), async (req, reply) => {
     const s = conf();
@@ -188,7 +295,11 @@ export default async function rotasSite(app, ctx) {
     if (!/^\S+@\S+\.\S+$/.test(email)) return reply.code(400).send({ erro: 'Informe um e-mail válido.' });
     if (!cpfValido(cpf)) return reply.code(400).send({ erro: 'CPF inválido.' });
     if (!DATA_OK.test(nasc) || nasc > agoraLocal().data || nasc < '1900-01-01') return reply.code(400).send({ erro: 'Informe a data de nascimento.' });
+    if (idade(nasc, agoraLocal().data) < IDADE_MINIMA) return reply.code(400).send({ erro: `A compra pelo site é só para maiores de ${IDADE_MINIMA} anos. Para menores, fale com a clínica pelo WhatsApp: é preciso a presença e a autorização da mãe, do pai ou responsável.` });
     if (b.aceite !== true) return reply.code(400).send({ erro: 'É preciso aceitar os termos para continuar.' });
+    // Registro do aceite (prova de que a cliente leu e aceitou a versão dos termos) e do consentimento opcional de promoções.
+    const aceite = { em: new Date().toISOString(), versao: VERSAO_POLITICAS, ip: req.ip, ua: texto(req.headers['user-agent'], 200) };
+    const marketing = b.marketing === true;
     const forma = b.forma === 'parcelado' ? 'parcelado' : 'vista';
     const car = montarCarrinho(b.itens, forma);
     if (car.erro) return reply.code(400).send({ erro: car.erro });
@@ -210,6 +321,7 @@ export default async function rotasSite(app, ctx) {
         await store.gravar('clientes', clienteId, () => ({
           nome, tel: b.tel ? texto(b.tel, 20) : tel, email, cpf: texto(b.cpf, 14), nasc, origem: 'Site', criadoEm: agoraLocal().data, prospect: true,
           obs: 'Cadastro feito pela própria cliente no site.',
+          consentimentos: { termos: aceite, marketing: { aceito: marketing, em: aceite.em, versao: VERSAO_POLITICAS, origem: 'site' } },
         }), { usuario: SISTEMA, ip: req.ip, acao: 'cadastro pelo site' });
       } else {
         // Completa só o que estiver vazio na ficha (não sobrescreve o que a clínica já tem).
@@ -217,7 +329,10 @@ export default async function rotasSite(app, ctx) {
         if (!cli.email) faltando.email = email;
         if (!soDig(cli.cpf)) faltando.cpf = texto(b.cpf, 14);
         if (!cli.nasc) faltando.nasc = nasc;
-        if (Object.keys(faltando).length) await store.gravar('clientes', clienteId, (a) => ({ ...a, ...faltando }), { usuario: SISTEMA, ip: req.ip, acao: 'completou dados pelo site' });
+        // Consentimento: o aceite dos termos é sempre registrado; promoções só mudam quando a cliente marca a opção
+        // (desmarcar na compra não apaga um "sim" dado antes; para revogar há o canal da página de privacidade).
+        const cons = { ...(cli.consentimentos || {}), termos: aceite, ...(marketing ? { marketing: { aceito: true, em: aceite.em, versao: VERSAO_POLITICAS, origem: 'site' } } : {}) };
+        await store.gravar('clientes', clienteId, (a) => ({ ...a, ...faltando, consentimentos: cons }), { usuario: SISTEMA, ip: req.ip, acao: Object.keys(faltando).length ? 'completou dados pelo site' : 'aceite dos termos no site' });
       }
       let reserva = null;
       if (h) {
@@ -238,7 +353,7 @@ export default async function rotasSite(app, ctx) {
     const pedido = {
       token: tk, status: 'aguardando', criadoEm: new Date().toISOString(), expiraEm: expira.toISOString(),
       clienteId: r.clienteId, nome, tel, email, forma, itens: car.itens, total: car.total, areas: car.areas, duracao: car.duracao,
-      maxParcelas: car.maxParcelas, reserva: r.reserva, ip: req.ip, ...(campanha ? { campanha, utm } : {}),
+      maxParcelas: car.maxParcelas, reserva: r.reserva, ip: req.ip, aceite, marketing, ...(campanha ? { campanha, utm } : {}),
     };
     await store.gravar('pedidosSite', pedidoId, () => pedido, { usuario: SISTEMA, ip: req.ip, acao: 'novo pedido no site' });
 

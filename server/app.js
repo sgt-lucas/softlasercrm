@@ -5,6 +5,12 @@ import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import compress from '@fastify/compress';
 import helmet from '@fastify/helmet';
+// Endereços dos scripts de medição (Meta Pixel e Google Analytics), liberados só para quando a cliente consentir.
+const RASTREIO = {
+  script: ['https://connect.facebook.net', 'https://www.googletagmanager.com'],
+  img: ['https://www.facebook.com', 'https://www.google-analytics.com', 'https://www.googletagmanager.com'],
+  connect: ['https://www.facebook.com', 'https://connect.facebook.net', 'https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://www.googletagmanager.com'],
+};
 import rateLimit from '@fastify/rate-limit';
 import estatico from '@fastify/static';
 import { ROOT } from './config.js';
@@ -107,11 +113,13 @@ export async function criarApp(cfg) {
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-        fontSrc: ["'self'", 'https://fonts.gstatic.com'],
-        imgSrc: ["'self'", 'data:', 'blob:'],
-        connectSrc: ["'self'"],
+        // Meta Pixel e Google Analytics: só carregam no site se estiverem configurados E a visitante aceitar
+        // os cookies de medição (aviso de cookies). Sem isso, nenhum script de fora é carregado.
+        scriptSrc: ["'self'", ...RASTREIO.script],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        fontSrc: ["'self'"],
+        imgSrc: ["'self'", 'data:', 'blob:', ...RASTREIO.img],
+        connectSrc: ["'self'", ...RASTREIO.connect],
         frameAncestors: ["'none'"],
         formAction: ["'self'"],
         objectSrc: ["'none'"],
@@ -203,7 +211,7 @@ export async function criarApp(cfg) {
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.
   app.addHook('onSend', async (req, reply, payload) => {
     // Imagens da marca mudam pouco: o navegador guarda por 30 dias (site mais rápido).
-    if (req.url.startsWith('/marca/') && reply.statusCode === 200) reply.header('Cache-Control', 'public, max-age=2592000');
+    if ((req.url.startsWith('/marca/') || req.url.startsWith('/fontes/')) && reply.statusCode === 200) reply.header('Cache-Control', 'public, max-age=2592000');
     if (!reply.getHeader('cache-control')) reply.header('Cache-Control', 'no-cache');
     return payload;
   });

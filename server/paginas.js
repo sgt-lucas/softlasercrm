@@ -9,8 +9,10 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const soDig = (s) => String(s || '').replace(/\D/g, '');
 const PAGINAS = {
   '/': { titulo: (n) => `${n} · Depilação a laser em Brasília`, desc: 'Depilação a laser com tecnologia e cuidado. Veja preços de áreas e pacotes, compre online com segurança e agende sua sessão pelo WhatsApp.' },
-  '/termos': { titulo: (n) => `Termos de compra · ${n}`, desc: 'Regras de compra, agendamento, remarcação e cancelamento das sessões compradas pelo site.' },
-  '/privacidade': { titulo: (n) => `Política de privacidade · ${n}`, desc: 'Como a clínica trata os seus dados pessoais, conforme a LGPD.' },
+  '/termos': { titulo: (n) => `Termos de uso e compra · ${n}`, desc: 'Regras de uso do site, compra, agendamento, remarcação e resultados das sessões compradas pelo site.' },
+  '/cancelamento': { titulo: (n) => `Cancelamento e reembolso · ${n}`, desc: 'Direito de arrependimento em 7 dias, cancelamento de pacotes, prazos e formas de reembolso.' },
+  '/privacidade': { titulo: (n) => `Política de privacidade · ${n}`, desc: 'Como a clínica trata os seus dados pessoais, conforme a LGPD, e como exercer os seus direitos.' },
+  '/cookies': { titulo: (n) => `Política de cookies · ${n}`, desc: 'Quais cookies o site usa e como mudar as suas preferências.' },
 };
 // Áreas que não devem aparecer no Google.
 export const NAO_INDEXAR = ['/sistema', '/entrar', '/assinar/', '/resumo/', '/pedido/', '/api/'];
@@ -66,6 +68,8 @@ export default async function rotasPaginas(app, { cfg, store }) {
   app.get('/', (req, reply) => pagina(req, reply, '/'));
   app.get('/termos', (req, reply) => pagina(req, reply, '/termos'));
   app.get('/privacidade', (req, reply) => pagina(req, reply, '/privacidade'));
+  app.get('/cancelamento', (req, reply) => pagina(req, reply, '/cancelamento'));
+  app.get('/cookies', (req, reply) => pagina(req, reply, '/cookies'));
   app.get('/pedido/:token', (req, reply) => pagina(req, reply, '/pedido'));
 
   app.get('/robots.txt', (req, reply) => reply.type('text/plain; charset=utf-8').send(
