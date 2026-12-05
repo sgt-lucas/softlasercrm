@@ -40,6 +40,8 @@ import rotasEquipe from './routes/equipe.js';
 import rotasMeta from './meta.js';
 import rotasMpPoint, { criarMpPoint } from './mpPoint.js';
 import rotasConversas from './routes/conversas.js';
+import rotasAgentes from './routes/agentes.js';
+import { criarAgentes } from './agentes.js';
 
 // Rotas da API que não exigem login.
 const PUBLICAS = ['/api/estado', '/api/configurar', '/api/entrar', '/api/sair', '/api/publico/', '/api/webhooks/', '/api/saude'];
@@ -197,7 +199,10 @@ export async function criarApp(cfg) {
   await app.register(async (sub) => rotasEmail(sub, ctx));
   await app.register(async (sub) => rotasMeta(sub, ctx));
   await app.register(async (sub) => rotasMpPoint(sub, ctx));
+  ctx.agentes = criarAgentes(ctx);
   await app.register(async (sub) => rotasConversas(sub, ctx));
+  await app.register(async (sub) => rotasAgentes(sub, ctx));
+  app.decorate('agentes', ctx.agentes);
   app.decorate('roboOcioso', () => ctx.roboOcioso());
   app.decorate('rodadaLembretesWhatsApp', () => ctx.rodadaLembretesWhatsApp());
   app.decorate('rodadaMissoes', () => ctx.rodadaMissoes());
@@ -206,6 +211,10 @@ export async function criarApp(cfg) {
     const rodar = () => ctx.rodadaMissoes().catch((e) => console.error('missões', e?.message || e));
     const t1 = setTimeout(rodar, 30000); const t2 = setInterval(rodar, 15 * 60 * 1000);
     app.addHook('onClose', async () => { clearTimeout(t1); clearInterval(t2); });
+    // Registro das chamadas dos agentes de IA: guardado por 90 dias.
+    const limparIA = () => ctx.agentes.limparRegistro().catch((e) => console.error('registro IA', e?.message || e));
+    const t3 = setTimeout(limparIA, 60000); const t4 = setInterval(limparIA, 12 * 3600e3);
+    app.addHook('onClose', async () => { clearTimeout(t3); clearInterval(t4); });
   }
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.

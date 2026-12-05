@@ -573,13 +573,14 @@
         <tr><td>Medição de visitas e anúncios${m.metaPixelId || m.googleAnalyticsId ? " (Meta e Google)" : ""}</td><td>Consentimento no aviso de cookies (art. 7º, I)</td></tr>
         <tr><td>Fotos de antes e depois</td><td>Consentimento específico e por escrito (art. 11, I)</td></tr>
       </tbody></table></div>
+      <p><b>Inteligência artificial:</b> a clínica usa assistentes de inteligência artificial com regras fixas. O assistente do WhatsApp se apresenta como automático, só consulta a agenda e as cobranças da própria pessoa que está escrevendo e passa para a equipe questões de saúde, reclamações e negociações. As análises internas de vendas e finanças usam só números totais, sem nome, CPF ou telefone. Prontuário e avaliação de saúde não são enviados à inteligência artificial. Fotos de clientes só são divulgadas com autorização por escrito, e imagens criadas por inteligência artificial nunca são apresentadas como cliente ou resultado real.</p>
       <p>Não vendemos dados. Não usamos dados de saúde para publicidade. Não tomamos decisões sobre você só com base em tratamento automatizado; se usarmos atendimento automático no WhatsApp, você pode pedir para falar com uma pessoa a qualquer momento.</p>
       <h2>Com quem compartilhamos</h2><p>Só com empresas que nos ajudam a prestar o serviço, e só com o necessário:</p><ul>
         <li><b>Instituição de pagamento autorizada pelo Banco Central:</b> processa os pagamentos (Pix e cartão);</li>
         <li><b>Render:</b> hospedagem do site e do sistema da clínica;</li>
         <li><b>Brevo:</b> envio de e-mails de confirmação e recibos;</li>
         <li><b>Meta (WhatsApp, Instagram e Facebook):</b> mensagens pelo WhatsApp; se você chegou por um anúncio, informamos à Meta que houve uma compra, com e-mail e telefone cifrados${m.metaPixelId ? "; e o Meta Pixel, se você aceitar os cookies de medição" : ""};</li>
-        <li><b>Anthropic:</b> inteligência artificial usada, quando ligada, para ajudar a responder mensagens do WhatsApp;</li>
+        <li><b>Anthropic:</b> inteligência artificial usada, quando ligada, para ajudar a responder mensagens do WhatsApp e para a equipe consultar as informações da clínica. Pelos termos dela, os dados enviados não são usados para treinar a inteligência artificial;</li>
         ${m.googleAnalyticsId ? "<li><b>Google:</b> Google Analytics, se você aceitar os cookies de medição;</li>" : ""}
         <li><b>Receita Federal e órgãos públicos:</b> emissão de nota fiscal e quando a lei exigir.</li></ul>
       <p>Alguns desses serviços guardam dados em servidores fora do Brasil (por exemplo, nos Estados Unidos e na União Europeia). Nesses casos usamos empresas que oferecem garantias de proteção compatíveis com a LGPD (art. 33).</p>

@@ -68,6 +68,8 @@ export function montarMissao(base, membro, criador) {
     ...(base.grupo ? { grupo: base.grupo } : {}),
     ...(base.rotinaId ? { rotinaId: base.rotinaId } : {}),
     ...(base.auto ? { auto: base.auto } : {}),
+    // Pedido de aprovação de um agente de IA: a missão mostra os botões Aprovar e Recusar.
+    ...(base.aprovacao && idValido(base.aprovacao) ? { aprovacao: base.aprovacao } : {}),
   };
 }
 
@@ -189,6 +191,7 @@ export default async function rotasMissoes(app, ctx) {
     if (!DESPACHOS[tipo]) return erro(reply, 400, 'Escolha uma opção de despacho.');
     if (m.status === 'conferir') return erro(reply, 409, 'Esta missão está aguardando a conferência de quem criou.');
     if (m.status !== 'aberta') return erro(reply, 409, 'Esta missão já foi encerrada.');
+    if (m.aprovacao && ['resolvido', 'naoaplica'].includes(tipo)) return erro(reply, 400, 'Esta missão é um pedido de aprovação: use os botões Aprovar ou Recusar.');
     if ((tipo === 'ciente') !== (m.tipo === 'aviso')) return erro(reply, 400, m.tipo === 'aviso' ? 'Confirme que leu o aviso.' : 'Opção inválida.');
     if (['parcial', 'amanha', 'ajuda', 'naoaplica'].includes(tipo) && !texto) return erro(reply, 400, 'Escreva o despacho: o que foi feito ou o motivo.');
     const config = store.config();

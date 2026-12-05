@@ -611,7 +611,7 @@ function integracoesTab(){if(!S.integ&&!S._carregInteg){S._carregInteg=true;SL.a
   const g=S.integ;if(!g)return`<div class="empty">Carregando…</div>`;
   const prov=(k,nome)=>{const x=g[k]||{};return`<div class="li"><div class="who"><b>${nome}</b><small>Endereço para cadastrar no painel deles: <code>${esc(x.url||"")}</code></small></div>${x.configurado?`<span class="pill realizado">Ligado</span>`:`<span class="pill pendente">Aguardando credenciais</span>`}</div>`};
   return`${mercadoPagoCard()}
-  ${XC?XC.cardRobo():""}
+  <div class="note info" style="margin-bottom:12px">O robô do WhatsApp e os outros agentes de IA ficam em <a href="#config" data-act="cfgGo" data-t="agentes">Configurações → Agentes de IA</a>.</div>
   ${XT?XT.cardsIntegracoes():""}
   ${(g.eventos||[]).length?`<div class="card"><div class="card-head"><h2>Avisos de pagamento recebidos</h2></div><div class="tbl-wrap"><table><thead><tr><th>Quando</th><th>De</th><th>Válido</th><th>Resultado</th></tr></thead><tbody>${g.eventos.map(e=>`<tr><td>${esc(new Date(e.recebido_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}))}</td><td>${esc(e.provedor)}</td><td>${e.valido?"Sim":"Não"}</td><td>${esc(e.resultado||"")}</td></tr>`).join("")}</tbody></table></div></div>`:""}
   ${nfseCard()}
@@ -1129,7 +1129,7 @@ function loteModal(){const ps=S.pags.filter(p=>S.pagSel.includes(p.id)&&p.status
 
 /* ----- Configurações ----- */
 V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacotesModelo=S.cfgDraft.pacotesModelo||[];S.cfgDraft.contas=S.cfgDraft.contas||[];S.cfgDraft.categoriasTxt=categorias().join("\n");S.cfgDraft.centrosTxt=centrosCusto().join("\n");S.cfgDraft.motivosCancTxt=motivosCancAg().join("\n");S.cfgDraft.horarios=horarios();S.cfgDraft.permissoes=permissoes();S.cfgDraft.perfisComissao=S.cfgDraft.perfisComissao||[];S.cfgDraft.origensTxt=origens().join("\n");S.cfgDraft.campanhasTxt=campanhasMkt().join("\n");S.cfgDraft.site={...SITE_PADRAO,...(S.cfgDraft.site||{})}}const d=S.cfgDraft;const tab=S.cfgTab;
-  const tabs=[["clinica","Clínica e salas"],["equipe","Equipe e acesso"],["catalogo","Catálogo e preços"],["horarios","Horários e bloqueios"],["site","Site"],["midias","Mídias e campanhas"],["financeiro","Financeiro"],...(papelReal()==="admin"?[["migracao","Migração"],["integracoes","Integrações"],["seguranca","Segurança"]]:[])];
+  const tabs=[["clinica","Clínica e salas"],["equipe","Equipe e acesso"],["catalogo","Catálogo e preços"],["horarios","Horários e bloqueios"],["site","Site"],["midias","Mídias e campanhas"],["financeiro","Financeiro"],...(papelReal()==="admin"?[["migracao","Migração"],["integracoes","Integrações"],["agentes","Agentes de IA"],["seguranca","Segurança"]]:[])];
   const pend=0;
   let body="";
   if(tab==="clinica"){
@@ -1255,9 +1255,10 @@ V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacote
       ${blqs.length?`<div class="list">${blqs.map(b=>`<div class="li"><div class="who"><b>${esc(b.motivo||"Bloqueio")}</b><small>${b.semanal?`Toda ${DIAS[parseYmd(b.data).getDay()].toLowerCase()}, desde ${fmtDate(b.data)}${b.dataFim?" até "+fmtDate(b.dataFim):""}`:`${fmtDate(b.data)}${b.dataFim&&b.dataFim!==b.data?" a "+fmtDate(b.dataFim):""}`} · ${b.diaInteiro?"dia inteiro":esc(b.horaIni+" às "+b.horaFim)} · ${b.profissionalId?esc(prof(b.profissionalId)?.nome||"profissional removida"):"clínica toda"}</small></div><button class="btn sm ghost" data-act="openBlk" data-id="${esc(b.id)}">Editar</button></div>`).join("")}</div>`:`<div class="empty">Nenhum bloqueio futuro.</div>`}</div>
     <div class="card"><h2 style="margin-bottom:8px">Motivos de cancelamento de horário</h2><p style="margin:0 0 8px;color:var(--muted)">Um por linha. Aparecem ao cancelar ou excluir um agendamento e no relatório de agendamentos.</p><textarea id="cfgMotCanc" data-cfg="motivosCancTxt" style="min-height:180px">${esc(d.motivosCancTxt||"")}</textarea></div>`}
   else if(tab==="integracoes")body=integracoesTab();
+  else if(tab==="agentes")body=XA?XA.tabAgentes():"";
   else if(tab==="seguranca")body=segurancaTab();
   else if(tab==="migracao")body=MIG?MIG.tab():"";
-  const semSalvar=tab==="integracoes"||tab==="seguranca"||tab==="migracao";
+  const semSalvar=tab==="integracoes"||tab==="seguranca"||tab==="migracao"||tab==="agentes";
   return `<div class="page-head"><div><h1>Configurações</h1><p>Clínica, equipe, catálogo e horários usados em todo o sistema.</p></div>${semSalvar?"":`<div class="row"><button class="btn" data-act="cfgReset">Descartar alterações</button><button class="btn primary" data-act="cfgSave">Salvar configurações</button></div>`}</div>
   <div class="tabs" role="tablist" style="margin-top:0">${tabs.map(([k,l])=>`<button role="tab" class="${tab===k?"on":""}" data-act="cfgTab" data-t="${k}">${esc(l)}${k==="equipe"&&pend?` <span class="badge">${pend}</span>`:""}</button>`).join("")}</div>
   <div class="stack">${body}</div>`};
@@ -2280,6 +2281,7 @@ const A={
 const XT=window.SLExtras?window.SLExtras({S,A,esc,opt,fld,toast,render,openModal,closeModal,today,addDays,fmtDate,BRL,pode,papel,papelReal,euMembro,cli,lead,patch,save,del,initials,digits,waTo}):null;
 V.missoes=()=>XT?XT.viewMissoes():"";
 const XC=window.SLConversas?window.SLConversas({S,A,esc,opt,fld,toast,render,pode,papelReal,cli}):null;
+const XA=window.SLAgentes?window.SLAgentes({S,A,esc,opt,fld,toast,render,openModal,papelReal,cardRobo:()=>XC?XC.cardRobo():""}):null;
 V.conversas=()=>XC?XC.viewConversas():"";
 /* ---------- confirmações, lista de espera e busca rápida ---------- */
 const PERIODOS=[["m","Manhã"],["t","Tarde"],["n","Noite"]];

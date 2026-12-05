@@ -10,6 +10,7 @@ import { novoId } from './seguranca.js';
 import { idValido } from './store.js';
 import { agoraLocal, somarDias, diaSemana, toMin, horariosClinica, ABERTO, OCUPA } from './agenda.js';
 import { chaveTel, telBR, soDig } from './whatsapp.js';
+import { textoDaBase } from './agentes.js';
 
 export const MODELOS = {
   'claude-haiku-5-5': { nome: 'Claude Haiku 5.5 (econômico)', entrada: 0.10, saida: 0.50, cacheEscrita: 0.125, cacheLeitura: 0.01 },
@@ -139,8 +140,8 @@ Políticas da clínica:
 Informações da clínica:
 ${info}
 
-Base de conhecimento aprovada pela clínica:
-${r.base}
+Base de conhecimento aprovada pela clínica (Base da clínica):
+${textoDaBase(config, 'whatsapp', BASE_PADRAO) || r.base}
 ${r.nunca ? `\nNunca diga ou prometa:\n${r.nunca}\n` : ''}`.replace('{SITE}', config._siteUrl || 'site da clínica');
 }
 
@@ -505,9 +506,10 @@ export function criarRobo(ctx) {
 
   // ---------- uma resposta do robô ----------
   // Devolve { texto, chamouEquipe, acoes, usd } ou { erro }.
-  async function pensar(conv, { teste = false } = {}) {
+  async function pensarIA(conv, { teste = false, _usadas = [] } = {}) {
     const r = conf();
-    const chave = await segredos.ler('ANTHROPIC_API_KEY');
+    if (ctx.agentes?.conf().pausaGeral) return { erro: 'pausa' };
+    const chave = ctx.agentes ? await ctx.agentes.chave('whatsapp') : await segredos.ler('ANTHROPIC_API_KEY');
     if (!chave) return { erro: 'sem_chave' };
     const uso = await usoDoMes();
     if (uso.reais >= (+r.tetoMensal || 0)) return { erro: 'teto' };
@@ -544,12 +546,29 @@ export function criarRobo(ctx) {
       msgs.push({ role: 'assistant', content: resp.content });
       const resultados = [];
       for (const u of usos) {
+        _usadas.push(u.name);
         const res = await fer.executar(u.name, u.input);
         resultados.push({ type: 'tool_result', tool_use_id: u.id, content: JSON.stringify(res), ...(res?.erro ? { is_error: true } : {}) });
       }
       msgs.push({ role: 'user', content: resultados });
     }
     return { texto: '', chamouEquipe: 'O robô não conseguiu concluir a resposta', acoes: fer.acoes, usd };
+  }
+
+  // Cada resposta entra no registro dos agentes de IA (sem o texto da conversa: só o que foi usado e o custo).
+  async function pensar(conv, opcoes = {}) {
+    const usadas = [];
+    const res = await pensarIA(conv, { ...opcoes, _usadas: usadas });
+    if (ctx.agentes && res.erro !== 'vazio') {
+      await ctx.agentes.registrar('whatsapp', {
+        funcao: res.erro ? `erro:${res.erro}` : usadas.length ? usadas.join(', ') : 'resposta',
+        quem: opcoes.teste ? 'teste no sistema' : `conversa ${conv.id}`,
+        usd: res.usd || 0, erro: !!res.erro,
+        detalhe: res.chamouEquipe ? `chamou a equipe: ${res.chamouEquipe}` : '',
+      });
+      if (res.usd) await ctx.agentes.conferirAvisos('whatsapp').catch(() => {});
+    }
+    return res;
   }
 
   return { identificar, usoDoMes, pensar, montarMensagens, conf, MAX_MSGS_DOC };

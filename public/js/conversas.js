@@ -1,4 +1,4 @@
-/* Conversas do WhatsApp (Dia a dia → Conversas) e o cartão do robô em Configurações → Integrações.
+/* Conversas do WhatsApp (Dia a dia → Conversas) e o cartão do robô em Configurações → Agentes de IA → WhatsApp.
    - A equipe vê as conversas, assume, responde e devolve para o robô.
    - "Testar o robô": conversa com o robô dentro do CRM, sem WhatsApp (nada é gravado).
    Carregado antes de app.js; o app chama window.SLConversas(ctx). */
@@ -72,14 +72,14 @@ function viewConversas() {
   const tab = S.cvTab || "conversas";
   const podeTestar = pode("config");
   const r = S.config.robo || {};
-  const aviso = !r.ativo ? `<div class="note info" style="margin-bottom:12px">O robô ainda não está ligado no WhatsApp. ${papelReal() === "admin" ? `Configure em <a href="#config" data-act="cfgGo" data-t="integracoes">Configurações → Integrações</a> e use <b>Testar o robô</b> antes de ligar.` : "A administração liga em Configurações."}</div>` : "";
+  const aviso = !r.ativo ? `<div class="note info" style="margin-bottom:12px">O robô ainda não está ligado no WhatsApp. ${papelReal() === "admin" ? `Configure em <a href="#config" data-act="cfgGo" data-t="agentes">Configurações → Agentes de IA → WhatsApp</a> e use <b>Testar o robô</b> antes de ligar.` : "A administração liga em Configurações."}</div>` : "";
   if (tab === "teste") focarDepois(null);
   return `<div class="page-head"><div><h1>Conversas</h1><p>WhatsApp da clínica: o robô atende e chama a equipe quando precisa.</p></div></div>
     ${aviso}${podeTestar ? `<div class="tabs" role="tablist" style="margin-bottom:12px"><button type="button" class="tab ${tab === "conversas" ? "on" : ""}" data-act="cvTab" data-t="conversas">Conversas</button><button type="button" class="tab ${tab === "teste" ? "on" : ""}" data-act="cvTab" data-t="teste">Testar o robô</button></div>` : ""}
     ${tab === "teste" && podeTestar ? tabTeste() : tabConversas()}`;
 }
 
-/* ---------- Configurações → Integrações ---------- */
+/* ---------- Configurações → Agentes de IA → WhatsApp ---------- */
 function carregar() { if (!S._robo && !S._cRobo) { S._cRobo = true; api("GET", "/api/admin/robo").then((r) => { S._robo = r; render(); }).catch(() => { S._robo = { erro: true }; render(); }); } return S._robo; }
 const resumo = (r) => r?.configurado ? `<small style="color:var(--muted)">salva (termina em ${esc(r.final)})</small>` : `<small style="color:var(--muted)">não informada</small>`;
 const chk = (n, l, v) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="${n}" ${v ? "checked" : ""}> ${esc(l)}</label>`;
@@ -114,9 +114,8 @@ function cardRobo() {
       <div class="fgrid">${fld("rb_teto", "Teto de gasto por mês (R$)", `<input type="number" id="rb_teto" name="tetoMensal" min="0" step="1" value="${esc(r.tetoMensal)}">`)}
         ${fld("rb_dol", "Cotação do dólar usada na conta", `<input type="number" id="rb_dol" name="cotacaoDolar" min="1" max="20" step="0.01" value="${esc(r.cotacaoDolar)}">`)}
         ${fld("rb_lim", "Mensagens de uma pessoa por dia", `<input type="number" id="rb_lim" name="limiteDiario" min="5" max="500" value="${esc(r.limiteDiario)}">`)}</div>
-      <h3 style="margin:6px 0">5. Base de dúvidas</h3>
-      <p style="margin:0 0 6px;color:var(--muted);max-width:80ch">O robô só responde dúvidas com o que estiver aqui. Revise com a equipe: preparo, cuidados, contraindicações, formas de pagamento, política da clínica.</p>
-      ${fld("rb_base", "Base de conhecimento", `<textarea id="rb_base" name="base" rows="12">${esc(r.base || "")}</textarea>`)}
+      <h3 style="margin:6px 0">5. O que ele sabe</h3>
+      <p style="margin:0 0 6px;color:var(--muted);max-width:80ch">O robô responde dúvidas com as seções da <a href="#config" data-act="agSub" data-t="base">Base da clínica</a> marcadas para o WhatsApp (preparo, cuidados, contraindicações, formas de pagamento, políticas). Revise lá com a equipe.</p>
       ${fld("rb_nunca", "O robô nunca deve dizer ou prometer (opcional)", `<textarea id="rb_nunca" name="nunca" rows="3" placeholder="Ex.: prometer resultado definitivo; falar de outras clínicas">${esc(r.nunca || "")}</textarea>`)}
       <h3 style="margin:6px 0">6. Lembrete da véspera (opcional)</h3>
       <p style="margin:0 0 6px;color:var(--muted);max-width:80ch">Precisa de um modelo de mensagem aprovado pela Meta, com 3 campos no texto: {{1}} nome, {{2}} data, {{3}} hora, e botões de resposta rápida "Confirmar" e "Remarcar". Quem tocar em Confirmar fica confirmada na agenda.</p>
@@ -124,7 +123,7 @@ function cardRobo() {
       ${chk("lembrete_ativo", "Enviar o lembrete da véspera para quem está com horário agendado", r.lembrete?.ativo)}
       <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
       ${chk("ativo", "Ligar o robô no WhatsApp", r.ativo)}
-      <div class="row" style="margin-top:10px"><button type="submit" class="btn primary">Salvar</button><a href="#conversas" class="btn" data-act="cvTab" data-t="teste">Testar o robô</a><button type="button" class="btn ghost" data-act="roboBasePadrao">Voltar a base de dúvidas ao texto inicial</button></div>
+      <div class="row" style="margin-top:10px"><button type="submit" class="btn primary">Salvar</button><a href="#conversas" class="btn" data-act="cvTab" data-t="teste">Testar o robô</a></div>
     </form></div>`;
 }
 

@@ -66,6 +66,10 @@ export const COLECOES = {
   conversas:     { ler: ['comercial'], escrever: SO_ADMIN, soServidor: true },
   conversasArquivo: { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
   roboUso:       { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  // Agentes de IA: gasto por agente, registro das chamadas e pedidos de aprovação. Só pelas rotas de /api/admin/agentes.
+  iaUso:         { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  iaRegistro:    { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  iaAprovacoes:  { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
 };
 
 // Documento visível para esta pessoa (coleções com linha: true).
