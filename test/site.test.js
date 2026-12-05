@@ -237,7 +237,7 @@ test('SEO local: título com o bairro, dados da clínica no HTML, verificação 
   assert.ok(cl.hasOfferCatalog.itemListElement.some((o) => o.itemOffered.name === 'Axilas' && o.price === '120.00'));
   assert.ok(!cl.hasOfferCatalog.itemListElement.some((o) => o.itemOffered.name === 'Oculta'), 'área oculta fica fora');
   assert.ok(!cl.aggregateRating, 'sem nota inventada');
-  assert.match(r.body, /<h1>Depilação a laser com a <em>delicadeza<\/em>/, 'conteúdo já no HTML, sem depender do JavaScript');
+  assert.match(r.body, /<h1>Depilação a laser em Sobradinho<\/h1>/, 'conteúdo já no HTML, sem depender do JavaScript');
   assert.match(r.body, /Axilas: R\$\s?120,00/);
   const emb = JSON.parse(r.body.match(/<script type="application\/json" id="dadosSite">(.*?)<\/script>/)[1]);
   assert.equal(emb.google.bairro, 'Sobradinho');

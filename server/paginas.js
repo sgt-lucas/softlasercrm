@@ -80,13 +80,13 @@ export default async function rotasPaginas(app, ctx) {
   function conteudoInicial(d) {
     const b = d.google?.bairro || ''; const c = d.contato;
     const lista = (itens) => `<ul class="pre-lista">${itens.join('')}</ul>`;
-    return `<section class="hero"><div class="foto" role="img" aria-label="Mulher com a pele lisa e luminosa"></div><div class="secao"><div class="texto">
-        <span class="selo">Depilação a laser${b ? ` em ${esc(b)}` : ''} · Brasília-DF</span>
-        <h1>Depilação a laser com a <em>delicadeza</em> que a sua pele merece.</h1>
+    return `<section class="hero"><div class="secao hero-grade"><div class="texto">
+        <p class="local">${b ? `${esc(b)} · ` : ''}Brasília-DF</p>
+        <h1>Depilação a laser${b ? ` em ${esc(b)}` : ''}</h1>
         <p class="sub">${esc(d.frase)}</p>
-        <div class="acoes"><a class="btn dourado" href="#${d.pacotes.length ? 'pacotes' : 'areas'}">Ver pacotes e preços</a></div>
-    </div></div></section>
-    ${d.pacotes.length ? `<section class="bloco alt" id="pacotes"><div class="secao"><h2>Pacotes de depilação a laser</h2>${lista(d.pacotes.map((p) => `<li>${esc(p.nome)}: ${p.sessoes} sessões, ${BRL(p.precoVista)} à vista</li>`))}</div></section>` : ''}
+        <div class="acoes"><a class="btn primario" href="#${d.pacotes.length ? 'pacotes' : 'areas'}">Ver preços</a></div>
+    </div><div class="foto" role="img" aria-label="Mulher com a pele lisa, de olhos fechados"></div></div></section>
+    ${d.pacotes.length ? `<section class="bloco" id="pacotes"><div class="secao"><h2>Pacotes de depilação a laser</h2>${lista(d.pacotes.map((p) => `<li>${esc(p.nome)}: ${p.sessoes} sessões, ${BRL(p.precoVista)} à vista</li>`))}</div></section>` : ''}
     ${d.areas.length ? `<section class="bloco" id="areas"><div class="secao"><h2>Sessão avulsa por área</h2>${lista(d.areas.map((a) => `<li>${esc(a.nome)}: ${BRL(a.preco)}</li>`))}</div></section>` : ''}
     <section class="bloco" id="contato"><div class="secao"><h2>Contato e endereço</h2>
       <p>Clínica de depilação a laser em ${esc(local(b))}.${c.endereco ? ` Endereço: ${esc(c.endereco)}.` : ''}${c.whatsapp ? ` WhatsApp: ${esc(c.whatsapp)}.` : ''}</p>

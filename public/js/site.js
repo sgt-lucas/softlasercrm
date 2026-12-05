@@ -90,8 +90,8 @@
   const temPacote = () => carrinho.some((x) => x.tipo === "pacote");
   function linhas() {
     return carrinho.map((x) => {
-      if (x.tipo === "pacote") { const p = pacotePorId(x.id); return p && { ...x, nome: p.nome, desc: `${p.sessoes} sessões · ${p.areas.map(nomeArea).join(", ")}`, valor: forma === "parcelado" ? p.precoPrazo : p.precoVista, areas: p.areas }; }
-      const a = areaPorId(x.id); return a && { ...x, nome: a.nome, desc: `Sessão avulsa · cerca de ${a.duracao} min`, valor: a.preco, areas: [a.id] };
+      if (x.tipo === "pacote") { const p = pacotePorId(x.id); return p && { ...x, nome: nomeCurto(p.nome), desc: [ROTULO_GRUPO[grupoPacote(p)], sessoesTxt(p.sessoes), p.areas.length > 1 ? p.areas.map(nomeArea).join(", ") : ""].filter(Boolean).join(" · "), valor: forma === "parcelado" ? p.precoPrazo : p.precoVista, areas: p.areas }; }
+      const a = areaPorId(x.id); return a && { ...x, nome: semCaixaAlta(a.nome), desc: `Sessão avulsa · cerca de ${a.duracao} min`, valor: a.preco, areas: [a.id] };
     }).filter(Boolean);
   }
   const total = () => linhas().reduce((s, x) => s + x.valor, 0);
@@ -118,71 +118,127 @@
   }
 
   // ---------- Página inicial ----------
+  // Nomes do catálogo vêm do sistema com prefixos ("Áreas Femininas - ", "Promocional | ", "(10 Sessões)").
+  // No site mostramos só o que importa; o nome completo continua no carrinho e no pedido.
+  const GRUPOS = [["promo", "Promoções"], ["fem", "Femininas"], ["masc", "Masculinas"], ["manut", "Manutenção"], ["recorrente", "Recorrente"], ["outros", "Outros"]];
+  function grupoPacote(p) {
+    const n = p.nome.toLowerCase();
+    if (/^recorrente/.test(n)) return "recorrente";
+    if (/promocional|^plano \d/.test(n)) return "promo";
+    if (/manuten/.test(n) || p.sessoes === 1) return "manut";
+    if (/femin/.test(n)) return "fem";
+    if (/mascul/.test(n)) return "masc";
+    return "outros";
+  }
+  function semCaixaAlta(s) {
+    s = s.replace(/[A-ZÀ-Ý]{3,}/g, (w) => w.toLowerCase());
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+  function nomeCurto(nome) {
+    let s = String(nome)
+      .replace(/^áreas (femininas|masculinas)\s*-\s*/i, "")
+      .replace(/^plano \d+ sess\S*\s*-\s*/i, "")
+      .replace(/^(promocional|recorrente)\s*[-|]\s*/i, "")
+      .replace(/\s*-?\s*\(\s*\d+\s*sess\S*\s*\)\s*$/i, "")
+      .replace(/\s*-\s*manuten\S*\s*$/i, "")
+      .replace(/\s+-\s+(feminino|masculino)\b/i, (m, g) => ` · ${g.toLowerCase()}`)
+      .replace(/\s*\|\s*/g, " · ")
+      .replace(/\s*-\s*$/, "")
+      .trim();
+    return semCaixaAlta(s || nome);
+  }
+  // Na busca as abas se misturam: cada linha mostra de qual tipo é (ex.: "Virilha" feminina ou masculina).
+  const ROTULO_GRUPO = { promo: "Promoção", fem: "Feminino", masc: "Masculino", manut: "Manutenção", recorrente: "Recorrente", outros: "Pacote" };
+  const sessoesTxt = (n) => `${n} ${n === 1 ? "sessão" : "sessões"}`;
+  const VISIVEIS = 12; // linhas por lista antes do "Mostrar mais"
+
   function inicio() {
     const c = C.contato;
+    const bairro = C.google?.bairro || "";
     const menorPreco = C.areas.length ? Math.min(...C.areas.map((a) => a.preco)) : 0;
+    const pac10 = C.pacotes.filter((p) => p.sessoes >= 10);
+    const menorPacote = pac10.length ? Math.min(...pac10.map((p) => p.precoVista)) : 0;
     const hoje = new Date().getDay();
-    $("#conteudo").innerHTML = `
-    <section class="hero"><div class="foto" role="img" aria-label="Mulher com a pele lisa e luminosa"></div><div class="secao"><div class="texto">
-        <span class="selo">Depilação a laser${C.google?.bairro ? ` em ${esc(C.google.bairro)}` : ""} · Brasília-DF</span>
-        <h1>Depilação a laser com a <em>delicadeza</em> que a sua pele merece.</h1>
-        <p class="sub">${esc(C.frase)}</p>
-        <div class="acoes">
-          <a class="btn dourado" href="#${C.pacotes.length ? "pacotes" : "areas"}">Ver pacotes e preços</a>
-          ${online() ? `<a class="btn" href="#cliente">Já sou cliente: agendar</a>` : c.whatsapp ? `<a class="btn" href="${esc(zapLink(MSG_AGENDAR))}" target="_blank" rel="noopener">Agendar pelo WhatsApp</a>` : ""}
-        </div>
-        <div class="garantias">
-          <span>${ICONE_OK} Pagamento online seguro</span>
-          <span>${ICONE_OK} Pix ou cartão${C.pacotes.some((p) => p.maxParcelas > 1) ? ` em até ${Math.max(...C.pacotes.map((p) => p.maxParcelas))}x` : ""}</span>
-          <span>${ICONE_OK} ${online() ? "Você escolhe o horário" : "Agendamento fácil pelo WhatsApp"}</span>
-        </div>
-        ${menorPreco ? `<p class="parcela" style="margin-top:14px">Sessões avulsas a partir de ${BRL(menorPreco)}.</p>` : ""}
-    </div></div></section>
+    const hHoje = C.horarios.find((h) => h.dia === hoje);
+    const maxParc = C.pacotes.length ? Math.max(...C.pacotes.map((p) => p.maxParcelas || 1)) : 1;
+    const grupos = GRUPOS.filter(([g]) => C.pacotes.some((p) => grupoPacote(p) === g));
+    const areasOrd = [...C.areas].sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    const fatos = [
+      menorPreco ? `Sessão avulsa a partir de ${BRL(menorPreco)}.` : "",
+      menorPacote ? `Pacote de 10 sessões a partir de ${BRL(menorPacote)}.` : "",
+      maxParc > 1 ? `Cartão em até ${maxParc}x.` : "",
+    ].filter(Boolean).join(" ");
 
-    ${C.pacotes.length ? `<section class="bloco alt" id="pacotes"><div class="secao">
-      <div class="cabeca"><div><h2>Pacotes</h2><p>Para o laser funcionar bem são necessárias várias sessões. Nos pacotes cada sessão sai mais barata.</p><p class="nota-resultado">O número de sessões indicado é uma média. O resultado varia conforme o tipo de pele, a cor e a espessura dos pelos, fatores hormonais e a área tratada.</p></div></div>
-      <div class="grade">${C.pacotes.map((p) => `
-        <article class="cartao">
-          <h3>${esc(p.nome)}</h3>
-          <div class="etiquetas"><span class="etq">${p.sessoes} sessões</span>${p.areas.map((a) => `<span class="etq">${esc(nomeArea(a))}</span>`).join("")}</div>
-          <div><div class="preco">${BRL(p.precoVista)} <small>à vista</small></div>
-          ${p.maxParcelas > 1 ? `<div class="parcela">ou ${p.maxParcelas}x de ${BRL(p.precoPrazo / p.maxParcelas)} no cartão${p.precoPrazo > p.precoVista ? ` (total a prazo ${BRL(p.precoPrazo)})` : " sem juros"}</div>` : ""}</div>
-          ${p.economia > 0 ? `<div class="etiquetas"><span class="etq economia">Economia de ${BRL(p.economia)}</span></div>` : ""}
-          <div class="rodape-cartao"><button type="button" class="btn primario largo" data-add="pacote" data-id="${esc(p.id)}" data-rotulo="${esc(p.nome)}">Adicionar</button></div>
-        </article>`).join("")}</div>
+    $("#conteudo").innerHTML = `
+    <section class="hero"><div class="secao hero-grade">
+      <div class="texto">
+        <p class="local">${bairro ? `${esc(bairro)} · ` : ""}Brasília-DF</p>
+        <h1>Depilação a laser${bairro ? ` em ${esc(bairro)}` : ""}</h1>
+        <p class="sub">${fatos} ${online() ? "Compre por aqui e escolha o horário na hora." : "Você compra por aqui e marca o horário com a gente pelo WhatsApp."}</p>
+        <div class="acoes">
+          <a class="btn primario" href="#${C.pacotes.length ? "pacotes" : "areas"}">Ver preços</a>
+          ${online() ? `<a class="btn" href="#cliente">Já sou cliente</a>` : c.whatsapp ? `<a class="btn" href="${esc(zapLink(MSG_AGENDAR))}" target="_blank" rel="noopener">Chamar no WhatsApp</a>` : ""}
+        </div>
+        ${hHoje ? `<p class="hoje-info">${hHoje.aberto ? `Hoje: ${esc(hHoje.ini)} às ${esc(hHoje.fim)}` : "Hoje estamos fechados"}${c.endereco ? ` · <a href="#contato">Como chegar</a>` : ""}</p>` : ""}
+      </div>
+      <div class="foto" role="img" aria-label="Mulher com a pele lisa, de olhos fechados"></div>
+    </div></section>
+
+    ${C.pacotes.length ? `<section class="bloco" id="pacotes"><div class="secao">
+      <div class="cabeca"><h2>Pacotes</h2><p>O laser precisa de várias sessões para dar resultado, e no pacote cada sessão sai mais barata.</p><p class="nota-resultado">O número de sessões é uma média. O resultado varia com o tipo de pele, a cor e a espessura dos pelos, fatores hormonais e a área tratada.</p></div>
+      <div class="ferramentas">
+        ${grupos.length > 1 ? `<div class="abas" role="group" aria-label="Tipo de pacote">${grupos.map(([g, t], i) => `<button type="button" data-grupo="${g}" aria-pressed="${i === 0}">${t} <span>${C.pacotes.filter((p) => grupoPacote(p) === g).length}</span></button>`).join("")}</div>` : ""}
+        <input type="search" class="busca" id="buscaPacote" placeholder="Buscar (ex.: virilha)" aria-label="Buscar pacote">
+      </div>
+      <ul class="precos" id="listaPacotes">${C.pacotes.map((p) => {
+        const extras = [sessoesTxt(p.sessoes), p.areas.length > 1 ? p.areas.map(nomeArea).join(", ") : "", p.economia > 0 ? `economia de ${BRL(p.economia)}` : ""].filter(Boolean).join(" · ");
+        return `<li class="preco-linha" data-grupo="${grupoPacote(p)}" data-nome="${esc(p.nome.toLowerCase())}">
+          <div class="pl-nome"><b>${esc(nomeCurto(p.nome))}</b><small><span class="pl-grupo">${esc(ROTULO_GRUPO[grupoPacote(p)])} · </span>${esc(extras)}</small></div>
+          <div class="pl-valor"><b>${BRL(p.precoVista)}</b>${p.maxParcelas > 1 ? `<small>ou ${p.maxParcelas}x de ${BRL(p.precoPrazo / p.maxParcelas)}</small>` : ""}</div>
+          <button type="button" class="btn pequeno" data-add="pacote" data-id="${esc(p.id)}" data-rotulo="${esc(p.nome)}">Adicionar</button>
+        </li>`; }).join("")}</ul>
+      <p class="vazio" id="semPacote" hidden>Nada encontrado com esse nome.</p>
+      <button type="button" class="mais" id="maisPacotes" hidden></button>
     </div></section>` : ""}
 
     <section class="bloco" id="areas"><div class="secao">
-      <div class="cabeca"><div><h2>Sessão avulsa por área</h2><p>Quer experimentar ou fazer só uma sessão? Escolha as áreas. Se marcar várias, elas são feitas no mesmo horário.</p></div></div>
-      ${C.areas.length > 8 ? `<div class="filtro"><input type="search" id="buscaArea" placeholder="Buscar área (ex.: axilas)" aria-label="Buscar área"></div>` : ""}
-      <div class="lista-areas" id="listaAreas">${C.areas.map((a) => `
-        <div class="area" data-nome="${esc(a.nome.toLowerCase())}"><div><b>${esc(a.nome)}</b><small>cerca de ${a.duracao} min</small></div><span class="valor">${BRL(a.preco)}</span>
-        <button type="button" class="btn pequeno" data-add="area" data-id="${esc(a.id)}" data-rotulo="${esc(a.nome)}, sessão avulsa">Adicionar</button></div>`).join("") || `<div class="vazio">Em breve.</div>`}</div>
+      <div class="cabeca"><h2>Sessão avulsa</h2><p>Para experimentar ou fazer uma sessão só. Pode escolher mais de uma área: elas são feitas no mesmo horário.</p></div>
+      ${C.areas.length > VISIVEIS ? `<div class="ferramentas"><input type="search" class="busca" id="buscaArea" placeholder="Buscar área (ex.: axilas)" aria-label="Buscar área"></div>` : ""}
+      ${C.areas.length ? `<ul class="precos" id="listaAreas">${areasOrd.map((a) => `
+        <li class="preco-linha" data-nome="${esc(a.nome.toLowerCase())}">
+          <div class="pl-nome"><b>${esc(semCaixaAlta(a.nome))}</b><small>cerca de ${a.duracao} min</small></div>
+          <div class="pl-valor"><b>${BRL(a.preco)}</b></div>
+          <button type="button" class="btn pequeno" data-add="area" data-id="${esc(a.id)}" data-rotulo="${esc(a.nome)}, sessão avulsa">Adicionar</button>
+        </li>`).join("")}</ul>
+      <p class="vazio" id="semArea" hidden>Nada encontrado com esse nome.</p>
+      <button type="button" class="mais" id="maisAreas" hidden></button>` : `<p class="vazio">Em breve.</p>`}
     </div></section>
 
     <section class="bloco azul" id="como"><div class="secao como">
-      <div class="foto" role="img" aria-label="Pele delicada e cuidada"></div>
-      <div><div class="cabeca"><div><h2>Como funciona</h2><p>Simples, rápido e com pagamento seguro.</p></div></div>
-      <div class="etapas">
-        <div class="etapa"><h3>Escolha</h3><p>Monte o carrinho com o pacote ou as áreas que deseja e veja o valor na hora.</p></div>
-        ${online()
-          ? `<div class="etapa"><h3>Marque o horário e pague</h3><p>Escolha um dia e horário livres na nossa agenda e pague com Pix ou cartão em ambiente seguro.</p></div>
-        <div class="etapa"><h3>Venha para a sessão</h3><p>Seu horário fica confirmado assim que o pagamento é aprovado. As próximas sessões você marca aqui mesmo.</p></div>`
-          : `<div class="etapa"><h3>Pague online</h3><p>Pague com Pix ou cartão em ambiente seguro. Seu cadastro e o pacote ficam prontos na clínica na hora.</p></div>
-        <div class="etapa"><h3>Agende pelo WhatsApp</h3><p>Fale com a nossa equipe pelo WhatsApp e escolha o melhor dia e horário para você. As próximas sessões também são marcadas por lá.</p></div>`}
-      </div></div>
+      <div class="foto" role="img" aria-label="Pescoço e ombro com a pele lisa"></div>
+      <div>
+        <h2>Como funciona</h2>
+        <ol class="etapas">
+          <li><h3>Escolha o pacote ou as áreas</h3><p>O valor aparece no carrinho na hora, sem precisar pedir orçamento.</p></li>
+          ${online()
+            ? `<li><h3>Marque o horário e pague</h3><p>Escolha um dia livre na agenda e pague com Pix ou cartão. O horário fica confirmado quando o pagamento é aprovado.</p></li>
+          <li><h3>Venha para a sessão</h3><p>As próximas sessões do pacote você marca aqui no site, em “Já sou cliente”.</p></li>`
+            : `<li><h3>Pague com Pix ou cartão</h3><p>Assim que o pagamento é aprovado, seu cadastro e o pacote já ficam prontos na clínica.</p></li>
+          <li><h3>Marque pelo WhatsApp</h3><p>Chame a gente no WhatsApp e escolha o dia e o horário. As próximas sessões também são marcadas por lá.</p></li>`}
+        </ol>
+      </div>
     </div></section>
 
     ${online() ? `<section class="bloco" id="cliente"><div class="secao">
-      <div class="cabeca"><div><h2>Já sou cliente</h2><p>Marque a próxima sessão do seu pacote. Entre com o CPF e a data de nascimento do seu cadastro.</p></div></div>
+      <div class="cabeca"><h2>Já sou cliente</h2><p>Marque a próxima sessão do seu pacote. Entre com o CPF e a data de nascimento do seu cadastro.</p></div>
       <div id="areaCliente"></div>
-    </div></section>` : `<section class="bloco" id="cliente"><div class="secao">
-      <div class="cartao chamada-zap"><div><h2>Já sou cliente</h2><p>Para marcar, remarcar ou tirar dúvidas sobre as suas sessões, fale com a nossa equipe pelo WhatsApp. Respondemos no horário de atendimento.</p></div>
-      ${c.whatsapp ? `<a class="btn dourado" href="${esc(zapLink("Olá! Já sou cliente e gostaria de agendar minha próxima sessão."))}" target="_blank" rel="noopener">Agendar pelo WhatsApp</a>` : c.telefone ? `<a class="btn dourado" href="tel:${esc(soDig(c.telefone))}">Ligar para a clínica</a>` : ""}</div>
+    </div></section>` : `<section class="bloco" id="cliente"><div class="secao chamada-zap">
+      <div><h2>Já é cliente?</h2><p>Para marcar, remarcar ou tirar dúvidas sobre as suas sessões, fale com a gente pelo WhatsApp. Respondemos no horário de atendimento.</p></div>
+      ${c.whatsapp ? `<a class="btn primario" href="${esc(zapLink("Olá! Já sou cliente e gostaria de agendar minha próxima sessão."))}" target="_blank" rel="noopener">Marcar pelo WhatsApp</a>` : c.telefone ? `<a class="btn primario" href="tel:${esc(soDig(c.telefone))}">Ligar para a clínica</a>` : ""}
     </div></section>`}
 
-    <section class="bloco alt" id="duvidas"><div class="secao">
-      <div class="cabeca"><div><h2>Dúvidas frequentes</h2></div></div>
+    <section class="bloco" id="duvidas"><div class="secao duvidas-grade">
+      <h2>Dúvidas frequentes</h2>
       <div class="duvidas">
         <details><summary>A depilação a laser é definitiva?</summary><p>O laser reduz os pelos de forma progressiva e duradoura, mas o resultado varia de pessoa para pessoa. Pelos muito claros, finos, grisalhos ou ruivos respondem menos, e alterações hormonais podem fazer pelos novos crescerem. Por isso não prometemos eliminação de 100% dos pelos, e algumas pessoas precisam de sessões de manutenção.</p></details>
         <details><summary>Quem não pode fazer?</summary><p>A profissional avalia antes da primeira sessão. Em geral o procedimento é adiado ou não é indicado durante a gravidez, com pele bronzeada ou queimada de sol, com uso de isotretinoína (Roacutan) ou de remédios que deixam a pele sensível ao sol, e em algumas doenças de pele. Se houver contraindicação, você escolhe entre reembolso integral ou crédito.</p></details>
@@ -197,27 +253,49 @@
     </div></section>
 
     <section class="bloco" id="contato"><div class="secao">
-      <div class="cabeca"><div><h2>Contato e endereço</h2><p>Clínica de depilação a laser em ${C.google?.bairro ? `${esc(C.google.bairro)}, ` : ""}Brasília-DF, com atendimento por hora marcada.</p></div></div>
+      <div class="cabeca"><h2>Onde estamos</h2><p>Clínica de depilação a laser em ${bairro ? `${esc(bairro)}, ` : ""}Brasília-DF. Atendimento com hora marcada.</p></div>
       <div class="contato">
-        <div class="cartao"><dl>
-          ${c.endereco ? `<div><dt>Endereço</dt><dd>${esc(c.endereco)}<br><a href="${esc(c.mapa || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.endereco)}`)}" target="_blank" rel="noopener">Ver no mapa</a></dd></div>` : ""}
+        <dl>
+          ${c.endereco ? `<div><dt>Endereço</dt><dd>${esc(c.endereco)}<br><a href="${esc(c.mapa || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(c.endereco)}`)}" target="_blank" rel="noopener">Abrir no mapa</a></dd></div>` : ""}
           ${c.whatsapp ? `<div><dt>WhatsApp</dt><dd><a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">${esc(c.whatsapp)}</a></dd></div>` : ""}
           ${c.telefone ? `<div><dt>Telefone</dt><dd><a href="tel:${esc(soDig(c.telefone))}">${esc(c.telefone)}</a></dd></div>` : ""}
           ${c.email ? `<div><dt>E-mail</dt><dd><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></dd></div>` : ""}
           ${C.google?.perfil || C.google?.avaliar ? `<div><dt>Google</dt><dd>${C.google.perfil ? `<a href="${esc(C.google.perfil)}" target="_blank" rel="noopener">Ver no Google</a>` : ""}${C.google.perfil && C.google.avaliar ? " · " : ""}${C.google.avaliar ? `<a href="${esc(C.google.avaliar)}" target="_blank" rel="noopener">Avaliar a clínica</a>` : ""}</dd></div>` : ""}
           ${c.instagram ? `<div><dt>Instagram</dt><dd><a href="https://instagram.com/${esc(c.instagram.replace(/^@/, ""))}" target="_blank" rel="noopener">@${esc(c.instagram.replace(/^@/, ""))}</a></dd></div>` : ""}
           ${C.sobre ? `<div><dt>Sobre nós</dt><dd>${esc(C.sobre)}</dd></div>` : ""}
-        </dl></div>
-        <div class="cartao"><h3>Horário de atendimento</h3>
-          <table class="horarios"><tbody>${C.horarios.map((h) => `<tr class="${h.dia === hoje ? "hoje" : ""}"><td>${DIAS[h.dia]}</td><td>${h.aberto ? `${h.ini} às ${h.fim}` : "Fechado"}</td></tr>`).join("")}</tbody></table>
+        </dl>
+        <div><h3>Horário</h3>
+          <table class="horarios"><tbody>${C.horarios.map((h) => `<tr class="${h.dia === hoje ? "hoje" : ""}"><td>${DIAS[h.dia]}${h.dia === hoje ? " (hoje)" : ""}</td><td>${h.aberto ? `${h.ini} às ${h.fim}` : "Fechado"}</td></tr>`).join("")}</tbody></table>
         </div>
       </div>
     </div></section>`;
-    const busca = $("#buscaArea");
-    if (busca) busca.addEventListener("input", () => { const q = busca.value.trim().toLowerCase(); document.querySelectorAll("#listaAreas .area").forEach((el) => { el.hidden = q && !el.dataset.nome.includes(q); }); });
+    listaFiltravel($("#listaPacotes"), $("#buscaPacote"), $("#maisPacotes"), $("#semPacote"), document.querySelectorAll("button[data-grupo]"));
+    listaFiltravel($("#listaAreas"), $("#buscaArea"), $("#maisAreas"), $("#semArea"), []);
     marcarBotoes();
     if (online()) clienteEntrar();
     if (location.hash) setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 50);
+  }
+
+  // Lista de preços com abas, busca e "Mostrar mais": a busca procura em todas as abas.
+  function listaFiltravel(lista, busca, mais, vazio, abas) {
+    if (!lista) return;
+    let grupo = abas[0]?.dataset.grupo || null; let aberta = false;
+    const aplicar = () => {
+      const q = (busca?.value || "").trim().toLowerCase();
+      const linhasL = [...lista.children];
+      const casam = linhasL.filter((li) => (q ? li.dataset.nome.includes(q) : !grupo || li.dataset.grupo === grupo));
+      linhasL.forEach((li) => { li.hidden = true; });
+      casam.forEach((li, i) => { li.hidden = !q && !aberta && i >= VISIVEIS; });
+      abas.forEach((b) => b.setAttribute("aria-pressed", String(!q && b.dataset.grupo === grupo)));
+      lista.classList.toggle("buscando", !!q);
+      const sobra = q || aberta ? 0 : Math.max(0, casam.length - VISIVEIS);
+      mais.hidden = !sobra; mais.textContent = `Mostrar mais ${sobra}`;
+      if (vazio) vazio.hidden = casam.length > 0;
+    };
+    abas.forEach((b) => { b.onclick = () => { grupo = b.dataset.grupo; aberta = false; if (busca) busca.value = ""; aplicar(); }; });
+    if (busca) busca.addEventListener("input", aplicar);
+    mais.onclick = () => { aberta = true; aplicar(); };
+    aplicar();
   }
 
   // ---------- Carrinho ----------
