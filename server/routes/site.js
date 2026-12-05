@@ -244,7 +244,7 @@ export default async function rotasSite(app, ctx) {
     await store.gravar('pedidosDireitos', id, () => doc, { usuario: SISTEMA, ip: req.ip, acao: 'pedido da cliente pelo site' });
     // Promoções: o "não quero mais" vale na hora, sem esperar a equipe.
     if (tipo === 'revogar' && cli) {
-      await store.gravar('clientes', cli.id, (a) => ({ ...a, consentimentos: { ...(a.consentimentos || {}), marketing: { aceito: false, em: doc.criadoEm, versao: VERSAO_POLITICAS, origem: 'site (revogação)' } } }), { usuario: SISTEMA, ip: req.ip, acao: 'revogou promoções pelo site' });
+      await store.gravar('clientes', cli.id, (a) => ({ ...a, tags: { ...(a.tags && typeof a.tags === 'object' ? a.tags : {}), semPromo: true }, consentimentos: { ...(a.consentimentos || {}), marketing: { aceito: false, em: doc.criadoEm, versao: VERSAO_POLITICAS, origem: 'site (revogação)' } } }), { usuario: SISTEMA, ip: req.ip, acao: 'revogou promoções pelo site' });
     }
     const titulo = `${lgpd ? 'LGPD' : 'Cancelamento'}: ${doc.tipoNome} · ${nome} (${protocolo})`;
     const desc = [

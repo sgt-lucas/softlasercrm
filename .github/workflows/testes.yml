@@ -24,6 +24,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Auditoria de dependências: falha se alguma biblioteca tiver vulnerabilidade alta ou crítica conhecida.
+      - name: Auditoria de dependências
+        run: npm audit --omit=dev --audit-level=high
       - name: Testes (banco embutido)
         run: npm test
       # Cada arquivo de teste começa do zero (cria a administração), então usa um banco vazio próprio.

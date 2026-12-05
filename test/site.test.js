@@ -282,6 +282,7 @@ test('site jurídico: canal da cliente cria protocolo, missão para a administra
   assert.equal(p.status, 'novo'); assert.ok(p.clienteId);
   const cli = (await dados('clientes')).find((x) => x.id === p.clienteId);
   assert.equal(cli.consentimentos.marketing.aceito, false);
+  assert.equal(cli.tags.semPromo, true, 'sai das campanhas de promoção');
   const m = (await dados('missoes')).find((x) => x.titulo.includes(r.json().protocolo));
   assert.ok(m, 'missão criada'); assert.equal(m.resp, 'adm1');
   const arrep = await pub('POST', '/api/publico/site/solicitacao', { tipo: 'arrependimento', nome: 'Bia Adulta', email: 'bia@ex.com' });

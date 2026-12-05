@@ -22,7 +22,9 @@ export function perfilPublico(u, config) {
   };
 }
 
-export default async function rotasAuth(app, { db, cfg, store, segredos }) {
+export default async function rotasAuth(app, { db, cfg, store, segredos, avisos }) {
+  // Monitoramento: login bloqueado por 5 erros seguidos avisa a administração (possível tentativa de invasão).
+  const avisarBloqueio = (u, ip, motivo) => avisos?.notificar({ papeis: ['admin'] }, { titulo: 'Login bloqueado por tentativas', corpo: `${u.nome} (${u.login}): 5 ${motivo} seguidos. IP ${ip}. Se não foi a pessoa, troque a senha dela.`, url: '/sistema#config', tag: 'seguranca' });
   const limiteLogin = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
 
   app.get('/api/estado', async () => {
@@ -71,6 +73,7 @@ export default async function rotasAuth(app, { db, cfg, store, segredos }) {
       await db.query('update usuarios set falhas = $1, bloqueado_ate = $2 where id = $3',
         [falhas >= 5 ? 0 : falhas, falhas >= 5 ? new Date(Date.now() + 15 * 60e3) : null, u.id]);
       await store.registrar({ usuario: u, acao: 'errou a senha', ip: req.ip });
+      if (falhas >= 5) { await store.registrar({ usuario: u, acao: 'login bloqueado por 15 minutos (5 senhas erradas)', ip: req.ip }); avisarBloqueio(u, req.ip, 'senhas erradas'); }
       return negar();
     }
     if (!u.ativo || !papelDoUsuario(u, store.config())) {
@@ -86,6 +89,7 @@ export default async function rotasAuth(app, { db, cfg, store, segredos }) {
         await db.query('update usuarios set falhas = $1, bloqueado_ate = $2 where id = $3',
           [falhas >= 5 ? 0 : falhas, falhas >= 5 ? new Date(Date.now() + 15 * 60e3) : null, u.id]);
         await store.registrar({ usuario: u, acao: 'errou o código de 2 etapas', ip: req.ip });
+        if (falhas >= 5) avisarBloqueio(u, req.ip, 'códigos de 2 etapas errados');
         return reply.code(401).send({ erro: 'Código incorreto ou vencido. Confira o código atual no aplicativo.', precisaCodigo: true });
       }
     }

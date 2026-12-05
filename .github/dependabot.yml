@@ -1,0 +1,14 @@
+# Gestão de vulnerabilidades: o GitHub abre um PR sozinho quando sai correção de segurança
+# ou versão nova das bibliotecas usadas pelo sistema (toda segunda-feira).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

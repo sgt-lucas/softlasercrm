@@ -107,3 +107,71 @@ Sem login, sem alterar nada: `/admin`, `/.env`, `/.git/config`, `/package.json`,
 3. Cadastrar o monitor gratuito (UptimeRobot) em `/api/saude`.
 4. Ligar a cópia externa (R2/B2) ou baixar uma cópia por semana.
 5. Conferir no painel do Mercado Pago que a "assinatura secreta" do webhook está salva no sistema (Configurações > Integrações).
+
+## Auditoria de conformidade de 05/12/2026 (40 requisitos)
+
+Revisão do site e do sistema contra a lista de 40 requisitos (segurança, LGPD, Código de Defesa do Consumidor e Marco Civil). Legenda igual à de cima.
+
+| # | Requisito | Situação | Como está |
+|---|-----------|----------|-----------|
+| 1 | Autenticação segura | OK | Login no servidor, scrypt, bloqueio após 5 erros, 2 etapas (TOTP). Novo: aviso no Painel para a administração que ainda não ligou as 2 etapas. |
+| 2 | Controle de acesso | OK | Perfis com permissão por módulo conferida no servidor; dados de saúde só com o módulo anamnese; pedidos das clientes só para quem tem Configurações. |
+| 3 | Criptografia de dados | OK | HTTPS, AES-256-GCM nas credenciais, banco do Render cifrado em disco. |
+| 4 | HTTPS / TLS | OK | HSTS de 1 ano, http redireciona para https. |
+| 5 | Hashing de senhas | OK | scrypt com sal, comparação em tempo constante. |
+| 6 | SQL injection | OK | Consultas com parâmetros. |
+| 7 | XSS / CSRF | OK | Tudo escapado, CSP sem scripts de fora (exceto Meta/Google só após consentimento), cabeçalho anti-CSRF, cookie SameSite=Strict. |
+| 8 | Rate limiting | OK | Geral 600/min e por rota (login 10/min, compra 10/min, pedidos das clientes 5/min). |
+| 9 | Proteção de APIs | OK | Login obrigatório na API, webhooks com assinatura e reconsulta ao Mercado Pago. |
+| 10 | Auditoria de dependências | CORRIGIDO | `npm audit` achou 3 vulnerabilidades (2 moderadas, 1 baixa) em bibliotecas indiretas; corrigidas. O teste automático agora roda `npm audit` e falha com vulnerabilidade alta. |
+| 11 | Política de privacidade | CORRIGIDO | Reescrita (ver PR #29). |
+| 12 | Bases legais | CORRIGIDO | Tabela finalidade × base legal na política. |
+| 13 | Minimização de dados | OK | Compra pede só o necessário; formulário apagado do navegador após o pedido. |
+| 14 | Finalidades documentadas | CORRIGIDO | Na política de privacidade e no registro abaixo. |
+| 15 | Gestão de consentimento | CORRIGIDO | Aceite dos termos e promoções gravados com data e versão; "não quero promoções" pelo site marca a etiqueta *Não quer promoções* e tira a cliente das campanhas. |
+| 16 | Política de cookies | CORRIGIDO | Página /cookies e aviso com aceitar/recusar. |
+| 17 | Direitos dos titulares | CORRIGIDO | Formulário com protocolo, prazo de 15 dias, missão e aba Pedidos das clientes; exportar dados na ficha. |
+| 18 | Exclusão de dados | OK + CORRIGIDO | Anonimizar na ficha; agora também limpa os pedidos do site. |
+| 19 | Retenção de dados | CORRIGIDO | Configurações > Segurança > Retenção: lista quem passou de 5 anos sem atendimento e anonimiza em lote (com cópia antes). |
+| 20 | Contratos com operadores | AÇÃO DO LUCAS | Render, Mercado Pago, Brevo, Meta e Anthropic têm termos de tratamento de dados (DPA) próprios; confirme que as contas da clínica aceitaram esses termos e guarde uma cópia. |
+| 21 | Termos de uso | CORRIGIDO + AÇÃO DO LUCAS | Site: termos de uso e compra. Equipe: incluir cláusula de confidencialidade e LGPD no contrato de trabalho de quem usa o sistema. |
+| 22 | Transparência de preços | CORRIGIDO | Preço à vista e total a prazo visíveis antes do pagamento. |
+| 23 | Cobranças transparentes | OK | Resumo antes de pagar, recibo por e-mail, nota fiscal. |
+| 24 | Cancelamento de assinaturas | OK | Cartão recorrente é cancelado pelo sistema (Vendas); a cliente pede pelo formulário de cancelamento ou WhatsApp. |
+| 25 | Política de reembolso | CORRIGIDO | Página /cancelamento, regras editáveis. |
+| 26 | Identificação do fornecedor | OK | Razão social, CNPJ e endereço no rodapé. |
+| 27 | Publicidade transparente | CORRIGIDO | Sem promessa de resultado; fotos ilustrativas. |
+| 28 | Depoimentos autênticos | OK | Site sem depoimentos; pedido de avaliação no Google vai para todas, sem filtro nem brinde. |
+| 29 | Licenças de uso | OK + AÇÃO DO LUCAS | Bibliotecas com licenças livres (MIT, ISC, BSD, Apache, MPL usada sem alteração); fontes SIL OFL. Falta confirmar a licença das fotos do site. |
+| 30 | Transparência sobre IA | CORRIGIDO | O robô do WhatsApp agora se apresenta como atendimento automático e oferece falar com a equipe; a política de privacidade cita o uso de IA. |
+| 31 | Backups automatizados | OK + AÇÃO DO LUCAS | Cópia diária; falta ligar a cópia externa (R2/B2). |
+| 32 | Logs seguros | OK | Histórico só para a administração, sem senhas nem tokens; IP real. |
+| 33 | Monitoramento de ameaças | CORRIGIDO + AÇÃO DO LUCAS | Novo: login bloqueado por tentativas avisa a administração no celular. Falta o UptimeRobot em /api/saude. |
+| 34 | Resposta a incidentes | CORRIGIDO | Plano abaixo. |
+| 35 | Notificação de incidentes | CORRIGIDO | Plano abaixo (ANPD e titulares em até 3 dias úteis). |
+| 36 | Testes de segurança | OK | 101 testes automáticos a cada atualização (permissões, CSRF, limites, valores, XSS) + testes "como um estranho" em produção (02/12). |
+| 37 | Revisão de código | OK | Toda mudança entra por PR com testes automáticos antes de ir para a main. |
+| 38 | Privilégios administrativos | OK + AÇÃO DO LUCAS | Só a administração cria logins e muda permissões; ações registradas. Ligar as 2 etapas no login de administração. |
+| 39 | Gestão de vulnerabilidades | CORRIGIDO | Dependabot ligado (`.github/dependabot.yml`): o GitHub abre PR sozinho com as correções de segurança. |
+| 40 | Auditoria de conformidade | Feita | Este documento e o PR #29. Repetir a cada 6 meses ou quando entrar uma função nova que use dados pessoais. |
+
+### Registro das operações de tratamento (LGPD, art. 37)
+
+| Dados | Finalidade | Base legal | Guarda | Quem recebe |
+|-------|-----------|-----------|--------|-------------|
+| Cadastro (nome, CPF, nascimento, contatos, endereço) | Atendimento, agenda, cobrança | Execução de contrato | 5 anos após o último atendimento | Mercado Pago, Brevo, Meta (WhatsApp) |
+| Vendas, pagamentos, notas | Contabilidade e fiscal | Obrigação legal | 5 anos | Receita / Sefin Nacional, contador |
+| Anamnese, prontuário, sessões | Atender com segurança | Tutela da saúde, obrigação legal | Até 20 anos | Ninguém de fora |
+| Fotos de antes e depois | Acompanhar o resultado | Consentimento por escrito | Até a cliente pedir a exclusão | Ninguém de fora |
+| Conversas do WhatsApp | Atendimento | Execução de contrato | Enquanto for cliente | Meta, Anthropic (se o robô estiver ligado) |
+| Promoções | Marketing | Consentimento | Até retirar | Meta (WhatsApp), Brevo |
+| IP e registros de acesso | Segurança e Marco Civil | Obrigação legal / legítimo interesse | 6 meses ou mais | Ninguém de fora |
+| Medição (Pixel, Analytics, UTM) | Anúncios e visitas | Consentimento (cookies) | Até retirar | Meta, Google (se configurados) |
+
+### Plano de resposta a incidentes de segurança
+
+1. **Conter (na hora):** trocar a senha afetada (Equipe > Nova senha), gerar novo token do Mercado Pago, desligar a integração atingida. Se o sistema foi alterado, fazer Rollback no Render.
+2. **Apurar (no mesmo dia):** ver Configurações > Segurança > Histórico (quem, quando, de qual IP) e os registros do Render. Anotar o que vazou, de quantas clientes e desde quando.
+3. **Avisar (até 3 dias úteis):** se o incidente puder causar risco ou dano relevante às clientes (ex.: dados de saúde, CPF, contatos de muitas pessoas), comunicar a ANPD pelo formulário em gov.br/anpd e avisar as clientes atingidas, em linguagem simples, dizendo o que aconteceu, quais dados e o que fazer (Resolução CD/ANPD nº 15/2024).
+4. **Registrar:** guardar por 5 anos um relatório do incidente (o que houve, medidas tomadas), mesmo quando não precisar comunicar.
+5. **Corrigir:** abrir PR com a correção e repetir esta auditoria no ponto afetado.
