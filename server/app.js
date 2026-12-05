@@ -50,6 +50,13 @@ export async function criarApp(cfg) {
   const db = await abrirBanco(cfg);
   const store = criarStore(db);
   await store.carregarConfig();
+  // Troca única de 05/12/2026: a frase antiga do topo do site prometia "resultado de verdade"
+  // (propaganda de saúde não pode prometer resultado). Só troca se ainda estiver exatamente o texto antigo.
+  const FRASE_ANTIGA = 'Depilação a laser com tecnologia de ponta, conforto e resultado de verdade. Mais liberdade para sua pele.';
+  if (store.config().site?.frase === FRASE_ANTIGA) {
+    await store.gravar('config', 'clinica', (c) => ({ ...c, site: { ...c.site, frase: 'Depilação a laser com tecnologia de ponta, conforto e acompanhamento profissional em cada sessão.' } }), { acao: 'alterou' })
+      .catch((e) => console.error('frase do site', e?.message || e));
+  }
 
   // Servidor na internet sem código de instalação definido: gera um e mostra no registro (log)
   // enquanto ninguém configurou o sistema. Assim só quem tem acesso ao painel da hospedagem cria a administração.
