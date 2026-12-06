@@ -28,6 +28,7 @@ const DIAS_LD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday
 const DIAS_PT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const BRL = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const jsonSeguro = (o) => JSON.stringify(o).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, '');
+const ICONE_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const INICIO = new Date().toISOString().slice(0, 10); // data da versão publicada (sitemap)
 
 export default async function rotasPaginas(app, ctx) {
@@ -37,7 +38,13 @@ export default async function rotasPaginas(app, ctx) {
 
   // Versão de cada arquivo do site no endereço (?v=...): o navegador guarda por 1 ano e baixa de novo só quando muda.
   const versao = (arq) => { try { return crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, 'public', arq))).digest('hex').slice(0, 10); } catch { return INICIO; } };
-  const modeloV = ['css/fontes.css', 'css/site.css', 'js/site.js'].reduce((h, arq) => h.replace(`"/${arq}"`, `"/${arq}?v=${versao(arq)}"`), modelo);
+  // fontes.css vai direto no HTML (é pequeno): o navegador já sabe quais fontes baixar sem esperar outro arquivo.
+  const fontesCss = (() => { try { return fs.readFileSync(path.join(ROOT, 'public', 'css', 'fontes.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, ''); } catch { return ''; } })();
+  const modeloV = ['css/site.css', 'js/site.js'].reduce((h, arq) => h.replace(`"/${arq}"`, `"/${arq}?v=${versao(arq)}"`), modelo)
+    .replace('<link rel="stylesheet" href="/css/fontes.css">', fontesCss ? `<style>${fontesCss}</style>` : '<link rel="stylesheet" href="/css/fontes.css">');
+  // Fontes usadas no topo da página: baixadas logo no início para o texto não "pular" quando elas chegam.
+  const PRELOAD_FONTES = ['montserrat', 'cormorant-garamond', 'cormorant-garamond-italic']
+    .map((f) => `<link rel="preload" as="font" type="font/woff2" href="/fontes/${f}.woff2" crossorigin>`).join('\n');
 
   // Dados estruturados (schema.org) para o Google: empresa local, endereço, horário, preços e perfis.
   function dadosEstruturados(url, d, s, nome, desc) {
@@ -80,11 +87,26 @@ export default async function rotasPaginas(app, ctx) {
   function conteudoInicial(d) {
     const b = d.google?.bairro || ''; const c = d.contato;
     const lista = (itens) => `<ul class="pre-lista">${itens.join('')}</ul>`;
+    // O topo (hero) precisa ser igual ao que o site.js desenha depois, senão a página "pula" (CLS).
+    const online = d.agendamentoOnline === true;
+    const zapNum = String(c.whatsapp || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+    const zap = zapNum ? `https://wa.me/55${zapNum}?text=${encodeURIComponent('Olá! Vim pelo site e gostaria de agendar uma sessão.')}` : '';
+    const maxParc = d.pacotes.some((p) => p.maxParcelas > 1) ? Math.max(...d.pacotes.map((p) => p.maxParcelas)) : 0;
+    const menorPreco = d.areas.length ? Math.min(...d.areas.map((a) => a.preco)) : 0;
     return `<section class="hero"><div class="foto" role="img" aria-label="Mulher com a pele lisa e luminosa"></div><div class="secao"><div class="texto">
         <span class="selo">Depilação a laser${b ? ` em ${esc(b)}` : ''} · Brasília-DF</span>
         <h1>Depilação a laser com a <em>delicadeza</em> que a sua pele merece.</h1>
         <p class="sub">${esc(d.frase)}</p>
-        <div class="acoes"><a class="btn dourado" href="#${d.pacotes.length ? 'pacotes' : 'areas'}">Ver pacotes e preços</a></div>
+        <div class="acoes">
+          <a class="btn dourado" href="#${d.pacotes.length ? 'pacotes' : 'areas'}">Ver pacotes e preços</a>
+          ${online ? '<a class="btn" href="#cliente">Já sou cliente: agendar</a>' : zap ? `<a class="btn" href="${esc(zap)}" target="_blank" rel="noopener">Agendar pelo WhatsApp</a>` : ''}
+        </div>
+        <div class="garantias">
+          <span>${ICONE_OK} Pagamento online seguro</span>
+          <span>${ICONE_OK} Pix ou cartão${maxParc > 1 ? ` em até ${maxParc}x` : ''}</span>
+          <span>${ICONE_OK} ${online ? 'Você escolhe o horário' : 'Agendamento fácil pelo WhatsApp'}</span>
+        </div>
+        ${menorPreco ? `<p class="parcela" style="margin-top:14px">Sessões avulsas a partir de ${BRL(menorPreco)}.</p>` : ''}
     </div></div></section>
     ${d.pacotes.length ? `<section class="bloco alt" id="pacotes"><div class="secao"><h2>Pacotes de depilação a laser</h2>${lista(d.pacotes.map((p) => `<li>${esc(p.nome)}: ${p.sessoes} sessões, ${BRL(p.precoVista)} à vista</li>`))}</div></section>` : ''}
     ${d.areas.length ? `<section class="bloco" id="areas"><div class="secao"><h2>Sessão avulsa por área</h2>${lista(d.areas.map((a) => `<li>${esc(a.nome)}: ${BRL(a.preco)}</li>`))}</div></section>` : ''}
@@ -124,6 +146,7 @@ export default async function rotasPaginas(app, ctx) {
       '<meta property="og:image:height" content="1333">',
       `<meta property="og:image:alt" content="${esc(`${nome}, depilação a laser em ${local(b)}`)}">`,
       '<meta name="twitter:card" content="summary_large_image">',
+      PRELOAD_FONTES,
       inicio ? '<link rel="preload" as="image" href="/marca/foto-rosto.webp" media="(min-width: 761px)" fetchpriority="high">' : '',
       inicio ? '<link rel="preload" as="image" href="/marca/foto-rosto-800.webp" media="(max-width: 760px)" fetchpriority="high">' : '',
       inicio && d ? `<script type="application/ld+json">${jsonSeguro(dadosEstruturados(url, d, s, nome, desc))}</script>` : '',
