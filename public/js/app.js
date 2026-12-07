@@ -892,6 +892,12 @@ function liSessao(a){const c=cli(a.clienteId);const al=alertas(c).filter(x=>x.s=
     <button class="btn sm ghost" data-act="openAg" data-id="${esc(a.id)}">Abrir</button></div></div>`}
 
 /* ----- Agenda ----- */
+// Sessões que se cruzam na mesma coluna ficam lado a lado (cada uma numa faixa), em vez de uma por cima da outra.
+// Conta a altura mínima do cartão: sessões curtas (5-10 min) ocupam mais espaço na tela do que o horário delas.
+function faixasAg(lista){const out={};const evs=lista.map(a=>{const s=toMin(a.hora);return{id:a.id,s,e:Math.max(s+(Number(a.duracao)||30),s+Math.ceil(24/PX))}}).sort((x,y)=>x.s-y.s||y.e-x.e);
+  let grupo=[],fim=-1,faixas=[];const fecha=()=>{grupo.forEach(g=>{out[g.id]={i:g.i,n:faixas.length}});grupo=[];faixas=[]};
+  for(const ev of evs){if(ev.s>=fim&&grupo.length)fecha();let i=faixas.findIndex(f=>f<=ev.s);if(i<0){i=faixas.length;faixas.push(0)}faixas[i]=ev.e;ev.i=i;grupo.push(ev);fim=Math.max(fim,ev.e)}
+  if(grupo.length)fecha();return out}
 V.agenda=function(){
   const d=S.agDate,mode=S.agMode;
   const profs=profsAgenda(),salas=S.config.salas;
@@ -910,9 +916,10 @@ V.agenda=function(){
   const nowM=new Date().getHours()*60+new Date().getMinutes();
   const colHtml=cols.map(c=>{
     let slots="";for(let m=DAY_START;m<DAY_END;m+=PASSO_AG){slots+=`<div class="ag-slot ${m%60?(m%30?"q":"half"):""}" style="top:${(m-DAY_START)*PX}px;height:${PASSO_AG*PX}px" data-act="newAg" data-date="${c.date}" data-hora="${fromMin(m)}" ${mode==="dia"&&S.agGroup==="prof"&&c.key&&c.key!=="_none"?`data-prof="${esc(c.key)}"`:""} ${mode==="dia"&&S.agGroup==="sala"&&c.key?`data-sala="${esc(c.key)}"`:""} ${mode==="semana"&&S.agProf?`data-prof="${esc(S.agProf)}"`:""} title="Agendar às ${fromMin(m)}"></div>`}
-    const evs=dayAgs.filter(a=>a.data===c.date&&a.status!=="cancelado"&&c.filter(a)).map(a=>{const cl=cli(a.clienteId);const p=prof(a.profissionalId);
+    const doCol=dayAgs.filter(a=>a.data===c.date&&a.status!=="cancelado"&&c.filter(a));const fx=faixasAg(doCol);c.faixas=Math.max(1,...Object.values(fx).map(f=>f.n));
+    const evs=doCol.map(a=>{const cl=cli(a.clienteId);const p=prof(a.profissionalId);const f=fx[a.id]||{i:0,n:1};const pos=f.n>1?`;left:calc(${(f.i/f.n*100).toFixed(3)}% + 2px);right:auto;width:calc(${(100/f.n).toFixed(3)}% - 4px)`:"";
       const top=(toMin(a.hora)-DAY_START)*PX,h=Math.max(22,(Number(a.duracao)||30)*PX-2);const conf=conflitos(a).length>0;
-      return `<div class="ev ${esc(a.status)} ${conf?"conflito":""}" style="--evc:${esc(p?.cor||"#0D7A72")};top:${top}px;height:${h}px" data-act="openAg" data-id="${esc(a.id)}" title="${esc(a.hora+" "+(cl?.nome||"")+" · "+agDesc(a))}">
+      return `<div class="ev ${esc(a.status)} ${conf?"conflito":""}" style="--evc:${esc(p?.cor||"#0D7A72")};top:${top}px;height:${h}px${pos}" data-act="openAg" data-id="${esc(a.id)}" title="${esc(a.hora+" "+(cl?.nome||"")+" · "+agDesc(a))}">
         <span class="st ${esc(a.status)}"></span><b>${esc(a.hora)} ${esc(cl?.nome||"Cliente removida")}${tagIcones(cl,a)}</b>${h>34?`<small>${esc(agDesc(a))}</small>`:""}${h>50?`<small>${esc(mode==="semana"?(p?.nome||""):(S.agGroup==="sala"?(p?.nome||""):(sala(a.salaId)?.nome||"")))}</small>`:""}</div>`}).join("");
     let off="";
     const offBox=(a,z)=>{a=Math.max(DAY_START,a);z=Math.min(DAY_END,z);return z>a?`<div class="ag-off" style="top:${(a-DAY_START)*PX}px;height:${(z-a)*PX}px"></div>`:""};
@@ -935,7 +942,7 @@ V.agenda=function(){
     <select id="agProfSel" style="width:auto" aria-label="Filtrar profissional"><option value="">Todas as profissionais</option>${profs.map(p=>`<option value="${esc(p.id)}" ${S.agProf===p.id?"selected":""}>${esc(p.nome)}</option>`).join("")}</select>
   </div>
   <div class="ag-wrap" style="max-height:72vh">
-    <div class="ag-grid" style="grid-template-columns:56px repeat(${cols.length},minmax(${colMin}px,1fr))">
+    <div class="ag-grid" style="grid-template-columns:56px ${cols.map(c=>{const n=Math.min(c.faixas||1,4);return `minmax(${colMin*(n>1?Math.min(n,3)*.75:1)}px,${n}fr)`}).join(" ")}">
       <div class="ag-head"><div></div>${cols.map(c=>`<div class="${c.today?"today":""}">${c.color?`<span class="dot" style="background:${esc(c.color)}"></span>`:""}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-transform:capitalize">${esc(c.name)}</span></div>`).join("")}</div>
       <div class="ag-times" style="height:${H}px">${times.join("")}</div>${colHtml}
     </div>
@@ -1379,9 +1386,10 @@ function leadsFiltrados(){const q=S.comQ.trim().toLowerCase();const lim=S.ldPer=
 V.comercial=function(){const t=today();const per=S.comPer;const mes=mesAtual();
   const leadsMes=S.leads.filter(l=>(l.criadoEm||"").startsWith(mes));const convMes=S.leads.filter(l=>(l.convertidoEm||"").startsWith(mes));
   const vend=vendasDe("mes");const tot=vend.reduce((s,p)=>s+(+p.valor||0),0);
-  if(S.comTab==="vendas")S.comTab="funil";const tabs=[["funil","Funil de leads"],["lista","Lista de leads"],["orcamentos","Orçamentos"],["indicadores","Indicadores"]];
+  if(S.comTab==="vendas")S.comTab="funil";const tabs=[["funil","Funil de leads"],["lista","Lista de leads"],["orcamentos","Orçamentos"],["indicadores","Indicadores"],...(XT&&XT.viewCupons?[["cupons","Cupons do site"]]:[])];
   let body="";
-  if(S.comTab==="funil"){const q=S.comQ.trim().toLowerCase();
+  if(S.comTab==="cupons"&&XT&&XT.viewCupons){body=XT.viewCupons();}
+  else if(S.comTab==="funil"){const q=S.comQ.trim().toLowerCase();
     const ls=S.leads.filter(l=>(!S.comResp||l.responsavelId===S.comResp)&&(!q||(l.nome||"").toLowerCase().includes(q)||digits(l.tel).includes(digits(q)||"x")));
     body=`<div class="row" style="margin-bottom:12px"><input type="search" id="comQ" placeholder="Buscar lead" value="${esc(S.comQ)}" style="max-width:260px"><select id="comResp" style="width:auto" aria-label="Responsável"><option value="">Todas as responsáveis</option>${equipeVendas().map(x=>opt(x.id,x.nome,S.comResp===x.id)).join("")}</select></div>
     ${loading("leads")?`<div class="empty">Carregando…</div>`:!S.leads.length?`<div class="card empty"><b>Nenhum lead ainda</b>Cadastre quem chamou no Instagram ou WhatsApp para acompanhar até a venda.</div>`:

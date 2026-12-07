@@ -537,5 +537,95 @@ Object.assign(A, {
   cnpjBuscar: (d, e) => { const f = e.target.closest("form"); if (f) buscarCnpj(f); },
 });
 
-return { viewMissoes, cardPainel, cardGoogle, badge, contaExtras, viewConciliacao, cardsIntegracoes, botaoMaquininha };
+/* ---------- Cupons do site (Comercial → Cupons) ----------
+   Tudo passa por /api/cupons: o servidor confere quem pode criar/alterar e calcula o desconto. */
+const APLICA_TXT = { tudo: "Pacotes e sessões avulsas", pacotes: "Só pacotes", areas: "Só sessões avulsas" };
+const descCupom = (c) => (c.tipo === "pct" ? `${String(c.valor).replace(".", ",")}%${c.descontoMax > 0 ? ` (até ${BRL(c.descontoMax)})` : ""}` : BRL(c.valor));
+function situacaoCupom(c) {
+  const h = today(); const usados = (c.usos || []).length;
+  if (c.ativo === false) return ["Pausado", "cancelado"];
+  if (c.fim && c.fim < h) return ["Vencido", "vencido"];
+  if (c.inicio && c.inicio > h) return ["Agendado", "agendado"];
+  if (c.limiteTotal > 0 && usados + (c.aguardando || 0) >= c.limiteTotal) return ["Esgotado", "atencao"];
+  return ["Ativo", "realizado"];
+}
+function carregarCupons(forcar) {
+  if (forcar) { S._cupons = null; S._cCupons = false; }
+  if (!S._cupons && !S._cCupons) { S._cCupons = true; api("GET", "/api/cupons").then((r) => { S._cupons = r; render(); }).catch((e) => { S._cupons = { erro: e.userMessage || "Não foi possível carregar os cupons." }; render(); }); }
+  return S._cupons;
+}
+function viewCupons() {
+  const r = carregarCupons();
+  if (!r) return `<div class="empty">Carregando os cupons…</div>`;
+  if (r.erro) return `<div class="note warn">${esc(r.erro)}</div>`;
+  const ls = [...r.cupons].sort((a, b) => (b.criadoEm || "").localeCompare(a.criadoEm || ""));
+  const usos = ls.reduce((n, c) => n + (c.usos || []).length, 0);
+  const descontos = ls.reduce((n, c) => n + (c.usos || []).reduce((m, u) => m + (+u.desconto || 0), 0), 0);
+  return `<div class="row" style="margin-bottom:12px"><p class="muted grow" style="margin:0">Cupons que a cliente digita no carrinho do site. O uso só conta depois do pagamento aprovado; compras aguardando pagamento já ocupam a vaga. ${usos} uso${usos === 1 ? "" : "s"} no total, ${BRL(descontos)} em descontos.</p>
+    ${r.podeGerir ? `<button class="btn primary" data-act="cupomNovo">Novo cupom</button>` : ""}</div>
+  ${ls.length ? `<div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Desconto</th><th>Vale para</th><th>Validade</th><th class="num">Usos</th><th>Situação</th><th></th></tr></thead><tbody>
+    ${ls.map((c) => { const [st, cls] = situacaoCupom(c); const u = (c.usos || []).length;
+      return `<tr class="click" data-act="cupomVer" data-id="${esc(c.id)}"><td><b>${esc(c.codigo)}</b>${c.descricao ? `<br><small class="muted">${esc(c.descricao)}</small>` : ""}</td><td>${esc(descCupom(c))}${c.minimo > 0 ? `<br><small class="muted">mínimo ${BRL(c.minimo)}</small>` : ""}</td>
+        <td>${esc(APLICA_TXT[c.aplicaA] || "")}${c.soVista ? "<br><small class=\"muted\">só à vista</small>" : ""}</td><td>${c.inicio || c.fim ? `${c.inicio ? esc(fmtDate(c.inicio)) : "já"} até ${c.fim ? esc(fmtDate(c.fim)) : "sem fim"}` : "Sem prazo"}</td>
+        <td class="num">${u}${c.limiteTotal > 0 ? ` de ${c.limiteTotal}` : ""}${c.aguardando ? `<br><small class="muted">+${c.aguardando} aguardando</small>` : ""}</td><td><span class="pill ${cls}">${st}</span></td>
+        <td>${r.podeGerir ? `<button class="btn sm" data-act="cupomEditar" data-id="${esc(c.id)}">Editar</button>` : ""}</td></tr>`; }).join("")}
+  </tbody></table></div>` : `<div class="empty"><b>Nenhum cupom ainda</b>${r.podeGerir ? "Crie o primeiro em “Novo cupom”." : "A administração cria os cupons."}</div>`}`;
+}
+const cupomDe = (id) => (S._cupons?.cupons || []).find((c) => c.id === id);
+function cupomModal(c) {
+  const ed = !!c; c = c || { tipo: "pct", ativo: true, limitePorCliente: 1, aplicaA: "tudo" };
+  const usado = ed && (c.usos || []).length > 0;
+  openModal({
+    title: ed ? `Cupom ${c.codigo}` : "Novo cupom",
+    body: `<div class="fgrid">
+      ${fld("cp_codigo", "Código que a cliente digita", `<div class="row" style="flex-wrap:nowrap"><input type="text" id="cp_codigo" name="codigo" value="${esc(c.codigo || "")}" maxlength="30" autocomplete="off" style="text-transform:uppercase" ${usado ? "readonly" : "required"}>${usado ? "" : `<button type="button" class="btn sm" data-act="cupomGerar">Gerar</button>`}</div>`)}
+      ${fld("cp_desc", "Descrição interna (opcional)", `<input type="text" id="cp_desc" name="descricao" value="${esc(c.descricao || "")}" maxlength="200" placeholder="ex.: campanha de Natal no Instagram">`)}
+    </div>
+    <div class="fgrid">
+      ${fld("cp_tipo", "Tipo de desconto", `<select id="cp_tipo" name="tipo">${opt("pct", "Porcentagem (%)", c.tipo !== "valor")}${opt("valor", "Valor fixo (R$)", c.tipo === "valor")}</select>`)}
+      ${fld("cp_valor", "Desconto", `<input type="number" id="cp_valor" name="valor" value="${esc(c.valor ?? "")}" min="1" step="0.01" required>`)}
+      ${fld("cp_max", "Teto do desconto em R$ (só %, 0 = sem teto)", `<input type="number" id="cp_max" name="descontoMax" value="${esc(c.descontoMax || 0)}" min="0" step="0.01">`)}
+      ${fld("cp_min", "Compra mínima em R$ (0 = sem mínimo)", `<input type="number" id="cp_min" name="minimo" value="${esc(c.minimo || 0)}" min="0" step="0.01">`)}
+    </div>
+    <div class="fgrid">
+      ${fld("cp_ini", "Vale a partir de", `<input type="date" id="cp_ini" name="inicio" value="${esc(c.inicio || "")}">`)}
+      ${fld("cp_fim", "Vale até", `<input type="date" id="cp_fim" name="fim" value="${esc(c.fim || "")}">`)}
+      ${fld("cp_lim", "Limite de usos no total (0 = sem limite)", `<input type="number" id="cp_lim" name="limiteTotal" value="${esc(c.limiteTotal || 0)}" min="0" step="1">`)}
+      ${fld("cp_lcli", "Usos por CPF (0 = sem limite)", `<input type="number" id="cp_lcli" name="limitePorCliente" value="${esc(c.limitePorCliente ?? 1)}" min="0" step="1">`)}
+    </div>
+    <div class="fgrid">
+      ${fld("cp_aplica", "Vale para", `<select id="cp_aplica" name="aplicaA">${Object.entries(APLICA_TXT).map(([k, l]) => opt(k, l, (c.aplicaA || "tudo") === k)).join("")}</select>`)}
+    </div>
+    <div class="checks"><label><input type="checkbox" name="soVista" ${c.soVista ? "checked" : ""}> Só para pagamento à vista (Pix ou cartão 1x)</label><label><input type="checkbox" name="ativo" ${c.ativo !== false ? "checked" : ""}> Cupom ativo (desmarque para pausar)</label></div>
+    <p class="muted" style="font-size:.85rem">O desconto nunca deixa a compra abaixo de R$ 1,00. Prefira códigos difíceis de adivinhar (use “Gerar”); depois de 8 códigos errados, o site bloqueia a pessoa por 15 minutos.</p>
+    ${ed ? usosHtml(c) : ""}`,
+    left: ed && !usado && !(c.aguardando) ? `<button type="button" class="btn danger" data-act="cupomApagar" data-id="${esc(c.id)}">Apagar</button>` : "",
+    wide: true,
+    onSubmit: async (fd, form) => {
+      const o = {}; for (const el of form.elements) { if (!el.name) continue; o[el.name] = el.type === "checkbox" ? el.checked : el.value; }
+      o.codigo = String(o.codigo || "").trim().toUpperCase();
+      try { await api(ed ? "PUT" : "POST", ed ? `/api/cupons/${encodeURIComponent(c.id)}` : "/api/cupons", o); toast(ed ? "Cupom salvo" : "Cupom criado"); carregarCupons(true); return true; }
+      catch (e) { toast(e.userMessage); return false; }
+    },
+  });
+}
+function usosHtml(c) {
+  const us = [...(c.usos || [])].reverse();
+  return `<div class="fsec"><h3>Quem usou (${us.length})</h3>${us.length ? `<div class="tbl-wrap"><table><thead><tr><th>Quando</th><th>Cliente</th><th class="num">Desconto</th><th class="num">Pagou</th></tr></thead><tbody>
+    ${us.map((u) => `<tr${u.clienteId ? ` class="click" data-act="openCli" data-id="${esc(u.clienteId)}"` : ""}><td>${esc(quando(u.em))}</td><td>${esc(cli(u.clienteId)?.nome || u.nome || "")}</td><td class="num">${BRL(u.desconto || 0)}</td><td class="num">${BRL(u.total || 0)}</td></tr>`).join("")}
+  </tbody></table></div>` : `<p class="muted">Ainda ninguém pagou com este cupom.</p>`}${c.aguardando ? `<p class="muted">${c.aguardando} compra${c.aguardando > 1 ? "s" : ""} aguardando pagamento com este cupom.</p>` : ""}</div>`;
+}
+function cupomVerModal(c) {
+  openModal({ title: `Cupom ${c.codigo}`, submit: "", wide: true,
+    body: `<dl class="dl"><div><dt>Desconto</dt><dd>${esc(descCupom(c))}</dd></div><div><dt>Vale para</dt><dd>${esc(APLICA_TXT[c.aplicaA] || "")}${c.soVista ? " · só à vista" : ""}</dd></div><div><dt>Validade</dt><dd>${c.inicio ? esc(fmtDate(c.inicio)) : "já"} até ${c.fim ? esc(fmtDate(c.fim)) : "sem fim"}</dd></div><div><dt>Limites</dt><dd>${c.limiteTotal > 0 ? `${c.limiteTotal} no total` : "sem limite total"} · ${c.limitePorCliente > 0 ? `${c.limitePorCliente} por CPF` : "sem limite por CPF"}</dd></div></dl>${usosHtml(c)}` });
+}
+Object.assign(A, {
+  cupomNovo: () => cupomModal(null),
+  cupomEditar: (d, e) => { e?.stopPropagation?.(); const c = cupomDe(d.id); if (c) cupomModal(c); },
+  cupomVer: (d) => { const c = cupomDe(d.id); if (!c) return; if (S._cupons.podeGerir) cupomModal(c); else cupomVerModal(c); },
+  cupomGerar: async () => { try { const r = await api("GET", "/api/cupons/gerar"); const el = document.getElementById("cp_codigo"); if (el) el.value = r.codigo; } catch (e) { toast(e.userMessage); } },
+  cupomApagar: async (d) => { if (!confirm("Apagar este cupom?")) return; try { await api("DELETE", `/api/cupons/${encodeURIComponent(d.id)}`, {}); toast("Cupom apagado"); closeModal(); carregarCupons(true); } catch (e) { toast(e.userMessage); } },
+});
+
+return { viewMissoes, cardPainel, cardGoogle, badge, contaExtras, viewConciliacao, cardsIntegracoes, botaoMaquininha, viewCupons };
 };

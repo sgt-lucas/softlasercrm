@@ -41,6 +41,7 @@ import rotasMeta from './meta.js';
 import rotasMpPoint, { criarMpPoint } from './mpPoint.js';
 import rotasConversas from './routes/conversas.js';
 import rotasAgentes from './routes/agentes.js';
+import rotasCupons from './cupons.js';
 import { criarAgentes } from './agentes.js';
 
 // Rotas da API que não exigem login.
@@ -194,6 +195,7 @@ export async function criarApp(cfg) {
   await app.register(rotasDados, ctx);
   await app.register(rotasIntegracoes, ctx);
   await app.register(async (sub) => rotasMercadoPago(sub, ctx));
+  await app.register(async (sub) => rotasCupons(sub, ctx));
   await app.register(async (sub) => rotasSite(sub, ctx));
   app.decorate('rodadaPedidosSite', () => ctx.site.rodada());
   await app.register(async (sub) => rotasNotas(sub, ctx));
