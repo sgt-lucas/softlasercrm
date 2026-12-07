@@ -66,7 +66,7 @@ export function idDps({ municipio, cnpj, serie, numero }) {
 }
 
 /**
- * Monta o XML da DPS (versão 1.01 do leiaute).
+ * Monta o XML da DPS (versão 1.02 no leiaute NT 009; 1.01 no anterior).
  * cfg: { ambiente, cnpj, im, municipio, opSimpNac (1 não optante, 2 MEI, 3 ME/EPP), regApTribSN, pTotTribSN, cTribNac, cNBS, serie }
  * nota: { numero, valor, descricao, tomador: { cpf, cnpj, nome, email } }
  */
@@ -88,8 +88,10 @@ export function montarDps(cfg, nota) {
   // Leiaute NT 009 (Reforma Tributária): produção restrita desde 20/10/2026 e produção desde 07/12/2026
   // (pacote XSD 20261124). Para voltar ao anterior em caso de emergência: cfg.leiaute = 'anterior'.
   // Nele, finNFSe vem logo após tpEmit e indDest (0 = o destinatário é o próprio tomador) logo após toma.
+  // Desde 07/12/2026 a Sefin só aceita versao="1.02" com o leiaute NT 009 (com 1.01 recusa E1235
+  // "TVerNFSe - The Pattern constraint failed"); conferido na produção restrita com o certificado real.
   const nt009 = cfg.leiaute ? cfg.leiaute === 'nt009' : !!amb.nt009;
-  const xml = `<DPS xmlns="${NS}" versao="1.01"><infDPS Id="${id}">`
+  const xml = `<DPS xmlns="${NS}" versao="${nt009 ? '1.02' : '1.01'}"><infDPS Id="${id}">`
     + `<tpAmb>${amb.tpAmb}</tpAmb><dhEmi>${dh}</dhEmi><verAplic>softlasercrm-1</verAplic>`
     + `<serie>${esc(String(cfg.serie || '1'))}</serie><nDPS>${Number(nota.numero)}</nDPS><dCompet>${dh.slice(0, 10)}</dCompet>`
     + `<tpEmit>1</tpEmit>${nt009 ? '<finNFSe>0</finNFSe>' : ''}<cLocEmi>${cfg.municipio}</cLocEmi>`
