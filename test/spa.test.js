@@ -81,6 +81,9 @@ test('resumo da venda: link público mostra só o necessário e expira ao gerar 
   assert.ok(txt.includes('Joana') && !txt.includes('Silva'), 'só o primeiro nome');
   assert.ok(!txt.includes('111.222') && !txt.includes('observação interna') && !txt.includes('61999998888'), 'sem CPF, telefone nem observações');
   assert.equal(j.itens[0].nome, 'Axilas 10x');
+  assert.equal(j.itens[0].valor, 1200, 'valor do item, como no resumo do sistema antigo');
+  assert.equal(j.emDia, true);
+  assert.equal(j.vendedor, '');
   assert.equal(j.parcelas[0].pago, true);
   const d = (await req('GET', '/api/dados', admin)).json();
   assert.ok(!JSON.stringify(d.colecoes.vendas.find((v) => v.id === 'vA')).includes(tk), 'o token não fica guardado, só o hash');

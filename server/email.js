@@ -79,8 +79,8 @@ ${p.forma ? `<tr><td style="padding:6px 0;color:#6b6b6b">Forma</td><td style="pa
     if (!emailOk(para)) return;
     const k = v.contrato || {};
     const texto = esc(k.texto || '').replace(/\n/g, '<br>');
-    const corpo = `<p>Olá, ${esc((c.nome || '').split(' ')[0])}! Segue a cópia do contrato que você assinou em ${dataBR(k.assinadoEm)}.</p>
-<div style="border:1px solid #e5e1d8;border-radius:8px;padding:14px;font-size:13px;line-height:1.5;max-height:none">${texto}</div>
+    const corpo = `<p>Olá, ${esc((c.nome || '').split(' ')[0])}! Segue a cópia do contrato${k.termo ? ' e do termo de ciência' : ''} que você assinou em ${dataBR(k.assinadoEm)}.</p>
+<div style="border:1px solid #e5e1d8;border-radius:8px;padding:14px;font-size:13px;line-height:1.5;max-height:none">${texto}</div>${k.termo ? `<h3 style="font-size:15px;margin:18px 0 6px">Termo de ciência</h3><div style="border:1px solid #e5e1d8;border-radius:8px;padding:14px;font-size:13px;line-height:1.5">${esc(k.termo).replace(/\n/g, '<br>')}</div>` : ''}
 <p style="font-size:12px;color:#6b6b6b;margin-top:14px">Assinado por ${esc(k.nomeAssinante || c.nome || '')}${k.cpfAssinante ? `, CPF ${esc(k.cpfAssinante)}` : ''}. Código de conferência do texto (SHA-256): ${esc(k.textoSha256 || '')}</p>`;
     await enviar({ para, nomePara: c.nome, assunto: `Seu contrato · ${config.nome || 'Soft Laser'}`, html: moldura(config, 'Contrato assinado', corpo) });
     await registrar('enviou contrato por e-mail', col, id, { para });

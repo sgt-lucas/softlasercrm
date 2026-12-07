@@ -115,6 +115,19 @@ const MIGRACOES = [
   // Baixas automáticas do Mercado Pago (conferidas na API dele) já valem como conferidas: saem de "A validar".
   `update docs set data = data || jsonb_build_object('status', 'validado', 'validadoEm', coalesce(nullif(data->>'pagoEm', ''), ''), 'validadoPor', 'Mercado Pago (automático)')
      where col = 'pagamentos' and data->>'status' = 'pago' and data->'baixaAutomatica'->>'provedor' in ('mercadopago', 'mercadopago-point');`,
+  // Número da venda (vai no contrato, no termo e no resumo, como o "código da venda" do sistema antigo).
+  // Começa em 20001 para não confundir com os códigos do sistema antigo; as vendas já lançadas aqui ganham número
+  // pela ordem em que foram criadas. Vendas importadas continuam com o código antigo.
+  `insert into contadores (nome, valor) values ('venda_numero', 20000) on conflict (nome) do nothing;
+   with semnum as (
+     select id, row_number() over (order by coalesce(data->>'criadoTs', data->>'criadoEm', ''), id) as n from docs
+      where col = 'vendas' and coalesce(data->>'numero', '') = '' and coalesce(data->>'codigoAntigo', '') = '' and coalesce(data->>'importado', '') <> 'true'
+   ), base as (select valor from contadores where nome = 'venda_numero'),
+   upd as (
+     update docs d set data = d.data || jsonb_build_object('numero', ((select valor from base) + s.n)::text)
+       from semnum s where d.col = 'vendas' and d.id = s.id returning 1
+   )
+   update contadores set valor = valor + (select count(*) from upd) where nome = 'venda_numero';`,
 ];
 
 function envolver(exec, query, tx, close, tipo) {

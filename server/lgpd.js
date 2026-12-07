@@ -77,7 +77,7 @@ export async function anonimizarCliente(db, store, id, { usuario, ip, forcar = f
   await db.query("delete from docs where col = 'fotosArquivos' and data->>'clienteId' = $1", [id]);
   // Arquivos anexados, assinaturas das sessões e prontuário (receitas, declarações) também identificam a pessoa.
   for (const r of rel.filter((x) => x.col === 'arquivos' || x.col === 'prontuario')) await store.apagar(r.col, r.id, { usuario, ip });
-  await db.query("delete from docs where col in ('arquivosDados', 'assinaturasSessao') and data->>'clienteId' = $1", [id]);
+  await db.query("delete from docs where col in ('arquivosDados', 'assinaturasSessao', 'selfiesContrato') and data->>'clienteId' = $1", [id]);
   // Conversas do WhatsApp do telefone da cliente (e as mensagens antigas guardadas no arquivo).
   const k = chaveTel(ficha.tel);
   if (k) {

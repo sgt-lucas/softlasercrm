@@ -120,7 +120,7 @@ export default async function rotasAdmin(app, { db, store, cfg }) {
     if (!lista.length) return reply.code(400).send({ erro: 'Nenhum registro selecionado.' });
     if (lista.length > 50000) return reply.code(400).send({ erro: 'Selecione no máximo 50 mil registros por vez.' });
     const sel = async (sql, p) => (await db.query(sql, p)).rows;
-    const plano = { vendas: [], pacotes: [], pagamentos: [], agApagar: [], agDesligar: [], contratos: [] };
+    const plano = { vendas: [], pacotes: [], pagamentos: [], agApagar: [], agDesligar: [], contratos: [], selfies: [] };
     if (tipo === 'vendas') {
       plano.vendas = await sel("select id, data from docs where col = 'vendas' and id = any($1::text[])", [lista]);
       const vids = plano.vendas.map((r) => r.id);
@@ -132,6 +132,7 @@ export default async function rotasAdmin(app, { db, store, cfg }) {
       plano.agApagar = ags.filter((r) => ['agendado', 'confirmado'].includes(r.data.status));
       plano.agDesligar = ags.filter((r) => !['agendado', 'confirmado'].includes(r.data.status));
       plano.contratos = await sel("select id from docs where col = 'contratosArquivos' and data->>'vendaId' = any($1::text[])", [vids]);
+      plano.selfies = await sel("select id from docs where col = 'selfiesContrato' and ((data->>'col' = 'vendas' and data->>'docId' = any($1::text[])) or (data->>'col' = 'pacotes' and data->>'docId' = any($2::text[])))", [vids, pids]);
     } else {
       plano.pagamentos = await sel("select id, data from docs where col = 'pagamentos' and id = any($1::text[])", [lista]);
     }
@@ -150,7 +151,7 @@ export default async function rotasAdmin(app, { db, store, cfg }) {
     }
     if (!resumo.vendas && !resumo.parcelas) return reply.code(404).send({ erro: 'Nenhum dos registros selecionados existe mais.' });
     const copia = await gerarCopia(db, cfg, { motivo: 'antes de excluir em lote', usuario: req.usuario, log: req.log });
-    const apagar = [['vendas', plano.vendas], ['pacotes', plano.pacotes], ['pagamentos', plano.pagamentos], ['agendamentos', plano.agApagar], ['contratosArquivos', plano.contratos]];
+    const apagar = [['vendas', plano.vendas], ['pacotes', plano.pacotes], ['pagamentos', plano.pagamentos], ['agendamentos', plano.agApagar], ['contratosArquivos', plano.contratos], ['selfiesContrato', plano.selfies]];
     const descricao = tipo === 'vendas'
       ? `${resumo.vendas} venda(s) (${resumo.pacotes} pacote(s), ${resumo.parcelas} parcela(s))`
       : `${resumo.parcelas} conta(s) a receber`;
