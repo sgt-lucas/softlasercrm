@@ -225,6 +225,15 @@ const saldo=p=>p.vitalicio?Infinity:totalSes(p)-realizadas(p);
 // Pacote vitalício: sessões ilimitadas e sem validade. saldoN entra em somas; saldoTxt é o que aparece na tela.
 const saldoN=p=>p.vitalicio?0:saldo(p);
 const saldoTxt=p=>p.vitalicio?"ilimitadas":String(saldo(p));
+/* Gênero da área pelo nome ("Áreas Femininas - Axilas", "Peito - masculino"); sem gênero no nome = serve para todos. */
+const generoArea=a=>/femin/i.test(a?.nome||"")?"Feminino":/mascul/i.test(a?.nome||"")?"Masculino":"";
+const areaDoGenero=(a,c)=>{const g=generoArea(a);return !g||!c||!["Feminino","Masculino"].includes(c.genero)||g===c.genero};
+/* Áreas que podem ser agendadas para a cliente: vitalícia = todas do gênero dela; demais = só as áreas dos pacotes ativos
+   (ou só as do pacote escolhido). null = sem restrição (sem cliente escolhida). */
+function areasLiberadas(cid,pacoteId){const c=cli(cid);if(!c)return null;
+  if(temVitalicio(cid))return new Set(S.config.areas.filter(a=>areaDoGenero(a,c)).map(a=>a.id));
+  const pk=(grupo(S.pacotes,"clienteId").get(cid)||[]).filter(p=>pacoteId?p.id===pacoteId:pacoteAtivo(p));
+  return new Set(pk.flatMap(p=>p.areas||[]))}
 const temVitalicio=cid=>(grupo(S.pacotes,"clienteId").get(cid)||[]).some(p=>p.vitalicio&&p.status!=="cancelado");
 const pacoteAtivo=p=>p.status!=="cancelado"&&saldo(p)>0;
 const pagStatus=p=>p.status==="pendente"&&p.vencimento&&p.vencimento<today()?"vencido":p.status;
@@ -1748,14 +1757,32 @@ function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag)
       <div class="fgrid">${fld("g_prof","Profissional",`<select id="g_prof" name="profissionalId"><option value="">—</option>${S.config.profissionais.filter(p=>profsAgenda().includes(p)||p.id===ag.profissionalId).map(p=>opt(p.id,p.nome,p.id===ag.profissionalId)).join("")}</select>`)}
       ${fld("g_sala","Sala / máquina",`<select id="g_sala" name="salaId"><option value="">—</option>${S.config.salas.map(p=>opt(p.id,p.nome+(p.equipamento?" · "+p.equipamento:""),p.id===ag.salaId)).join("")}</select>`)}
       ${fld("g_val","Valor da sessão (R$)",`<input type="number" id="g_val" name="valor" min="0" step="0.01" value="${esc(ag.valor??"")}">`)}</div>
-      <div class="field"><span class="flabel" id="g_areasl">Áreas *</span>${areaPick('name="areas"',ag.areas,false,"g_areas")}</div>
+      <div id="g_saldo"></div>
+      <div class="field"><span class="flabel" id="g_areasl">Áreas *</span><div id="g_areasInfo"></div>${areaPick('name="areas"',ag.areas,false,"g_areas")}</div>
       ${fld("g_obs","Observações",`<textarea id="g_obs" name="obs">${esc(ag.obs||"")}</textarea>`)}
       <div class="notes" id="g_warn"></div>`,
     onOpen:form=>{let durTouched=!n;let valTouched=!n&&ag.valor!=null;
       const fillPkg=()=>{const cid=form.clienteId.value;const cur=form.pacoteId.value||ag.pacoteId||"";
         const pk=(grupo(S.pacotes,"clienteId").get(cid)||[]).filter(p=>(pacoteAtivo(p)||p.id===ag.pacoteId));
-        form.pacoteId.innerHTML=`<option value="">Sessão avulsa</option>`+pk.map(p=>opt(p.id,`${p.nome} · ${p.vitalicio?"vitalício":saldo(p)+" restantes"}`,p.id===cur)).join("")};
-      const recalc=()=>{const fd=new FormData(form);const areas=fd.getAll("areas");const aval=fd.get("tipo")==="avaliacao";
+        form.pacoteId.innerHTML=`<option value="">Sessão avulsa</option>`+pk.map(p=>opt(p.id,`${p.nome} · ${p.vitalicio?"vitalício":Math.max(0,saldo(p)-reservadas(p))+" disponíveis"}`,p.id===cur)).join("")};
+      // Sessões disponíveis de cada pacote ativo da cliente (restantes menos as já agendadas).
+      const mostrarSaldo=()=>{const cid=form.clienteId.value;const aval=form.tipo.value==="avaliacao";const sel=form.pacoteId.value;
+        const pk=(grupo(S.pacotes,"clienteId").get(cid)||[]).filter(p=>pacoteAtivo(p)||p.id===ag.pacoteId).filter(p=>!sel||p.id===sel);
+        $("#g_saldo").innerHTML=!cid||aval||!pk.length?"":`<div class="saldo-ag">${pk.map(p=>{const res=reservadas(p)-(ag.id&&ag.pacoteId===p.id&&ABERTO(ag.status)?1:0);
+          if(p.vitalicio)return `<div><b>${esc(p.nome)}</b><span>Vitalício · ${realizadas(p)} feitas${res?` · ${res} agendada${res===1?"":"s"}`:""}</span></div>`;
+          const disp=Math.max(0,saldo(p)-res);return `<div class="${disp?"":"zero"}"><b>${esc(p.nome)}</b><span><b>${disp}</b> ${disp===1?"sessão disponível":"sessões disponíveis"} para agendar · ${realizadas(p)} de ${totalSes(p)} feitas${res?` · ${res} já agendada${res===1?"":"s"}`:""}</span></div>`}).join("")}</div>`};
+      // Mostra só as áreas contratadas (vitalícia: todas do gênero dela). As já marcadas sempre aparecem.
+      let todasAreas=false;
+      const filtrarAreas=()=>{const aval=form.tipo.value==="avaliacao";const cid=form.clienteId.value;const c=cli(cid);const vit=c&&temVitalicio(cid);
+        const lib=todasAreas?null:aval?(c?new Set(S.config.areas.filter(a=>areaDoGenero(a,c)).map(a=>a.id)):null):areasLiberadas(cid,form.pacoteId.value);
+        let vis=0;form.querySelectorAll("#g_areas .apick-list label").forEach(l=>{const i=l.querySelector("input");const ok=!lib||lib.has(i.value)||i.checked;l.classList.toggle("fora",!ok);if(ok)vis++});
+        const podeTodas=papelReal()==="admin"||papel()==="gerente";
+        $("#g_areasInfo").innerHTML=!c||aval&&!todasAreas?"":todasAreas?`<div class="note warn">Mostrando todas as áreas do catálogo. <button type="button" class="btn sm ghost" id="g_soContr">Mostrar só as contratadas</button></div>`
+          :vit?`<p class="muted" style="margin:0 0 6px;font-size:.85rem">Cliente vitalícia: todas as áreas${["Feminino","Masculino"].includes(c.genero)?` do gênero ${c.genero.toLowerCase()}`:""}.</p>`
+          :!lib.size?`<div class="note warn">Esta cliente não tem pacote ativo com áreas contratadas. Faça a venda antes de agendar a sessão.${podeTodas?` <button type="button" class="btn sm ghost" id="g_todas">Mostrar todas</button>`:""}</div>`
+          :`<p class="muted" style="margin:0 0 6px;font-size:.85rem">Só as áreas ${form.pacoteId.value?"deste pacote":"contratadas pela cliente"}.${podeTodas?` <button type="button" class="btn sm ghost" id="g_todas">Mostrar todas</button>`:""}</p>`;
+        const bt=$("#g_todas");if(bt)bt.onclick=()=>{todasAreas=true;filtrarAreas()};const bs=$("#g_soContr");if(bs)bs.onclick=()=>{todasAreas=false;filtrarAreas()}};
+      const recalc=()=>{filtrarAreas();mostrarSaldo();const fd=new FormData(form);const areas=fd.getAll("areas");const aval=fd.get("tipo")==="avaliacao";
         $("#g_pkgf").hidden=aval;$("#g_areasl").textContent=aval?"Áreas de interesse":"Áreas *";if(aval)form.pacoteId.value="";
         if(!durTouched&&areas.length&&!aval)form.duracao.value=durOf(areas);
         if(!valTouched)form.valor.value=aval||fd.get("pacoteId")?"":(areas.length?priceOf(areas):"");
@@ -1772,7 +1799,7 @@ function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag)
         $("#g_warn").innerHTML=w.join("")};
       fillPkg();recalc();
       form.addEventListener("input",e=>{if(e.target.name==="duracao")durTouched=true;if(e.target.name==="valor")valTouched=true});
-      form.addEventListener("change",e=>{if(e.target.name==="clienteId"){form.pacoteId.value="";fillPkg()}
+      form.addEventListener("change",e=>{if(e.target.name==="clienteId"){form.pacoteId.value="";fillPkg();if(n){const lib=areasLiberadas(form.clienteId.value,"");if(lib)form.querySelectorAll('input[name=areas]').forEach(i=>{if(!lib.has(i.value))i.checked=false})}}
         if(e.target.name==="pacoteId"&&form.pacoteId.value){const p=(grupo(S.pacotes,"id").get(form.pacoteId.value)||[]).find(x=>true);if(p){form.querySelectorAll('input[name=areas]').forEach(i=>i.checked=(p.areas||[]).includes(i.value));valTouched=false}}
         if(e.target.name==="areas")durTouched=durTouched&&!n?durTouched:false;recalc()});
       const delB=$("#agDel");if(delB)delB.onclick=()=>{closeModal();cancAgModal(ag,"excluir")};
