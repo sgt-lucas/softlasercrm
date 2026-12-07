@@ -637,7 +637,7 @@ export default async function rotasSite(app, ctx) {
     const meus = ags.filter((a) => a.clienteId === clienteId);
     const hoje = agoraLocal().data;
     const pacotes = pacs.filter((p) => p.clienteId === clienteId && p.status !== 'cancelado').map((p) => {
-      const feitas = meus.filter((a) => a.pacoteId === p.id && a.status === 'realizado').length + (+p.jaRealizadas || 0);
+      const feitas = meus.filter((a) => a.pacoteId === p.id && a.status === 'realizado').length + (+p.jaRealizadas || 0) + Object.values(p.jaRealizadasArea || {}).reduce((t, n) => t + (+n || 0), 0);
       const marcadas = meus.filter((a) => a.pacoteId === p.id && ABERTO(a.status)).length;
       // Vitalício: sessões ilimitadas e sem validade (uma sessão marcada por vez).
       const total = p.vitalicio ? feitas + marcadas + 1 : (+p.sessoes || 0) + (+p.extras || 0);

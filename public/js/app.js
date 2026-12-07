@@ -214,7 +214,11 @@ document.addEventListener("change",e=>{const t=e.target;if(t.dataset?.pedst){pat
 document.addEventListener("change",e=>{const w=e.target.closest?.(".apick");if(!w||e.target.type!=="checkbox")return;const c=w.querySelector(".apick-n");if(c)c.textContent=apickN(w.querySelectorAll(".apick-list input:checked").length,w.dataset.nome)});
 const areasTxt=ids=>(ids||[]).map(i=>area(i)?.nome||"Área removida").join(", ")||"—";
 const byHora=(a,b)=>(a.data+a.hora).localeCompare(b.data+b.hora);
-const realizadas=p=>(grupo(S.ags,"pacoteId").get(p.id)||[]).filter(a=>a.status==="realizado").length+(+p.jaRealizadas||0);
+const somaArea=o=>Object.values(o||{}).reduce((s,n)=>s+(+n||0),0);
+const realizadas=p=>(grupo(S.ags,"pacoteId").get(p.id)||[]).filter(a=>a.status==="realizado").length+(+p.jaRealizadas||0)+somaArea(p.jaRealizadasArea);
+/* Sessões feitas por área (usado no pacote vitalício): sessões realizadas no sistema + as lançadas como feitas antes. */
+function usoPorArea(p){const n={};(grupo(S.ags,"pacoteId").get(p.id)||[]).filter(a=>a.status==="realizado").forEach(a=>{const ar=(a.areas&&a.areas.length?a.areas:p.areas)||[];ar.forEach(id=>{n[id]=(n[id]||0)+1})});
+  Object.entries(p.jaRealizadasArea||{}).forEach(([id,q])=>{if(+q>0)n[id]=(n[id]||0)+(+q)});return n}
 const totalSes=p=>(Number(p.sessoes)||0)+(+p.extras||0);
 const reservadas=p=>(grupo(S.ags,"pacoteId").get(p.id)||[]).filter(a=>(ABERTO(a.status))).length;
 const saldo=p=>p.vitalicio?Infinity:totalSes(p)-realizadas(p);
@@ -1121,7 +1125,9 @@ function pkgCard(p){const used=realizadas(p),tot=totalSes(p),res=reservadas(p);
   const st=p.status==="cancelado"?"cancelado":saldo(p)<=0?"realizado":"confirmado";const stl=p.status==="cancelado"?"Cancelado":saldo(p)<=0?"Concluído":"Ativo";
   const vencido=!p.vitalicio&&p.validade&&p.validade<today()&&saldo(p)>0;
   return `<div class="card pkg"><div class="row"><div class="grow" style="min-width:0"><b style="display:block">${esc(p.nome)}</b><small style="color:var(--muted)">${S.view==="pacotes"?`<a href="#clientes" data-act="openCli" data-id="${esc(p.clienteId)}">${esc(c?.nome||"Cliente removida")}</a> · `:""}${esc(areasTxt(p.areas))}</small></div><span class="pill ${st}">${stl}</span></div>
-    ${p.vitalicio?`<div><span class="pill vitalicio">Vitalício · sessões ilimitadas</span><div class="meta" style="margin-top:6px"><span><b style="color:var(--fg)">${used}</b> ${used===1?"sessão feita":"sessões feitas"}</span><span>${res?`${res} agendada${res===1?"":"s"}`:"sem validade"}</span></div></div>`
+    ${p.vitalicio?(()=>{const ua=usoPorArea(p);const ids=[...new Set([...(p.areas||[]),...Object.keys(ua)])];const sem=+p.jaRealizadas||0;
+      return `<div><span class="pill vitalicio">Vitalício · sessões ilimitadas</span><div class="meta" style="margin-top:6px"><span><b style="color:var(--fg)">${used}</b> ${used===1?"atendimento feito":"atendimentos feitos"}</span><span>${res?`${res} agendada${res===1?"":"s"}`:"sem validade"}</span></div>
+      <div class="uso-area" title="Sessões feitas em cada área (um atendimento pode tratar mais de uma área)">${ids.map(id=>`<span><b>${ua[id]||0}</b> ${esc(area(id)?.nome||"Área removida")}</span>`).join("")}${sem?`<span title="Sessões lançadas antes, sem a área informada"><b>${sem}</b> sem área informada</span>`:""}</div></div>`})()
     :`<div><div class="meta"><span><b style="color:var(--fg)">${used}</b> de ${tot} sessões feitas</span><span>${Math.max(0,tot-used)} restantes${res?`, ${res} agendada${res===1?"":"s"}`:""}</span></div><div class="bar" style="margin-top:6px"><i style="width:${tot?Math.min(100,used/tot*100):0}%"></i></div></div>`}
     <div class="meta"><span>Pago ${BRL(pago)} de ${BRL(p.valor)}</span><span>${p.validade&&!p.vitalicio?`Validade ${fmtDate(p.validade)}`:""}</span></div>
     ${vencido?`<div class="note warn">Validade expirada com sessões restantes.</div>`:""}
@@ -1943,6 +1949,7 @@ function pkgModal(p,preCli,pre={}){if(needSetup())return;if(!p)return vendaModal
     <div class="fgrid">${fld("k_vend","Venda feita por",`<select id="k_vend" name="vendedorId"><option value="">—</option>${equipeVendas().concat(S.config.profissionais.filter(x=>x.id===p.vendedorId&&!equipeVendas().includes(x))).map(x=>opt(x.id,x.nome,x.id===p.vendedorId)).join("")}</select>`)}</div>
     <div class="fgrid">${fld("k_ses","Nº de sessões",`<input type="number" id="k_ses" name="sessoes" min="1" value="${esc(p.sessoes)}">`)}${n?fld("k_desc","Desconto (%)",`<input type="number" id="k_desc" name="desconto" min="0" max="90" value="${esc(p.desconto||0)}">`):""}
     ${fld("k_val","Valor total (R$) *",`<input type="number" id="k_val" name="valor" min="0" step="0.01" required value="${esc(p.valor??"")}">`)}${fld("k_vld","Validade",`<input type="date" id="k_vld" name="validade" value="${esc(p.validade||addMonths(today(),p.validadeMeses||18))}">`)}</div>
+    ${!n&&p.vitalicio?`<div class="fsec"><h3>Sessões feitas antes do sistema, por área</h3><p style="margin:0 0 6px;color:var(--muted);font-size:.85rem">As sessões registradas na agenda já contam sozinhas. Use aqui só para as que foram feitas antes (ex.: no sistema antigo).</p><div class="fgrid">${(p.areas||[]).map(id=>fld("k_ja_"+id,area(id)?.nome||"Área",`<input type="number" id="k_ja_${esc(id)}" name="ja_${esc(id)}" min="0" step="1" value="${esc(p.jaRealizadasArea?.[id]||0)}">`)).join("")}</div></div>`:""}
     <label class="chk-vit"><input type="checkbox" name="vitalicio" ${p.vitalicio?"checked":""}> <span><b>Pacote vitalício</b>: sessões ilimitadas nestas áreas, sem validade. Aparece com a marca <i class="tg tg-info">V</i> na agenda e na ficha.</span></label>
     ${n?`<div class="fsec"><h3>Cobrança</h3><div class="fgrid">${fld("k_forma","Forma",`<select id="k_forma" name="forma">${Object.entries(FORMAS).map(([k,l])=>opt(k,l,p.forma===k)).join("")}</select>`)}${fld("k_parc","Parcelas",`<select id="k_parc" name="parcelas">${[1,2,3,4,5,6,8,10,12].map(i=>opt(i,i+"x",+p.parcelas===i)).join("")}</select>`)}
       ${fld("k_v1","1º vencimento",`<input type="date" id="k_v1" name="primeiroVenc" value="${esc(p.primeiroVenc)}">`)}</div><p id="k_sum" style="margin:8px 0 0;color:var(--muted)"></p></div>`:`<p style="margin:0;color:var(--muted)">As parcelas deste pacote são editadas em Pagamentos.</p>`}`,
@@ -1964,6 +1971,7 @@ function pkgModal(p,preCli,pre={}){if(needSetup())return;if(!p)return vendaModal
       const ses=+fd.get("sessoes")||1;const valor=+fd.get("valor")||0;
       const d={...p};delete d.id;delete d.primeiroVenc;delete d.validadeMeses;delete d.parcelas;delete d.forma;delete d.desconto;
       const vit=!!fd.get("vitalicio");if(vit)d.vitalicio=true;else delete d.vitalicio;
+      if(vit&&!n){const ja={};areas.forEach(id=>{const q=Math.max(0,Math.floor(+fd.get("ja_"+id)||0));if(q)ja[id]=q});if(Object.keys(ja).length)d.jaRealizadasArea=ja;else delete d.jaRealizadasArea}
       Object.assign(d,{areas,sessoes:ses,valor,vendedorId:fd.get("vendedorId")||"",validade:vit?"":(fd.get("validade")||""),nome:String(fd.get("nome")||"").trim()||`${areasTxt(areas)} · ${ses} sessões`});
       if(n){d.clienteId=fd.get("clienteId");d.criadoEm=today();d.status="ativo";if(fd.get("modeloId"))d.modeloId=fd.get("modeloId");else delete d.modeloId;d.contrato={status:"pendente"};if(pre.orcamentoId)d.orcamentoId=pre.orcamentoId}
       const id=await save("pacotes",n?null:p.id,d);if(!id)return false;

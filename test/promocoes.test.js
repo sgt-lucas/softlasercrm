@@ -113,8 +113,8 @@ test('compra de pacote promocional: cada pacote do combo vira um pacote da clien
 
 test('pacote vitalício: portal da cliente mostra sessões ilimitadas, uma marcada por vez', async () => {
   await req('PUT', '/api/dados/clientes/cV', admin, { nome: 'Vera Vital', tel: '(61) 98888-7777', cpf: '93541134780', nasc: '1985-01-01' });
-  await req('PUT', '/api/dados/pacotes/pV', admin, { clienteId: 'cV', areas: ['a1'], sessoes: 1, valor: 3000, vitalicio: true, validade: '', nome: 'Axilas vitalício', status: 'ativo', jaRealizadas: 4 });
+  await req('PUT', '/api/dados/pacotes/pV', admin, { clienteId: 'cV', areas: ['a1'], sessoes: 1, valor: 3000, vitalicio: true, validade: '', nome: 'Axilas vitalício', status: 'ativo', jaRealizadas: 4, jaRealizadasArea: { a1: 2 } });
   const r = await app.resumoCliente('cV');
   assert.equal(r.pacotes.length, 1);
-  assert.equal(r.pacotes[0].vitalicio, true); assert.equal(r.pacotes[0].disponiveis, 1); assert.equal(r.pacotes[0].vencido, false);
+  assert.equal(r.pacotes[0].vitalicio, true); assert.equal(r.pacotes[0].feitas, 6, 'conta as feitas antes, com e sem área'); assert.equal(r.pacotes[0].disponiveis, 1); assert.equal(r.pacotes[0].vencido, false);
 });
