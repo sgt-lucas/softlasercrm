@@ -5,7 +5,7 @@ import { papelDoUsuario, COLECOES, colecaoValida } from '../permissions.js';
 import { idValido } from '../store.js';
 import { normalizarLogin } from './auth.js';
 import {
-  textoCopia, gerarCopia, lerCopia, listarCopias, restaurar, s3Ligado,
+  textoCopia, gerarCopia, lerCopia, corpoCopia, listarCopias, restaurar, s3Ligado,
 } from '../copias.js';
 import { exportarCliente, anonimizarCliente } from '../lgpd.js';
 
@@ -192,11 +192,17 @@ export default async function rotasAdmin(app, { db, store, cfg }) {
   });
 
   app.get('/api/admin/copias/:id', async (req, reply) => {
-    const dados = await lerCopia(db, Number(req.params.id) || 0);
-    if (!dados) return reply.code(404).send({ erro: 'Cópia não encontrada.' });
-    await store.registrar({ usuario: req.usuario, acao: `baixou a cópia de segurança nº ${req.params.id}`, ip: req.ip });
-    reply.header('Content-Disposition', `attachment; filename="softlaser-copia-${Number(req.params.id)}-${String(dados.geradoEm).slice(0, 10)}.json"`);
-    return dados;
+    // Envia o arquivo compactado como está (o navegador descompacta ao salvar): abrir e remontar a cópia
+    // inteira na memória derrubava o servidor com a base completa.
+    const id = Number(req.params.id) || 0;
+    const corpo = await corpoCopia(db, id);
+    if (!corpo) return reply.code(404).send({ erro: 'Cópia não encontrada.' });
+    const { rows } = await db.query('select em from copias where id = $1', [id]);
+    await store.registrar({ usuario: req.usuario, acao: `baixou a cópia de segurança nº ${id}`, ip: req.ip });
+    reply.header('Content-Disposition', `attachment; filename="softlaser-copia-${id}-${new Date(rows[0].em).toISOString().slice(0, 10)}.json"`);
+    reply.header('Content-Encoding', 'gzip');
+    reply.type('application/json; charset=utf-8');
+    return reply.send(corpo);
   });
 
   // Restaurar: troca todos os dados pelos da cópia (do servidor ou de um arquivo enviado).

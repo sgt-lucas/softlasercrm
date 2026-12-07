@@ -9,6 +9,7 @@ COPY public ./public
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- "http://127.0.0.1:${PORT:-3000}/api/saude" || exit 1
-# Plano de 512 MB no Render: deixa o Node usar até ~384 MB (o padrão parava em ~256 MB).
-ENV NODE_OPTIONS="--max-old-space-size=384"
-CMD ["node", "server/index.js"]
+# Memória do Node = 75% da memória do plano (lida do contêiner na hora de iniciar):
+# 512 MB -> 384 MB, 2 GB -> 1536 MB. Para forçar outro valor, defina HEAP_MB no painel do Render.
+COPY iniciar.sh ./
+CMD ["sh", "iniciar.sh"]

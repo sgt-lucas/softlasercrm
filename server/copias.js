@@ -97,13 +97,23 @@ export function enviarS3(cfg, nome, corpo) {
 }
 
 // Cria uma cópia e guarda no banco; se houver armazenamento externo, envia também.
+// A cópia vai para o banco em pedaços de 1 MB: um campo único de ~16 MB (que o Postgres recebe como texto
+// de ~32 MB) estourava a memória do banco pequeno e derrubava o sistema.
+const PEDACO = 1024 * 1024;
+
 export async function gerarCopia(db, cfg, { motivo = 'manual', usuario = null, log = console } = {}) {
   const dados = await copiaCompactada(db);
   const corpo = dados.corpo;
-  const { rows } = await db.query(
-    'insert into copias (motivo, registros, tamanho, conteudo, criado_por) values ($1,$2,$3,$4,$5) returning id, em',
-    [motivo, dados.registros, corpo.length, corpo, usuario?.nome || null],
-  );
+  const rows = await db.tx(async (q) => {
+    const r = await q.query(
+      "insert into copias (motivo, registros, tamanho, conteudo, criado_por) values ($1,$2,$3,'\\x'::bytea,$4) returning id, em",
+      [motivo, dados.registros, corpo.length, usuario?.nome || null],
+    );
+    for (let i = 0, n = 0; i < corpo.length; i += PEDACO, n++) {
+      await q.query('insert into copias_partes (copia_id, n, parte) values ($1,$2,$3)', [r.rows[0].id, n, corpo.subarray(i, i + PEDACO)]);
+    }
+    return r.rows;
+  });
   const copia = { id: Number(rows[0].id), em: rows[0].em, motivo, registros: dados.registros, tamanho: corpo.length, externa: null };
   if (s3Ligado(cfg)) {
     const nome = `softlaser/${agoraLocal().dia}-${motivo}-${copia.id}.json.gz`;
@@ -125,10 +135,18 @@ export async function gerarCopia(db, cfg, { motivo = 'manual', usuario = null, l
   return copia;
 }
 
-export async function lerCopia(db, id) {
+// Arquivo .json.gz da cópia (pedaços novos ou o campo único das cópias antigas).
+export async function corpoCopia(db, id) {
   const { rows } = await db.query('select conteudo from copias where id = $1', [id]);
   if (!rows[0]) return null;
-  return JSON.parse((await gunzip(Buffer.from(rows[0].conteudo))).toString('utf8'));
+  const { rows: partes } = await db.query('select parte from copias_partes where copia_id = $1 order by n', [id]);
+  return partes.length ? Buffer.concat(partes.map((p) => Buffer.from(p.parte))) : Buffer.from(rows[0].conteudo);
+}
+
+export async function lerCopia(db, id) {
+  const corpo = await corpoCopia(db, id);
+  if (!corpo) return null;
+  return JSON.parse((await gunzip(corpo)).toString('utf8'));
 }
 
 export async function listarCopias(db) {

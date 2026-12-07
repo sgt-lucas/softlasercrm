@@ -1,13 +1,13 @@
-#!/usr/bin/env bash
-# Mac/Linux: dê dois cliques (ou rode ./iniciar.sh no Terminal).
-cd "$(dirname "$0")"
-if ! command -v node >/dev/null 2>&1; then
-  echo "O Node.js não está instalado. Baixe a versão LTS em https://nodejs.org e rode de novo."; exit 1
-fi
-# Reinstala os componentes quando faltam ou quando a versão nova traz componentes novos.
-if [ ! -d node_modules ] || ! cmp -s package-lock.json node_modules/.versao-componentes; then
-  npm ci --omit=dev --no-audit --no-fund || exit 1
-  cp package-lock.json node_modules/.versao-componentes
-fi
-( sleep 4; (command -v open >/dev/null && open http://localhost:3000/sistema) || xdg-open http://localhost:3000/sistema >/dev/null 2>&1 ) &
-exec node server/index.js
+#!/bin/sh
+# Calcula o limite de memória do Node pelo tamanho do plano (cgroup v2 ou v1).
+lim=""
+[ -r /sys/fs/cgroup/memory.max ] && lim=$(cat /sys/fs/cgroup/memory.max)
+[ -z "$lim" ] || [ "$lim" = "max" ] && [ -r /sys/fs/cgroup/memory/memory.limit_in_bytes ] && lim=$(cat /sys/fs/cgroup/memory/memory.limit_in_bytes)
+mb=384
+case "$lim" in
+  ''|max|*[!0-9]*) ;;
+  *) t=$((lim / 1048576 * 3 / 4)); [ "$t" -ge 256 ] && [ "$t" -le 16384 ] && mb=$t ;;
+esac
+[ -n "$HEAP_MB" ] && mb="$HEAP_MB"
+echo "Memória do Node: ${mb} MB (limite do contêiner: ${lim:-desconhecido})"
+exec node --max-old-space-size="$mb" server/index.js

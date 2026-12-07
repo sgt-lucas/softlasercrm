@@ -128,6 +128,13 @@ const MIGRACOES = [
        from semnum s where d.col = 'vendas' and d.id = s.id returning 1
    )
    update contadores set valor = valor + (select count(*) from upd) where nome = 'venda_numero';`,
+  // Cópias de segurança em pedaços de 1 MB (um campo único grande derrubava o banco pequeno).
+  `create table if not exists copias_partes (
+     copia_id bigint not null references copias(id) on delete cascade,
+     n int not null,
+     parte bytea not null,
+     primary key (copia_id, n)
+   );`,
 ];
 
 function envolver(exec, query, tx, close, tipo) {
@@ -144,6 +151,8 @@ export async function abrirBanco(cfg) {
   let db;
   if (cfg.databaseUrl) {
     const pool = new pg.Pool({ connectionString: cfg.databaseUrl, max: 10, ...(cfg.databaseSsl ? { ssl: { rejectUnauthorized: false } } : {}) });
+    // Sem isto, uma conexão parada que o banco derruba (reinício, manutenção) encerrava o sistema inteiro.
+    pool.on('error', (e) => console.error(`Conexão com o banco caiu: ${e.message}`));
     db = envolver(
       (sql) => pool.query(sql),
       (sql, p) => pool.query(sql, p),
