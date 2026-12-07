@@ -146,7 +146,7 @@ test('pagamento aprovado vira venda, pacote, conta recebida e sessão confirmada
   const pac = (await dados('pacotes')).find((p) => p.vendaId === venda.id);
   assert.equal(pac.sessoes, 10);
   const pg = (await dados('pagamentos')).find((p) => p.vendaId === venda.id);
-  assert.equal(pg.status, 'pago');
+  assert.equal(pg.status, 'validado');
   assert.equal(pg.taxaGateway, 50);
   assert.equal(pg.forma, 'credito');
   const ag = (await dados('agendamentos')).find((a) => a.pedidoSiteId === pedidoId);

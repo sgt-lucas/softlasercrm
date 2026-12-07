@@ -60,8 +60,11 @@ export default async function rotasMercadoPago(app, ctx) {
       const forma = p.formaPrevista === 'recorrente' && pay.payment_type_id === 'credit_card' ? 'recorrente' : (FORMA_MP[pay.payment_type_id] || p.forma || p.formaPrevista || 'pix');
       return {
         ...p,
-        status: 'pago',
+        // Aprovado conferido na API do Mercado Pago (não só o aviso): já entra como validado, sem conferência manual.
+        status: 'validado',
         pagoEm: dia(pay.date_approved),
+        validadoEm: dia(pay.date_approved),
+        validadoPor: 'Mercado Pago (automático)',
         forma,
         formaPrevista: p.formaPrevista || p.forma || '',
         contaId: p.contaId || contaGateway(),

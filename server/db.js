@@ -112,6 +112,9 @@ const MIGRACOES = [
   `alter table usuarios add column if not exists totp_segredo text;
    alter table usuarios add column if not exists totp_pendente text;
    alter table usuarios add column if not exists totp_ultimo bigint not null default -1;`,
+  // Baixas automáticas do Mercado Pago (conferidas na API dele) já valem como conferidas: saem de "A validar".
+  `update docs set data = data || jsonb_build_object('status', 'validado', 'validadoEm', coalesce(nullif(data->>'pagoEm', ''), ''), 'validadoPor', 'Mercado Pago (automático)')
+     where col = 'pagamentos' and data->>'status' = 'pago' and data->'baixaAutomatica'->>'provedor' in ('mercadopago', 'mercadopago-point');`,
 ];
 
 function envolver(exec, query, tx, close, tipo) {

@@ -41,7 +41,7 @@ export function criarMpPoint({ cfg, store, segredos }) {
       baixou = true;
       const tipo = pay.payment_method?.type;
       return {
-        ...p, point, status: 'pago', pagoEm: hoje(), forma: FORMA[tipo] || p.forma || 'credito', formaPrevista: p.formaPrevista || p.forma || '',
+        ...p, point, status: 'validado', pagoEm: hoje(), validadoEm: hoje(), validadoPor: 'Maquininha Mercado Pago (automático)', forma: FORMA[tipo] || p.forma || 'credito', formaPrevista: p.formaPrevista || p.forma || '',
         ...(pay.payment_method?.installments > 1 ? { parcelasCartao: pay.payment_method.installments } : {}),
         contaId: p.contaId || ((store.config().contas || []).find((c) => c.tipo === 'gateway') || {}).id || '',
         comprovante: String(pay.id || o.id),
