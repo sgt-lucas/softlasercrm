@@ -157,6 +157,23 @@ test('pessoa nova pergunta preço: aviso automático + preço da tabela, com cus
   assert.equal(c.mensagens.filter((m) => m.de === 'robo').length, 2);
   const uso = (await req('GET', '/api/admin/robo', admin)).json().uso;
   assert.ok(uso.usd > 0 && uso.chamadas === 2);
+  // Primeira conversa: o lead foi cadastrado sozinho, uma vez só.
+  const leads = (await dados(admin)).leads.filter((l) => chaveTel(l.tel) === chaveTel('5561977776666'));
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0].origem, 'WhatsApp');
+  assert.equal(leads[0].etapa, 'novo');
+  assert.equal(leads[0].nome, 'Fulana Zap');
+  assert.equal(c.leadId, leads[0].id);
+  assert.equal(c.ultimoDe, 'robo');
+});
+
+test('lead automático: não duplica para cliente já cadastrada nem na segunda mensagem', async () => {
+  const antes = (await dados(admin)).leads.length;
+  roteiro = [iaTexto('Oi!'), iaTexto('Oi de novo!')];
+  await receber('5561977776666', 'oi de novo');
+  await receber('5561999991111', 'oi'); // número da Maria, que já é cliente
+  assert.equal((await dados(admin)).leads.length, antes);
+  roteiro = [];
 });
 
 test('segurança: o robô não remarca nem cobra pela outra cliente, mesmo se a IA tentar', async () => {

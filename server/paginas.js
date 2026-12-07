@@ -91,7 +91,7 @@ export default async function rotasPaginas(app, ctx) {
     const zapNum = String(c.whatsapp || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
     const zap = zapNum ? `https://wa.me/55${zapNum}?text=${encodeURIComponent('Olá! Vim pelo site e tenho uma dúvida.')}` : '';
     const maxParc = d.pacotes.some((p) => p.maxParcelas > 1) ? Math.max(...d.pacotes.map((p) => p.maxParcelas)) : 0;
-    const menorPreco = d.areas.length ? Math.min(...d.areas.map((a) => a.preco)) : 0;
+    const menorPreco = d.avulsaAPartirDe || (d.areas.length ? Math.min(...d.areas.map((a) => a.preco)) : 0);
     return `<section class="hero"><div class="secao"><div class="hero-caixa">
       <div class="texto">
         <h1>Menos lâmina. Menos cera. <span>Mais tempo pra você.</span></h1>

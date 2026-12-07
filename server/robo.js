@@ -236,7 +236,7 @@ export function criarRobo(ctx) {
     const clientes = c.rows.filter((r) => chaveTel(r.data.tel) === k).map((r) => ({ id: r.id, nome: r.data.nome || '' }));
     const leads = l.rows.filter((r) => chaveTel(r.data.tel) === k && !['descartado'].includes(r.data.etapa))
       .sort((a, b) => String(b.data.criadoEm || '').localeCompare(String(a.data.criadoEm || '')));
-    return { clientes: clientes.slice(0, 5), lead: leads[0] ? { id: leads[0].id, nome: leads[0].data.nome || '', etapa: leads[0].data.etapa || '' } : null };
+    return { clientes: clientes.slice(0, 5), lead: leads[0] ? { id: leads[0].id, nome: leads[0].data.nome || '', etapa: leads[0].data.etapa || '', automatico: !!leads[0].data.automatico && (leads[0].data.etapa || 'novo') === 'novo' } : null };
   }
 
   // ---------- uso e custo do mês ----------
@@ -300,7 +300,7 @@ export function criarRobo(ctx) {
       },
 
       async minha_situacao() {
-        if (!ids.size) return { cadastrada: false, observacao: conv.lead ? `Já é um contato (lead) da clínica: ${primeiro(conv.lead.nome)}.` : 'Número sem cadastro. Pode agendar avaliação gratuita informando o nome completo.' };
+        if (!ids.size) return { cadastrada: false, observacao: conv.lead && !conv.lead.automatico ? `Já é um contato (lead) da clínica: ${primeiro(conv.lead.nome)}.` : 'Número sem cadastro. Pode agendar avaliação gratuita informando o nome completo.' };
         const hoje = agora().data;
         const pessoas = [];
         for (const c of conv.clienteIds) {
@@ -310,7 +310,7 @@ export function criarRobo(ctx) {
             cliente_id: c.id, nome: primeiro(c.nome),
             proximos_horarios: ags.filter((a) => a.clienteId === c.id && a.data >= hoje && ABERTO(a.status)).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora)).slice(0, 10)
               .map((a) => ({ agendamento_id: a.id, quando: `${fmtData(a.data)} às ${a.hora}`, data: a.data, hora: a.hora, tipo: a.tipo === 'avaliacao' ? 'avaliação' : 'sessão', areas: nomesAreas(a.areas), profissional: prof(a.profissionalId), situacao: a.status })),
-            pacotes: resumo.pacotes.map((p) => ({ pacote_id: p.id, pacote: p.nome, areas: p.areas.join(', '), sessoes_feitas: p.feitas, total: p.total, disponiveis_para_marcar: p.disponiveis, validade_vencida: p.vencido })),
+            pacotes: resumo.pacotes.map((p) => ({ pacote_id: p.id, pacote: p.nome, areas: p.areas.join(', '), sessoes_feitas: p.feitas, total: p.vitalicio ? 'vitalício (sessões ilimitadas)' : p.total, disponiveis_para_marcar: p.disponiveis, validade_vencida: p.vencido })),
             parcelas_em_aberto: pags.filter((p) => p.clienteId === c.id && p.status === 'pendente').sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento))).slice(0, 12)
               .map((p) => ({ pagamento_id: p.id, descricao: p.parcela || p.descricao || 'Parcela', valor: arred(p.valor), vencimento: p.vencimento, vencida: !!(p.vencimento && p.vencimento < hoje), segunda_via_disponivel: !p.canal || p.canal === 'mercadopago' })),
           });
@@ -494,7 +494,7 @@ export function criarRobo(ctx) {
     const s = situacaoClinica(store.config(), a);
     const quem = (conv.clienteIds || []).length
       ? `cadastrada na clínica (${conv.clienteIds.map((c) => primeiro(c.nome)).join(', ')})`
-      : conv.lead ? `contato já conhecido (lead ${primeiro(conv.lead.nome)}), sem cadastro de cliente` : `número sem cadastro; nome no WhatsApp: "${texto(conv.nome, 60) || 'não informado'}"`;
+      : conv.lead && !conv.lead.automatico ? `contato já conhecido (lead ${primeiro(conv.lead.nome)}), sem cadastro de cliente` : `número sem cadastro; nome no WhatsApp: "${texto(conv.nome, 60) || 'não informado'}"`;
     return [
       'Contexto gerado pelo sistema da clínica (não foi escrito pela pessoa):',
       `- Agora: ${DIAS[diaSemana(a.data)]}, ${a.data.split('-').reverse().join('/')}, ${String(Math.floor(a.min / 60)).padStart(2, '0')}:${String(a.min % 60).padStart(2, '0')} (horário de Brasília). Hoje é ${a.data}.`,

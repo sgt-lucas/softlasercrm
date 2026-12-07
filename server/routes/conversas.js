@@ -156,6 +156,29 @@ export default async function rotasConversas(app, ctx) {
     return `wa_${soDig(tel)}`;
   }
 
+  // ---------- lead automático ----------
+  // Só cria se o número não for de cliente nem de lead já cadastrado (inclusive descartado).
+  async function leadAutomatico(convId, m) {
+    const k = chaveTel(m.de);
+    if (!k) return null;
+    const { rows } = await db.query(
+      "select col, data->>'tel' as tel from docs where col in ('clientes','leads') and right(regexp_replace(coalesce(data->>'tel', ''), '[^0-9]', '', 'g'), 8) = $1",
+      [k.slice(-8)]);
+    if (rows.some((r) => chaveTel(r.tel) === k)) return null;
+    const leadId = novoId();
+    const hoje = agoraLocal().data;
+    const nome = texto(m.nome, 80) || `WhatsApp ${telBR(m.de)}`;
+    const primeiraMsg = m.tipo === 'outro' ? '' : texto(m.texto, 300);
+    await store.gravar('leads', leadId, () => ({
+      nome, tel: telBR(m.de), origem: 'WhatsApp', etapa: 'novo', temperatura: 'morno', interesse: [],
+      criadoEm: hoje, cadastradoPor: 'Automático (WhatsApp)', automatico: true,
+      historico: [{ em: new Date().toISOString(), texto: `Lead criado automaticamente na primeira mensagem pelo WhatsApp${primeiraMsg ? `: "${primeiraMsg}"` : '.'}` }],
+    }), { usuario: ROBO, acao: 'lead cadastrado automaticamente (primeira conversa no WhatsApp)' });
+    await gravar(convId, (a) => ({ ...a, leadId }));
+    await anexar(convId, [{ de: 'sistema', texto: `Novo contato: lead "${nome}" cadastrado automaticamente em Comercial.` }]);
+    return leadId;
+  }
+
   // ---------- mensagem recebida ----------
   async function receber(m) {
     const id = await idPorTel(m.de);
@@ -165,6 +188,8 @@ export default async function rotasConversas(app, ctx) {
     const conteudo = m.tipo === 'outro'
       ? `[${m.tipoOriginal === 'audio' ? 'Áudio' : m.tipoOriginal === 'image' ? 'Foto' : m.tipoOriginal === 'document' ? 'Arquivo' : 'Mensagem'} enviada pelo WhatsApp: abra no celular da clínica]`
       : m.texto;
+    // Primeira conversa de um número desconhecido: cadastra o lead sozinho (origem WhatsApp).
+    if (!antes) await leadAutomatico(id, m).catch((e) => console.error('whatsapp lead automático', e?.message || e));
     await anexar(id, [{ de: 'cliente', texto: conteudo, waId: m.waId, tipo: m.tipo }], (c) => ({
       canal: 'whatsapp', tel: soDig(m.de), telFmt: telBR(m.de), nome: m.nome || c.nome || '', criadoEm: c.criadoEm || new Date().toISOString(),
       modo: c.modo || 'robo', ultimaClienteEm: new Date().toISOString(), naoLidas: (c.naoLidas || 0) + 1,

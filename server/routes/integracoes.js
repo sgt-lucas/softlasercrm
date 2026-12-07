@@ -191,7 +191,7 @@ export default async function rotasIntegracoes(app, { db, cfg, store }) {
       const { rows: nx } = await db.query("select data->>'data' as d, data->>'hora' as h from docs where col = 'agendamentos' and data->>'pacoteId' = $1 and data->>'status' in ('agendado','confirmado') and data->>'data' >= $2 order by 1, 2 limit 1",
         [it.pacoteId || '-', new Date().toISOString().slice(0, 10)]);
       const total = (+(p?.sessoes ?? it.sessoes) || 0) + (+p?.extras || 0);
-      itens.push({ nome: it.nome, valor: +(it.valor ?? p?.valor) || 0, vendedorId: it.vendedorId || p?.vendedorId || '', sessoes: total, feitas: (r[0]?.n || 0) + (+p?.jaRealizadas || 0), validade: p?.validade || '', cancelado: p?.status === 'cancelado', proxima: nx[0] ? `${nx[0].d} ${nx[0].h}` : '' });
+      itens.push({ nome: it.nome, valor: +(it.valor ?? p?.valor) || 0, vendedorId: it.vendedorId || p?.vendedorId || '', sessoes: total, feitas: (r[0]?.n || 0) + (+p?.jaRealizadas || 0) + Object.values(p?.jaRealizadasArea || {}).reduce((t, n) => t + (+n || 0), 0), validade: p?.vitalicio ? '' : p?.validade || '', vitalicio: !!p?.vitalicio, cancelado: p?.status === 'cancelado', proxima: nx[0] ? `${nx[0].d} ${nx[0].h}` : '' });
     }
     const { rows: pg } = await db.query("select data from docs where col = 'pagamentos' and data->>'vendaId' = $1", [rows[0].id]);
     const parcelas = pg.map((x) => x.data).filter((x) => x.status !== 'cancelado')

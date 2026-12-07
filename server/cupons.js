@@ -68,9 +68,14 @@ export function aplicarCupom(cupom, car, forma, { ocupados = 0, doCliente = null
     return { erro: cupom.limitePorCliente === 1 ? 'Este cupom já foi usado no seu CPF.' : `Este cupom pode ser usado ${cupom.limitePorCliente} vezes por CPF, e esse limite já foi atingido.` };
   }
   if (cupom.soVista && forma === 'parcelado') return { erro: 'Este cupom vale só para pagamento à vista.' };
-  const vale = (it) => cupom.aplicaA === 'tudo' || (cupom.aplicaA === 'pacotes' ? it.tipo === 'pacote' : it.tipo === 'area');
+  // Cupom não soma com outra promoção: itens de pacote promocional (combo) ou com desconto progressivo ficam de fora.
+  const promo = (it) => !!it.comboId || +it.descontoProgressivo > 0;
+  const vale = (it) => !promo(it) && (cupom.aplicaA === 'tudo' || (cupom.aplicaA === 'pacotes' ? it.tipo === 'pacote' : it.tipo === 'area'));
   const idx = car.itens.map((it, i) => (vale(it) ? i : -1)).filter((i) => i >= 0);
-  if (!idx.length) return { erro: cupom.aplicaA === 'pacotes' ? 'Este cupom vale só para pacotes.' : 'Este cupom vale só para sessões avulsas.' };
+  if (!idx.length) {
+    if (car.itens.some(promo)) return { erro: 'Os itens do carrinho já estão com preço promocional: o cupom não soma com outra promoção.' };
+    return { erro: cupom.aplicaA === 'pacotes' ? 'Este cupom vale só para pacotes.' : 'Este cupom vale só para sessões avulsas.' };
+  }
   const base = idx.reduce((s, i) => s + centavos(car.itens[i].valor), 0);
   if (cupom.minimo > 0 && base < centavos(cupom.minimo)) return { erro: `Este cupom vale para compras a partir de R$ ${cupom.minimo.toFixed(2).replace('.', ',')}.` };
   let desc = cupom.tipo === 'pct' ? Math.round(base * cupom.valor / 100) : centavos(cupom.valor);
@@ -143,7 +148,7 @@ export default async function rotasCupons(app, ctx) {
       if (!a) return a;
       const usos = a.usos || [];
       if (usos.some((u) => u.pedidoId === pedidoId)) return a;
-      return { ...a, usos: [...usos, { pedidoId, clienteId: p.clienteId, nome: p.nome, desconto: p.desconto, total: p.total, em: new Date().toISOString() }] };
+      return { ...a, usos: [...usos, { pedidoId, clienteId: p.clienteId, nome: p.nome, desconto: p.descontoCupom ?? p.desconto, total: p.total, em: new Date().toISOString() }] };
     }, { usuario: quem, acao: `cupom ${p.cupom.codigo} usado no site` });
   }
 
