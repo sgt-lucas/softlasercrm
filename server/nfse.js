@@ -9,7 +9,7 @@ import { SignedXml } from 'xml-crypto';
 
 export const AMBIENTES = {
   homologacao: { sefin: 'https://sefin.producaorestrita.nfse.gov.br/SefinNacional', adn: 'https://adn.producaorestrita.nfse.gov.br', tpAmb: '2', nome: 'Teste (produção restrita)', nt009: true },
-  producao: { sefin: 'https://sefin.nfse.gov.br/SefinNacional', adn: 'https://adn.nfse.gov.br', tpAmb: '1', nome: 'Produção' },
+  producao: { sefin: 'https://sefin.nfse.gov.br/SefinNacional', adn: 'https://adn.nfse.gov.br', tpAmb: '1', nome: 'Produção', nt009: true },
 };
 const NS = 'http://www.sped.fazenda.gov.br/nfse';
 export class ErroNfse extends Error {
@@ -85,7 +85,8 @@ export function montarDps(cfg, nota) {
   const totTrib = op === '3'
     ? `<pTotTribSN>${dec(cfg.pTotTribSN || 6)}</pTotTribSN>`
     : '<pTotTrib><pTotTribFed>0.00</pTotTribFed><pTotTribEst>0.00</pTotTribEst><pTotTribMun>0.00</pTotTribMun></pTotTrib>';
-  // Leiaute NT 009 (Reforma Tributária): já ativo na produção restrita; a produção ainda usa o anterior.
+  // Leiaute NT 009 (Reforma Tributária): produção restrita desde 20/10/2026 e produção desde 07/12/2026
+  // (pacote XSD 20261124). Para voltar ao anterior em caso de emergência: cfg.leiaute = 'anterior'.
   // Nele, finNFSe vem logo após tpEmit e indDest (0 = o destinatário é o próprio tomador) logo após toma.
   const nt009 = cfg.leiaute ? cfg.leiaute === 'nt009' : !!amb.nt009;
   const xml = `<DPS xmlns="${NS}" versao="1.01"><infDPS Id="${id}">`
