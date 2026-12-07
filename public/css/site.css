@@ -288,3 +288,12 @@ img{max-width:100%}
 .cupom-ok b{letter-spacing:.06em}
 .subtotal{display:flex;justify-content:space-between;color:var(--muted);font-size:.95rem}
 .subtotal.desconto{color:var(--rosa);font-weight:600}
+/* Promoções: desconto progressivo, pacotes promocionais (combos) e "a partir de" das avulsas */
+.faixa-promo{margin:10px 0 0;padding:10px 14px;border-radius:12px;background:var(--gold-weak);color:#4A3E22;font-size:.95rem}
+.msg.promo{background:var(--gold-weak);color:#4A3E22}
+.apartir{margin:4px 0 6px;font-size:1.05rem}
+.apartir b{color:var(--gold-text)}
+.cartao.combo{position:relative;box-shadow:0 0 0 2px var(--gold-weak)}
+.cartao.combo .selo{align-self:flex-start;background:var(--gold-text);color:#fff;border-radius:999px;padding:3px 12px;font-size:.78rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase}
+.combo-itens{margin:2px 0 4px;padding-left:18px;display:grid;gap:3px}
+.combo-itens small{color:var(--muted)}

@@ -26,6 +26,7 @@ export const SITE_PADRAO = {
   areasOcultas: [], pacotesOcultos: [],
   antecedenciaHoras: 12, diasAgenda: 30, reservaMinutos: 30, intervaloMinDias: 25, passoMinutos: 30,
   agendamentoOnline: false, // desligado: a cliente agenda pelo WhatsApp
+  avulsaAPartirDe: 39.9, // "Sessão avulsa a partir de R$ 39,90" no site (pedido da gerência, 07/12/2026); 0 = menor preço das áreas
   // Dados legais (rodapé, termos e política de privacidade). Só o Lucas tem: ficam editáveis em Configurações > Site.
   responsavelTecnico: '', // ex.: "Dra. Fulana de Tal, Biomédica, CRBM-DF 0000"
   encarregadoNome: '', encarregadoEmail: '', // encarregado de dados (LGPD, art. 41)
@@ -107,7 +108,7 @@ export default async function rotasSite(app, ctx) {
   const areasVisiveis = () => (store.config().areas || []).filter((a) => !conf().areasOcultas.includes(a.id) && +a.preco > 0);
   const pacotesVisiveis = () => {
     const ids = new Set((store.config().areas || []).map((a) => a.id));
-    return (store.config().pacotesModelo || []).filter((m) => !conf().pacotesOcultos.includes(m.id) && +m.precoVista > 0 && (m.areas || []).length && m.areas.every((a) => ids.has(a)));
+    return (store.config().pacotesModelo || []).filter((m) => !m.vitalicio && !conf().pacotesOcultos.includes(m.id) && +m.precoVista > 0 && (m.areas || []).length && m.areas.every((a) => ids.has(a)));
   };
   const area = (id) => (store.config().areas || []).find((a) => a.id === id);
   const listar = async (col) => (await store.listar(col)).map((r) => ({ id: r.id, ...r.data }));
@@ -152,12 +153,30 @@ export default async function rotasSite(app, ctx) {
   const duracaoDe = (areaIds) => Math.max(15, areaIds.reduce((t, id) => t + (+area(id)?.duracao || 15), 0));
 
   // Monta o carrinho com os preços do CRM.
-  function montarCarrinho(itens, forma) {
+  // Pacotes promocionais (combos) viram um item por pacote da tabela, com o preço do combo repartido
+  // (cada pacote vira um pacote da cliente no CRM). Depois entra o desconto progressivo.
+  async function montarCarrinho(itens, forma) {
     if (!Array.isArray(itens) || !itens.length || itens.length > 20) return { erro: 'Escolha pelo menos uma área ou pacote.' };
     const out = []; const areasSessao = new Set(); let maxParcelas = 1;
+    const combos = itens.some((x) => x?.tipo === 'combo') ? await ctx.promocoes.combosVigentes() : [];
     for (const it of itens) {
       const id = String(it?.id || '');
-      if (it?.tipo === 'pacote') {
+      if (it?.tipo === 'combo') {
+        const cb = combos.find((x) => x.id === id);
+        const partes = (cb?.itens || []).map((mid) => pacotesVisiveis().find((m) => m.id === mid));
+        if (!cb || !partes.length || partes.some((m) => !m)) return { erro: 'Um dos pacotes promocionais não está mais à venda. Atualize a página.' };
+        const preco = forma === 'parcelado' ? cb.precoPrazo : cb.precoVista;
+        const tab = partes.map((m) => +(forma === 'parcelado' ? (+m.precoPrazo || +m.precoVista) : +m.precoVista) || 0);
+        const soma = tab.reduce((a, b) => a + b, 0) || partes.length;
+        let resta = Math.round(preco * 100);
+        partes.forEach((m, i) => {
+          const v = i === partes.length - 1 ? resta : Math.floor(Math.round(preco * 100) * ((tab[i] || 1) / soma));
+          resta -= v;
+          out.push({ tipo: 'pacote', modeloId: m.id, nome: m.nome, areas: [...m.areas], sessoes: +m.sessoes || 1, valor: v / 100, valorTabela: arred(tab[i]), comboId: cb.id, comboNome: cb.nome });
+          m.areas.forEach((a) => areasSessao.add(a));
+        });
+        maxParcelas = Math.max(maxParcelas, Math.min(24, +cb.maxParcelas || 1));
+      } else if (it?.tipo === 'pacote') {
         const m = pacotesVisiveis().find((x) => x.id === id);
         if (!m) return { erro: 'Um dos pacotes não está mais à venda. Atualize a página.' };
         const vista = +m.precoVista; const prazo = +m.precoPrazo || vista;
@@ -172,7 +191,9 @@ export default async function rotasSite(app, ctx) {
       }
     }
     const areasIds = [...areasSessao];
-    return { itens: out, total: arred(out.reduce((s, x) => s + x.valor, 0)), areas: areasIds, duracao: duracaoDe(areasIds), maxParcelas: forma === 'parcelado' ? maxParcelas : 1 };
+    const prog = ctx.promocoes.aplicarProgressivo(await ctx.promocoes.progressivo(), out.map((x) => (x.comboId ? { ...x, tipo: 'combo' } : x)))
+      .itens.map((x) => (x.comboId ? { ...x, tipo: 'pacote' } : x));
+    return { itens: prog, total: arred(prog.reduce((s, x) => s + x.valor, 0)), subtotal: arred(prog.reduce((s, x) => s + (x.valorTabela ?? x.valor), 0)), areas: areasIds, duracao: duracaoDe(areasIds), maxParcelas: forma === 'parcelado' ? maxParcelas : 1 };
   }
 
   async function acharCliente({ cpf, tel }) {
@@ -207,6 +228,15 @@ export default async function rotasSite(app, ctx) {
         const avulso = m.areas.reduce((t, id) => t + (+area(id)?.preco || 0), 0) * (+m.sessoes || 1);
         return { id: m.id, nome: m.nome, areas: m.areas, sessoes: +m.sessoes || 1, precoVista: +m.precoVista, precoPrazo: +m.precoPrazo || +m.precoVista, maxParcelas: +m.maxParcelas || 1, economia: avulso > +m.precoVista ? arred(avulso - m.precoVista) : 0 };
       }),
+      // Pacotes promocionais (combos) em vigor, com os pacotes da tabela que estão à venda.
+      combos: (await ctx.promocoes.combosVigentes()).filter((cb) => cb.itens.length && cb.itens.every((id) => pacotesVisiveis().some((m) => m.id === id))).map((cb) => {
+        const partes = cb.itens.map((id) => pacotesVisiveis().find((m) => m.id === id));
+        const separado = arred(partes.reduce((t, m) => t + (+m.precoVista || 0), 0));
+        return { id: cb.id, nome: cb.nome, descricao: cb.descricao, selo: cb.selo, fim: cb.fim, pacotes: partes.map((m) => ({ id: m.id, nome: m.nome, sessoes: +m.sessoes || 1 })), precoVista: cb.precoVista, precoPrazo: cb.precoPrazo || cb.precoVista, maxParcelas: cb.maxParcelas || 1, economia: separado > cb.precoVista ? arred(separado - cb.precoVista) : 0 };
+      }),
+      progressivo: await (async () => { const p = await ctx.promocoes.progressivo(); return p.ativo && p.pct > 0 ? { pct: p.pct, minPacotes: p.minPacotes, minSessoes: p.minSessoes } : null; })(),
+      // "Sessão avulsa a partir de": valor fixo de Configurações > Site (vazio = menor preço das áreas).
+      avulsaAPartirDe: +s.avulsaAPartirDe > 0 ? +s.avulsaAPartirDe : (areasVisiveis().length ? Math.min(...areasVisiveis().map((a) => +a.preco)) : 0),
       pagamentoOnline: !!(await segredos.ler('mp_token')),
       agendamentoOnline: s.agendamentoOnline === true,
       cupons: s.ativo !== false && !!(await ctx.cupons?.temAtivo()),
@@ -311,7 +341,7 @@ export default async function rotasSite(app, ctx) {
     if (trava.bloqueado(req.ip)) return reply.code(429).send({ erro: 'Muitas tentativas de cupom. Espere 15 minutos.' });
     const b = req.body || {};
     const forma = b.forma === 'parcelado' ? 'parcelado' : 'vista';
-    const car = montarCarrinho(b.itens, forma);
+    const car = await montarCarrinho(b.itens, forma);
     if (car.erro) return reply.code(400).send({ erro: car.erro });
     const achado = await ctx.cupons.buscar(b.codigo);
     if (!achado) { trava.falhou(req.ip); return reply.code(400).send({ erro: ERRO_GENERICO }); }
@@ -341,7 +371,7 @@ export default async function rotasSite(app, ctx) {
     const aceite = { em: new Date().toISOString(), versao: VERSAO_POLITICAS, ip: req.ip, ua: texto(req.headers['user-agent'], 200) };
     const marketing = b.marketing === true;
     const forma = b.forma === 'parcelado' ? 'parcelado' : 'vista';
-    let car = montarCarrinho(b.itens, forma);
+    let car = await montarCarrinho(b.itens, forma);
     if (car.erro) return reply.code(400).send({ erro: car.erro });
     const codigoCupom = b.cupom ? String(b.cupom).slice(0, 40) : '';
     if (codigoCupom && trava.bloqueado(req.ip)) return reply.code(429).send({ erro: 'Muitas tentativas de cupom. Espere 15 minutos.' });
@@ -405,7 +435,8 @@ export default async function rotasSite(app, ctx) {
       token: tk, status: 'aguardando', criadoEm: new Date().toISOString(), expiraEm: expira.toISOString(),
       clienteId: r.clienteId, nome, tel, email, forma, itens: car.itens, total: car.total, areas: car.areas, duracao: car.duracao,
       maxParcelas: car.maxParcelas, reserva: r.reserva, ip: req.ip, aceite, marketing, ...(campanha ? { campanha, utm } : {}),
-      ...(r.cupom ? { cupom: { id: r.cupom.id, codigo: r.cupom.codigo }, subtotal: r.cupom.subtotal, desconto: r.cupom.desconto } : {}),
+      ...(r.cupom ? { cupom: { id: r.cupom.id, codigo: r.cupom.codigo }, descontoCupom: r.cupom.desconto } : {}),
+      ...(car.subtotal - car.total > 0.004 ? { subtotal: car.subtotal, desconto: arred(car.subtotal - car.total) } : {}),
     };
     await store.gravar('pedidosSite', pedidoId, () => pedido, { usuario: SISTEMA, ip: req.ip, acao: 'novo pedido no site' });
 
@@ -487,7 +518,7 @@ export default async function rotasSite(app, ctx) {
         const pacoteId = novoId();
         await store.gravar('pacotes', pacoteId, () => ({
           clienteId: p.clienteId, vendaId, areas: it.areas, sessoes: it.sessoes, valor: it.valor, valorTabela: it.valorTabela ?? it.valor, vendedorId: '',
-          validade: '', nome: it.nome, criadoEm: hoje, status: 'ativo', origem: 'site', ...(it.modeloId ? { modeloId: it.modeloId } : { avulso: true }),
+          validade: '', nome: it.nome, criadoEm: hoje, status: 'ativo', origem: 'site', ...(it.modeloId ? { modeloId: it.modeloId } : { avulso: true }), ...(it.comboId ? { comboId: it.comboId, comboNome: it.comboNome } : {}),
         }), { usuario: quem, acao: 'pacote vendido pelo site' });
         resumo.push({ pacoteId, nome: it.nome, valor: it.valor, valorTabela: it.valorTabela ?? it.valor, vendedorId: '', sessoes: it.sessoes });
       }
@@ -495,7 +526,7 @@ export default async function rotasSite(app, ctx) {
       const contaId = (contas.find((c) => c.tipo === 'gateway') || contas.find((c) => c.tipo === 'banco') || contas[0])?.id || '';
       await store.gravar('vendas', vendaId, () => ({
         clienteId: p.clienteId, tipoVenda: 'nova', data: hoje, subtotal: p.subtotal ?? p.total, desconto: p.desconto || 0, total: p.total, ...(p.cupom ? { cupom: p.cupom.codigo } : {}), forma: formaPaga, canal: 'mercadopago',
-        parcelas: 1, primeiroVenc: hoje, validade: '', obs: `Compra pelo site${parcelas > 1 ? ` (cartão em ${parcelas}x no Mercado Pago)` : ''}.`,
+        parcelas: 1, primeiroVenc: hoje, validade: '', obs: `Compra pelo site${parcelas > 1 ? ` (cartão em ${parcelas}x no Mercado Pago)` : ''}.${[...new Set(p.itens.map((i) => i.comboNome).filter(Boolean))].map((n) => ` Pacote promocional: ${n}.`).join('')}${p.itens.some((i) => +i.descontoProgressivo > 0) ? ' Com desconto progressivo (mais de um pacote).' : ''}`,
         status: 'ativa', contrato: { status: 'pendente' }, criadoEm: hoje, criadoPor: 'Site', origem: 'site', pedidoSiteId: pedidoId, itens: resumo, ...(p.campanha ? { campanha: p.campanha } : {}),
       }), { usuario: quem, acao: 'venda pelo site' });
       const pagId = novoId();
@@ -608,9 +639,10 @@ export default async function rotasSite(app, ctx) {
     const pacotes = pacs.filter((p) => p.clienteId === clienteId && p.status !== 'cancelado').map((p) => {
       const feitas = meus.filter((a) => a.pacoteId === p.id && a.status === 'realizado').length + (+p.jaRealizadas || 0);
       const marcadas = meus.filter((a) => a.pacoteId === p.id && ABERTO(a.status)).length;
-      const total = (+p.sessoes || 0) + (+p.extras || 0);
-      return { id: p.id, nome: p.nome, areas: (p.areas || []).map((id) => area(id)?.nome).filter(Boolean), feitas, total, disponiveis: Math.max(0, total - feitas - marcadas), duracao: duracaoDe(p.areas || []), vencido: !!(p.validade && p.validade < hoje) };
-    }).filter((p) => p.total - p.feitas > 0);
+      // Vitalício: sessões ilimitadas e sem validade (uma sessão marcada por vez).
+      const total = p.vitalicio ? feitas + marcadas + 1 : (+p.sessoes || 0) + (+p.extras || 0);
+      return { id: p.id, nome: p.nome, areas: (p.areas || []).map((id) => area(id)?.nome).filter(Boolean), feitas, total, vitalicio: !!p.vitalicio, disponiveis: p.vitalicio ? (marcadas ? 0 : 1) : Math.max(0, total - feitas - marcadas), duracao: duracaoDe(p.areas || []), vencido: !p.vitalicio && !!(p.validade && p.validade < hoje) };
+    }).filter((p) => p.vitalicio || p.total - p.feitas > 0);
     const prof = (id) => (store.config().profissionais || []).find((x) => x.id === id)?.nome || '';
     const proximas = meus.filter((a) => a.data >= hoje && ABERTO(a.status)).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora))
       .map((a) => ({ data: a.data, hora: a.hora, areas: (a.areas || []).map((id) => area(id)?.nome).filter(Boolean).join(', '), profissional: prof(a.profissionalId), status: a.status }));

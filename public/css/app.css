@@ -174,6 +174,7 @@ textarea{resize:vertical;min-height:64px}
 .ev{position:absolute;left:3px;right:3px;border-radius:6px;padding:4px 7px;font-size:.76rem;overflow:hidden;cursor:pointer;z-index:1;
   background:color-mix(in srgb,var(--evc) 16%,var(--surface));border-left:3px solid var(--evc);color:var(--fg);line-height:1.25}
 .ev:hover{z-index:4;box-shadow:var(--shadow)}
+.ev.curto{padding:1px 6px;font-size:.72rem;line-height:16px}
 .ev b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ev small{color:var(--muted);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ev.realizado{opacity:.75}
@@ -501,3 +502,9 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--rosa);bo
 .selfie .sf-video,.selfie .sf-img{width:100%;height:100%;object-fit:cover}.selfie .sf-video{transform:scaleX(-1)}
 .selfie .sf-vazio{color:var(--muted);font-size:.85rem}.selfie [hidden]{display:none!important}
 .selfie .sf-botoes{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}.selfie .sf-msg{margin:4px 0 0;font-size:.85rem;color:var(--bad,#b42318)}.selfie .sf-msg:empty{display:none}
+/* Pacote vitalício */
+.pill.vitalicio{background:var(--beam-weak);color:var(--beam);font-weight:600}
+.pill.vitalicio::before{display:none}
+.chk-vit{display:flex;gap:8px;align-items:flex-start;margin:4px 0 10px;font-size:.88rem;color:var(--muted)}
+.chk-vit input{margin-top:3px}
+.vi-vit{display:flex;gap:5px;align-items:center;font-size:.82rem;white-space:nowrap;align-self:end;padding-bottom:8px}

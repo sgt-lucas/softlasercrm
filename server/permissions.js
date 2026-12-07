@@ -39,6 +39,8 @@ export const COLECOES = {
   solicitacoes:  { ler: SO_ADMIN, escrever: SO_ADMIN },
   // Cupons do site: o comercial e os relatórios consultam; criar e alterar só pelas rotas de /api/cupons (administração e financeiro).
   cupons:        { ler: ['comercial', 'financeiro', 'relatorios'], escrever: SO_ADMIN, soServidor: true },
+  // Promoções do site (desconto progressivo e pacotes promocionais): mesmas regras dos cupons, rotas de /api/promocoes.
+  promocoes:     { ler: ['comercial', 'financeiro', 'relatorios'], escrever: SO_ADMIN, soServidor: true },
   pedidosSite:   { ler: ['comercial', 'pacotes', 'pagamentos'], escrever: ['pacotes'] },
   // Pedidos das clientes pelo site (desistência, cancelamento, LGPD): só a administração (e quem tem Configurações).
   pedidosDireitos: { ler: ['config'], escrever: ['config'] },

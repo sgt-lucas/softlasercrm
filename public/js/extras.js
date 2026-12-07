@@ -627,5 +627,107 @@ Object.assign(A, {
   cupomApagar: async (d) => { if (!confirm("Apagar este cupom?")) return; try { await api("DELETE", `/api/cupons/${encodeURIComponent(d.id)}`, {}); toast("Cupom apagado"); closeModal(); carregarCupons(true); } catch (e) { toast(e.userMessage); } },
 });
 
-return { viewMissoes, cardPainel, cardGoogle, badge, contaExtras, viewConciliacao, cardsIntegracoes, botaoMaquininha, viewCupons };
+/* ---------- Promoções do site (Comercial → Promoções do site) ----------
+   Desconto progressivo (mais de um pacote) e pacotes promocionais (combos). Tudo passa por /api/promocoes:
+   o servidor confere quem pode alterar e recalcula os preços na hora da compra. */
+function carregarPromos(forcar) {
+  if (forcar) { S._promos = null; S._cPromos = false; }
+  if (!S._promos && !S._cPromos) { S._cPromos = true; api("GET", "/api/promocoes").then((r) => { S._promos = r; render(); }).catch((e) => { S._promos = { erro: e.userMessage || "Não foi possível carregar as promoções." }; render(); }); }
+  return S._promos;
+}
+const pacoteTab = (id) => (S.config.pacotesModelo || []).find((m) => m.id === id);
+const pctTxt = (v) => `${String(v).replace(".", ",")}%`;
+function situacaoCombo(c) {
+  const h = today();
+  if (c.ativo === false) return ["Pausado", "cancelado"];
+  if (c.fim && c.fim < h) return ["Encerrado", "vencido"];
+  if (c.inicio && c.inicio > h) return ["Agendado", "agendado"];
+  if ((c.itens || []).some((id) => !pacoteTab(id))) return ["Pacote removido da tabela", "atencao"];
+  return ["No site", "realizado"];
+}
+function viewPromocoes() {
+  const r = carregarPromos();
+  if (!r) return `<div class="empty">Carregando as promoções…</div>`;
+  if (r.erro) return `<div class="note warn">${esc(r.erro)}</div>`;
+  const pg = r.progressivo || {};
+  const ls = [...(r.combos || [])].sort((a, b) => (b.criadoEm || "").localeCompare(a.criadoEm || ""));
+  const q = (S.promoQ || "").trim().toLowerCase();
+  const vis = q ? ls.filter((c) => (c.nome || "").toLowerCase().includes(q) || (c.descricao || "").toLowerCase().includes(q)) : ls;
+  return `<div class="card" style="margin-bottom:14px"><div class="card-head"><h2>Desconto progressivo</h2><span class="pill ${pg.ativo && pg.pct > 0 ? "realizado" : "cancelado"}">${pg.ativo && pg.pct > 0 ? "Ligado" : "Desligado"}</span></div>
+    <p class="muted" style="margin:0 0 10px">${pg.ativo && pg.pct > 0 ? `No site aparece: <b>“Leve ${pg.minPacotes} ou mais pacotes de ${pg.minSessoes} sessões e ganhe ${pctTxt(pg.pct)} de desconto”</b>. O desconto entra sozinho no carrinho, nos pacotes da tabela (os pacotes promocionais já têm preço especial).` : "Quando ligado, o site mostra o desconto para quem compra mais de um pacote de 10 sessões e aplica sozinho no carrinho."}</p>
+    ${r.podeGerir ? `<button class="btn" data-act="promoProg">${pg.ativo ? "Alterar" : "Ligar desconto progressivo"}</button>` : ""}</div>
+  <div class="card" style="margin-bottom:14px"><div class="card-head"><h2>Pacotes promocionais</h2><span>${ls.length}</span></div>
+    <div class="row" style="margin-bottom:10px"><p class="muted grow" style="margin:0">Combos com mais de um pacote para datas especiais (Black Friday, fim de ano, Dia das Mães…). Aparecem no topo dos pacotes do site só dentro do período.</p>
+      <input type="search" id="promoQ" placeholder="Buscar promoção" value="${esc(S.promoQ || "")}" style="max-width:200px">${r.podeGerir ? `<button class="btn primary" data-act="promoNovo">Novo pacote promocional</button>` : ""}</div>
+    ${vis.length ? `<div class="tbl-wrap"><table><thead><tr><th>Promoção</th><th>Pacotes</th><th class="num">Preço</th><th>Período</th><th>Situação</th></tr></thead><tbody>
+      ${vis.map((c) => { const [st, cls] = situacaoCombo(c);
+        return `<tr class="${r.podeGerir ? "click" : ""}" ${r.podeGerir ? `data-act="promoEditar" data-id="${esc(c.id)}"` : ""}><td><b>${esc(c.nome)}</b>${c.selo ? ` <span class="pill">${esc(c.selo)}</span>` : ""}${c.descricao ? `<br><small class="muted">${esc(c.descricao)}</small>` : ""}</td>
+          <td>${(c.itens || []).map((id) => esc(pacoteTab(id)?.nome || "Pacote removido")).join("<br>")}</td>
+          <td class="num">${BRL(c.precoVista)}${c.maxParcelas > 1 ? `<br><small class="muted">ou ${c.maxParcelas}x (total ${BRL(c.precoPrazo || c.precoVista)})</small>` : ""}</td>
+          <td>${c.inicio || c.fim ? `${c.inicio ? esc(fmtDate(c.inicio)) : "já"} até ${c.fim ? esc(fmtDate(c.fim)) : "sem fim"}` : "Sem prazo"}</td><td><span class="pill ${cls}">${st}</span></td></tr>`; }).join("")}
+    </tbody></table></div>` : `<div class="empty">${q ? "Nenhuma promoção com esse nome." : `<b>Nenhum pacote promocional ainda</b>${r.podeGerir ? "Crie o primeiro em “Novo pacote promocional”." : "A administração cria as promoções."}`}</div>`}</div>
+  <div class="card"><div class="card-head"><h2>Cupons do site</h2></div>${viewCupons()}</div>`;
+}
+function progModal() {
+  const pg = S._promos?.progressivo || {};
+  openModal({
+    title: "Desconto progressivo",
+    body: `<div class="checks"><label><input type="checkbox" name="ativo" ${pg.ativo ? "checked" : ""}> Ligado (aparece no site e entra no carrinho)</label></div>
+    <div class="fgrid">
+      ${fld("pg_pct", "Desconto (%)", `<input type="number" id="pg_pct" name="pct" value="${esc(pg.pct || "")}" min="1" max="50" step="0.5" placeholder="ex.: 10">`)}
+      ${fld("pg_min", "A partir de quantos pacotes", `<input type="number" id="pg_min" name="minPacotes" value="${esc(pg.minPacotes || 2)}" min="2" max="10" step="1">`)}
+      ${fld("pg_ses", "Pacotes com pelo menos (sessões)", `<input type="number" id="pg_ses" name="minSessoes" value="${esc(pg.minSessoes || 10)}" min="1" max="50" step="1">`)}
+    </div>
+    <p class="muted" style="font-size:.85rem">O desconto vale para cada pacote da tabela que tenha esse número de sessões, quando a cliente leva a quantidade mínima. Não soma com cupom nem com pacote promocional.</p>`,
+    onSubmit: async (fd, form) => {
+      try { await api("PUT", "/api/promocoes/progressivo", { ativo: form.ativo.checked, pct: +fd.get("pct") || 0, minPacotes: +fd.get("minPacotes") || 2, minSessoes: +fd.get("minSessoes") || 10 }); toast("Desconto progressivo salvo"); carregarPromos(true); return true; }
+      catch (e) { toast(e.userMessage); return false; }
+    },
+  });
+}
+function comboModal(c) {
+  const ed = !!c; c = c || { ativo: true, itens: [], maxParcelas: 10 };
+  const mods = (S.config.pacotesModelo || []).filter((m) => !m.vitalicio);
+  openModal({
+    title: ed ? c.nome : "Novo pacote promocional", wide: true,
+    body: `<div class="fgrid">
+      ${fld("cb_nome", "Nome no site *", `<input type="text" id="cb_nome" name="nome" value="${esc(c.nome || "")}" maxlength="80" required placeholder="ex.: Combo Black Friday">`)}
+      ${fld("cb_selo", "Selo (opcional)", `<input type="text" id="cb_selo" name="selo" value="${esc(c.selo || "")}" maxlength="30" placeholder="ex.: Black Friday">`)}
+    </div>
+    ${fld("cb_desc", "Frase curta (opcional)", `<input type="text" id="cb_desc" name="descricao" value="${esc(c.descricao || "")}" maxlength="200" placeholder="ex.: Axilas + virilha com o melhor preço do ano">`)}
+    <div class="field"><span class="flabel">Pacotes do combo * (pelo menos 2)</span><input type="search" id="cb_busca" placeholder="Buscar pacote" style="margin-bottom:6px">
+      <div class="cb-lista" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${mods.map((m) => `<label class="cb-it" data-nome="${esc((m.nome || "").toLowerCase())}" style="display:flex;gap:8px;align-items:center;padding:3px 0"><input type="checkbox" name="itens" value="${esc(m.id)}" ${(c.itens || []).includes(m.id) ? "checked" : ""}> <span class="grow">${esc(m.nome)}</span><small class="muted">${BRL(m.precoVista)}</small></label>`).join("") || `<span class="muted">Cadastre os pacotes em Configurações → Catálogo.</span>`}</div></div>
+    <div class="fgrid">
+      ${fld("cb_v", "Preço à vista (R$) *", `<input type="number" id="cb_v" name="precoVista" value="${esc(c.precoVista ?? "")}" min="1" step="0.01" required>`)}
+      ${fld("cb_p", "Preço parcelado (R$)", `<input type="number" id="cb_p" name="precoPrazo" value="${esc(c.precoPrazo ?? "")}" min="1" step="0.01" placeholder="igual ao à vista">`)}
+      ${fld("cb_x", "Parcelas (até)", `<input type="number" id="cb_x" name="maxParcelas" value="${esc(c.maxParcelas || 1)}" min="1" max="24" step="1">`)}
+    </div>
+    <div class="fgrid">
+      ${fld("cb_ini", "No site a partir de", `<input type="date" id="cb_ini" name="inicio" value="${esc(c.inicio || "")}">`)}
+      ${fld("cb_fim", "No site até", `<input type="date" id="cb_fim" name="fim" value="${esc(c.fim || "")}">`)}
+    </div>
+    <div class="checks"><label><input type="checkbox" name="ativo" ${c.ativo !== false ? "checked" : ""}> Ativo (desmarque para pausar)</label></div>
+    <p class="muted" id="cb_sum" style="font-size:.85rem"></p>`,
+    left: ed ? `<button type="button" class="btn danger" data-act="promoApagar" data-id="${esc(c.id)}">Apagar</button>` : "",
+    onOpen: (form) => {
+      const upd = () => { const ids = [...form.querySelectorAll("[name=itens]:checked")].map((x) => x.value); const sep = ids.reduce((t, id) => t + (+pacoteTab(id)?.precoVista || 0), 0); const v = +form.precoVista.value || 0;
+        $("#cb_sum").textContent = ids.length ? `Separados, à vista: ${BRL(sep)}.${v && sep > v ? ` No combo a cliente economiza ${BRL(sep - v)} (${Math.round((1 - v / sep) * 100)}%).` : ""} Na venda, cada pacote vira um pacote da cliente, com o preço do combo repartido.` : ""; };
+      form.addEventListener("input", (e) => { if (e.target.id === "cb_busca") { const q = e.target.value.trim().toLowerCase(); form.querySelectorAll(".cb-it").forEach((l) => { l.hidden = q && !l.dataset.nome.includes(q); }); } upd(); });
+      form.addEventListener("change", upd); upd();
+    },
+    onSubmit: async (fd, form) => {
+      const o = { nome: fd.get("nome"), selo: fd.get("selo"), descricao: fd.get("descricao"), itens: fd.getAll("itens"), precoVista: +fd.get("precoVista") || 0, precoPrazo: +fd.get("precoPrazo") || 0, maxParcelas: +fd.get("maxParcelas") || 1, inicio: fd.get("inicio"), fim: fd.get("fim"), ativo: form.ativo.checked };
+      try { await api(ed ? "PUT" : "POST", ed ? `/api/promocoes/${encodeURIComponent(c.id)}` : "/api/promocoes", o); toast(ed ? "Promoção salva" : "Pacote promocional criado"); carregarPromos(true); return true; }
+      catch (e) { toast(e.userMessage); return false; }
+    },
+  });
+}
+Object.assign(A, {
+  promoProg: () => progModal(),
+  promoNovo: () => comboModal(null),
+  promoEditar: (d) => { const c = (S._promos?.combos || []).find((x) => x.id === d.id); if (c) comboModal(c); },
+  promoApagar: async (d) => { if (!confirm("Apagar este pacote promocional? As vendas já feitas não mudam.")) return; try { await api("DELETE", `/api/promocoes/${encodeURIComponent(d.id)}`, {}); toast("Promoção apagada"); closeModal(); carregarPromos(true); } catch (e) { toast(e.userMessage); } },
+});
+
+return { viewMissoes, cardPainel, cardGoogle, badge, contaExtras, viewConciliacao, cardsIntegracoes, botaoMaquininha, viewCupons, viewPromocoes };
 };
