@@ -1,20 +1,21 @@
 /* Layout: barra lateral fixa com módulos + área de trabalho; no celular a navegação vira faixa rolável no topo */
 :root{
-  --bg:#F6F4EF;--surface:#FFFFFF;--surface-2:#EFEBE2;--fg:#101B39;--muted:#5C6276;--line:#E2DCCF;
-  --accent:#101B39;--accent-fg:#E7D3A0;--accent-weak:#E9E5DA;--beam:#AF9767;--beam-weak:#F4ECD8;
+  --bg:#FFFCF9;--surface:#FFFFFF;--surface-2:#F8F0EA;--fg:#14213F;--muted:#5E6378;--line:#EDE0D6;
+  --accent:#14213F;--accent-fg:#FFFFFF;--accent-weak:#F1E4DA;--beam:#AD6A55;--beam-weak:#F7E9E3;
+  --nude:#F1E4DA;--rosa:#AD6A55;--navy:#14213F;--accent-strong:#14213F;--gold:#AD6A55;
   --ok:#1E8549;--ok-weak:#DEF3E6;--warn:#A86B12;--warn-weak:#FBEFD9;--bad:#C22F2F;--bad-weak:#FBE3E3;--info:#2A64A8;--info-weak:#E0ECFA;
-  --shadow:0 1px 2px rgba(18,30,45,.06),0 8px 24px rgba(18,30,45,.06);
+  --shadow:0 0 0 1px rgba(20,33,63,.05),0 12px 32px -12px rgba(20,33,63,.18);
   --f-display:"Montserrat",ui-sans-serif,system-ui,sans-serif;--f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
-  --r:10px;
+  --r:18px;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#0B1226;--surface:#121B36;--surface-2:#1A2547;--fg:#E8E6E0;--muted:#A0A6B8;--line:#28335A;
-  --accent:#D9C38F;--accent-fg:#101B39;--accent-weak:#2C2A22;--beam:#E7D3A0;--beam-weak:#2C2A22;
+  --bg:#0E1529;--surface:#151E38;--surface-2:#1D2744;--fg:#E8E6E0;--muted:#A0A6B8;--line:#28335A;
+  --accent:#E9BFAE;--accent-fg:#14213F;--accent-weak:#2E2630;--beam:#E9BFAE;--beam-weak:#2E2630;--nude:#2E2630;--rosa:#E9BFAE;--navy:#E9BFAE;--accent-strong:#E9BFAE;--gold:#E9BFAE;
   --ok:#53C784;--ok-weak:#143322;--warn:#E3AC4D;--warn-weak:#3A2B12;--bad:#F27575;--bad-weak:#3D1818;--info:#71AEF2;--info-weak:#15283F;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#0B1226;--surface:#121B36;--surface-2:#1A2547;--fg:#E8E6E0;--muted:#A0A6B8;--line:#28335A;
-  --accent:#D9C38F;--accent-fg:#101B39;--accent-weak:#2C2A22;--beam:#E7D3A0;--beam-weak:#2C2A22;
+  --bg:#0E1529;--surface:#151E38;--surface-2:#1D2744;--fg:#E8E6E0;--muted:#A0A6B8;--line:#28335A;
+  --accent:#E9BFAE;--accent-fg:#14213F;--accent-weak:#2E2630;--beam:#E9BFAE;--beam-weak:#2E2630;--nude:#2E2630;--rosa:#E9BFAE;--navy:#E9BFAE;--accent-strong:#E9BFAE;--gold:#E9BFAE;
   --ok:#53C784;--ok-weak:#143322;--warn:#E3AC4D;--warn-weak:#3A2B12;--bad:#F27575;--bad-weak:#3D1818;--info:#71AEF2;--info-weak:#15283F;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 24px rgba(0,0,0,.25);color-scheme:dark}
 *{box-sizing:border-box}
@@ -430,3 +431,56 @@ button.chip .chip-n{display:inline-block;min-width:18px;padding:0 5px;border:0;b
 .cv-form{display:flex;gap:8px;align-items:flex-end}.cv-form textarea{flex:1;resize:vertical;min-height:44px}
 .cv-voltar{display:none;align-self:flex-start}
 @media (max-width:760px){.cv-grid{grid-template-columns:1fr}.cv-grid.aberta .cv-lista{display:none}.cv-grid:not(.aberta) .cv-painel{display:none}.cv-voltar{display:inline-flex}.cv-msg{max-width:90%}}
+
+/* ---------- Visual "Beleza moderna" (o mesmo do site): nude, azul-marinho e rosado, cantos redondos, botões em pílula ---------- */
+h1{font-size:1.75rem;font-weight:800;letter-spacing:-.025em}
+h2{font-weight:700;letter-spacing:-.015em}h3{font-weight:700}
+.side{background:var(--surface);border-right-color:var(--line)}
+.brand b{font-weight:800;letter-spacing:-.02em}
+.nav a{border-radius:99px;padding:9px 14px}
+.nav a.on{background:var(--accent);color:var(--accent-fg);font-weight:600}
+.nav a.on:hover{background:var(--accent);color:var(--accent-fg)}
+.nav-g{color:var(--rosa);letter-spacing:.08em}
+.side-search{border-radius:99px;padding:9px 14px}
+.btn{border-radius:99px;padding:8px 16px;font-weight:600}
+.btn.sm{padding:5px 12px}
+.btn.primary:hover{filter:none;background:color-mix(in srgb,var(--accent) 88%,var(--rosa))}
+.btn.ghost{color:var(--fg)}
+.seg{border-radius:99px;padding:3px;gap:2px;background:var(--surface-2);border-color:transparent}
+.seg button{border-radius:99px;padding:6px 14px}
+.seg button+button{border-left:0}
+.seg button.on{background:var(--surface);color:var(--fg);font-weight:600;box-shadow:0 1px 3px rgba(20,33,63,.12)}
+.card,.kpi,.tbl-wrap,.ag-wrap,.sess{border-color:transparent;box-shadow:var(--shadow)}
+.kpi{padding:16px 18px}
+.kpi label{color:var(--rosa);letter-spacing:.08em}
+.kpi b{font-weight:800;letter-spacing:-.02em}
+.kpi:first-child{background:var(--nude)}
+th{background:var(--surface-2);color:var(--muted)}
+tr.click:hover td{background:var(--surface-2)}
+input[type=text],input[type=tel],input[type=email],input[type=date],input[type=time],input[type=number],input[type=search],input[type=month],input[type=password],select,textarea{border-radius:12px;padding:9px 12px}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--rosa);box-shadow:0 0 0 3px color-mix(in srgb,var(--rosa) 18%,transparent)}
+.chip span,button.chip{padding:6px 12px}
+.chip input:checked+span,button.chip.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.tabs{gap:6px;border-bottom:0;padding:4px;background:var(--surface-2);border-radius:99px;width:max-content;max-width:100%}
+.tabs button{border-radius:99px;border-bottom:0;margin-bottom:0;padding:7px 14px}
+.tabs button.on{background:var(--surface);color:var(--fg);font-weight:600;box-shadow:0 1px 3px rgba(20,33,63,.12)}
+.avatar,.acct-mini{background:var(--nude);color:var(--navy)}
+.modal{border-radius:26px;border:0}
+.modal-h{padding:18px 24px;border-bottom-color:var(--line)}
+.modal-b{padding:20px 24px}
+.modal-f{padding:14px 24px;border-radius:0 0 26px 26px;background:var(--surface-2);border-top:0}
+.ovl{background:rgba(20,33,63,.42)}
+.note,.banner,.msg{border-radius:14px}
+.faixa-acao{border:0;border-left:0;background:var(--nude);border-radius:18px}
+.bcol{border-radius:18px}
+.lcard{border-color:transparent;box-shadow:0 0 0 1px var(--line);border-radius:12px}
+.ev{border-radius:10px}
+.toast{border-radius:99px;padding:11px 20px}
+.pill{font-weight:600}
+.sel-bar{border-radius:99px;padding:8px 16px}
+@media (max-width:820px){.nav a{padding:7px 12px}.tabs{width:auto}}
+.brand-logo{display:block;width:180px;height:auto}
+.brand:has(.brand-logo) .brand-mark,.brand:has(.brand-logo)>div{display:none}
+@media (max-width:820px){.brand-logo{display:none}.brand:has(.brand-logo) .brand-mark{display:block}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .brand-logo{filter:brightness(0) invert(.92)}}
+:root[data-theme="dark"] .brand-logo{filter:brightness(0) invert(.92)}
