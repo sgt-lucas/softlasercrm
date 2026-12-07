@@ -4,6 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { lerConfig } from '../server/config.js';
 import { criarApp } from '../server/app.js';
 
@@ -246,7 +247,9 @@ test('cópias guardadas no servidor: fazer, baixar e restaurar', async () => {
   assert.equal((await req('PUT', '/api/dados/clientes/depois1', admin, { nome: 'Depois da cópia' })).statusCode, 200);
   const baixada = await req('GET', `/api/admin/copias/${c.id}`, admin);
   assert.equal(baixada.statusCode, 200);
-  assert.ok(!baixada.json().colecoes.clientes.some((x) => x.id === 'depois1'));
+  assert.equal(baixada.headers['content-encoding'], 'gzip', 'vai compactada, sem remontar na memória');
+  const conteudo = JSON.parse(zlib.gunzipSync(baixada.rawPayload).toString('utf8'));
+  assert.ok(!conteudo.colecoes.clientes.some((x) => x.id === 'depois1'));
   assert.equal((await req('POST', `/api/admin/copias/${c.id}/restaurar`, admin, {})).statusCode, 400, 'exige confirmação');
   const r = await req('POST', `/api/admin/copias/${c.id}/restaurar`, admin, { confirmar: 'RESTAURAR' });
   assert.equal(r.statusCode, 200);
