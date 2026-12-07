@@ -28,7 +28,6 @@ const DIAS_LD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday
 const DIAS_PT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const BRL = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const jsonSeguro = (o) => JSON.stringify(o).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, '');
-const ICONE_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const INICIO = new Date().toISOString().slice(0, 10); // data da versão publicada (sitemap)
 
 export default async function rotasPaginas(app, ctx) {
@@ -43,7 +42,7 @@ export default async function rotasPaginas(app, ctx) {
   const modeloV = ['css/site.css', 'js/site.js'].reduce((h, arq) => h.replace(`"/${arq}"`, `"/${arq}?v=${versao(arq)}"`), modelo)
     .replace('<link rel="stylesheet" href="/css/fontes.css">', fontesCss ? `<style>${fontesCss}</style>` : '<link rel="stylesheet" href="/css/fontes.css">');
   // Fontes usadas no topo da página: baixadas logo no início para o texto não "pular" quando elas chegam.
-  const PRELOAD_FONTES = ['montserrat', 'cormorant-garamond', 'cormorant-garamond-italic']
+  const PRELOAD_FONTES = ['montserrat', 'inter']
     .map((f) => `<link rel="preload" as="font" type="font/woff2" href="/fontes/${f}.woff2" crossorigin>`).join('\n');
 
   // Dados estruturados (schema.org) para o Google: empresa local, endereço, horário, preços e perfis.
@@ -90,25 +89,24 @@ export default async function rotasPaginas(app, ctx) {
     // O topo (hero) precisa ser igual ao que o site.js desenha depois, senão a página "pula" (CLS).
     const online = d.agendamentoOnline === true;
     const zapNum = String(c.whatsapp || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
-    const zap = zapNum ? `https://wa.me/55${zapNum}?text=${encodeURIComponent('Olá! Vim pelo site e gostaria de agendar uma sessão.')}` : '';
+    const zap = zapNum ? `https://wa.me/55${zapNum}?text=${encodeURIComponent('Olá! Vim pelo site e tenho uma dúvida.')}` : '';
     const maxParc = d.pacotes.some((p) => p.maxParcelas > 1) ? Math.max(...d.pacotes.map((p) => p.maxParcelas)) : 0;
     const menorPreco = d.areas.length ? Math.min(...d.areas.map((a) => a.preco)) : 0;
-    return `<section class="hero"><div class="foto" role="img" aria-label="Mulher com a pele lisa e luminosa"></div><div class="secao"><div class="texto">
-        <span class="selo">Depilação a laser${b ? ` em ${esc(b)}` : ''} · Brasília-DF</span>
-        <h1>Depilação a laser com a <em>delicadeza</em> que a sua pele merece.</h1>
+    return `<section class="hero"><div class="secao"><div class="hero-caixa">
+      <div class="texto">
+        <h1>Menos lâmina. Menos cera. <span>Mais tempo pra você.</span></h1>
         <p class="sub">${esc(d.frase)}</p>
         <div class="acoes">
-          <a class="btn dourado" href="#${d.pacotes.length ? 'pacotes' : 'areas'}">Ver pacotes e preços</a>
-          ${online ? '<a class="btn" href="#cliente">Já sou cliente: agendar</a>' : zap ? `<a class="btn" href="${esc(zap)}" target="_blank" rel="noopener">Agendar pelo WhatsApp</a>` : ''}
+          <a class="btn primario" href="#${d.pacotes.length ? 'pacotes' : 'areas'}">Escolher minhas áreas</a>
+          ${online ? '<a class="btn claro" href="#cliente">Já sou cliente: agendar</a>' : zap ? `<a class="btn claro" href="${esc(zap)}" target="_blank" rel="noopener">Tirar dúvidas</a>` : ''}
         </div>
-        <div class="garantias">
-          <span>${ICONE_OK} Pagamento online seguro</span>
-          <span>${ICONE_OK} Pix ou cartão${maxParc > 1 ? ` em até ${maxParc}x` : ''}</span>
-          <span>${ICONE_OK} ${online ? 'Você escolhe o horário' : 'Agendamento fácil pelo WhatsApp'}</span>
-        </div>
-        ${menorPreco ? `<p class="parcela" style="margin-top:14px">Sessões avulsas a partir de ${BRL(menorPreco)}.</p>` : ''}
+      </div>
+      <div class="foto" role="img" aria-label="Pernas com a pele lisa e hidratada">
+        ${maxParc > 1 ? `<div class="tag t2"><b>Pix ou cartão</b>em até ${maxParc}x no cartão</div>` : '<div class="tag t2"><b>Pix ou cartão</b>pagamento online seguro</div>'}
+        ${menorPreco ? `<div class="tag t1">Sessão avulsa a partir de<b>${BRL(menorPreco)}</b></div>` : ''}
+      </div>
     </div></div></section>
-    ${d.pacotes.length ? `<section class="bloco alt" id="pacotes"><div class="secao"><h2>Pacotes de depilação a laser</h2>${lista(d.pacotes.map((p) => `<li>${esc(p.nome)}: ${p.sessoes} sessões, ${BRL(p.precoVista)} à vista</li>`))}</div></section>` : ''}
+    ${d.pacotes.length ? `<section class="bloco" id="pacotes"><div class="secao"><h2>Pacotes de depilação a laser</h2>${lista(d.pacotes.map((p) => `<li>${esc(p.nome)}: ${p.sessoes} sessões, ${BRL(p.precoVista)} à vista</li>`))}</div></section>` : ''}
     ${d.areas.length ? `<section class="bloco" id="areas"><div class="secao"><h2>Sessão avulsa por área</h2>${lista(d.areas.map((a) => `<li>${esc(a.nome)}: ${BRL(a.preco)}</li>`))}</div></section>` : ''}
     <section class="bloco" id="contato"><div class="secao"><h2>Contato e endereço</h2>
       <p>Clínica de depilação a laser em ${esc(local(b))}.${c.endereco ? ` Endereço: ${esc(c.endereco)}.` : ''}${c.whatsapp ? ` WhatsApp: ${esc(c.whatsapp)}.` : ''}</p>
@@ -147,8 +145,8 @@ export default async function rotasPaginas(app, ctx) {
       `<meta property="og:image:alt" content="${esc(`${nome}, depilação a laser em ${local(b)}`)}">`,
       '<meta name="twitter:card" content="summary_large_image">',
       PRELOAD_FONTES,
-      inicio ? '<link rel="preload" as="image" href="/marca/foto-rosto.webp" media="(min-width: 761px)" fetchpriority="high">' : '',
-      inicio ? '<link rel="preload" as="image" href="/marca/foto-rosto-800.webp" media="(max-width: 760px)" fetchpriority="high">' : '',
+      inicio ? '<link rel="preload" as="image" href="/marca/foto-pernas.webp" media="(min-width: 861px)" fetchpriority="high">' : '',
+      inicio ? '<link rel="preload" as="image" href="/marca/foto-pernas-600.webp" media="(max-width: 860px)" fetchpriority="high">' : '',
       inicio && d ? `<script type="application/ld+json">${jsonSeguro(dadosEstruturados(url, d, s, nome, desc))}</script>` : '',
     ].filter(Boolean).join('\n');
     let html = modeloV
