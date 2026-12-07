@@ -276,3 +276,15 @@ img{max-width:100%}
 .acoes-cookies .btn{min-width:150px}
 @media (max-width:560px){.acoes-cookies{width:100%}.acoes-cookies .btn{flex:1}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
+
+/* Cupom de desconto no carrinho */
+.cupom{display:flex;flex-direction:column;gap:6px;padding-top:4px}
+.cupom label{font-size:.82rem;font-weight:600;color:var(--muted)}
+.cupom-linha{display:flex;gap:8px}
+.cupom-linha input{flex:1;min-width:0;font:inherit;text-transform:uppercase;letter-spacing:.06em;border:1px solid var(--line);border-radius:99px;padding:10px 16px;background:#fff;color:var(--navy)}
+.cupom-linha input:focus{outline:none;border-color:var(--rosa);box-shadow:0 0 0 3px rgba(173,106,85,.18)}
+.cupom-linha .btn{padding:10px 18px}
+.cupom-ok{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--nude);border-radius:14px;padding:10px 14px;font-size:.92rem}
+.cupom-ok b{letter-spacing:.06em}
+.subtotal{display:flex;justify-content:space-between;color:var(--muted);font-size:.95rem}
+.subtotal.desconto{color:var(--rosa);font-weight:600}

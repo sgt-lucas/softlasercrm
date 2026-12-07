@@ -1,7 +1,7 @@
 /* Telas sem o menu: entrar no sistema e assinar contrato. */
-:root{--bg:#F6F4EF;--surface:#fff;--surface-2:#EFEBE2;--fg:#101B39;--muted:#5C6276;--line:#E2DCCF;--accent:#101B39;--accent-fg:#E7D3A0;--accent-weak:#E9E5DA;--beam:#AF9767;--bad:#C22F2F;--bad-weak:#FBE3E3;--ok:#1E8549;--ok-weak:#DEF3E6;--info:#2A64A8;--info-weak:#E0ECFA;
+:root{--bg:#F1E4DA;--surface:#fff;--surface-2:#F8F0EA;--fg:#14213F;--muted:#5E6378;--line:#EDE0D6;--accent:#14213F;--accent-fg:#fff;--accent-weak:#F1E4DA;--beam:#AD6A55;--bad:#C22F2F;--bad-weak:#FBE3E3;--ok:#1E8549;--ok-weak:#DEF3E6;--info:#2A64A8;--info-weak:#E0ECFA;
   --f-display:"Montserrat",ui-sans-serif,system-ui,sans-serif;--f-body:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0B1226;--surface:#121B36;--surface-2:#1A2547;--fg:#E8E6E0;--muted:#A0A6B8;--line:#28335A;--accent:#D9C38F;--accent-fg:#101B39;--accent-weak:#2C2A22;--beam:#E7D3A0;--bad:#F27575;--bad-weak:#3D1818;--ok:#53C784;--ok-weak:#143322;--info:#71AEF2;--info-weak:#15283F;color-scheme:dark}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0B1226;--surface:#121B36;--surface-2:#1A2547;--fg:#E8E6E0;--muted:#A0A6B8;--line:#28335A;--accent:#E9BFAE;--accent-fg:#14213F;--accent-weak:#2E2630;--beam:#E9BFAE;--bad:#F27575;--bad-weak:#3D1818;--ok:#53C784;--ok-weak:#143322;--info:#71AEF2;--info-weak:#15283F;color-scheme:dark}}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:var(--bg);color:var(--fg);font:15px/1.5 var(--f-body);display:flex;justify-content:center;align-items:flex-start;padding:48px 16px}
 h1,h2{font-family:var(--f-display);margin:0;letter-spacing:-.01em}
@@ -26,3 +26,9 @@ input:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline
 .contrato{white-space:pre-wrap;border:1px solid var(--line);border-radius:9px;padding:14px;max-height:50vh;overflow:auto;background:var(--surface-2);font-size:.9rem;line-height:1.55}
 .sig{border:1px dashed var(--muted);border-radius:9px;background:#fff;touch-action:none;width:100%;height:180px;display:block}
 [hidden]{display:none!important}
+h1{font-weight:800;letter-spacing:-.025em}
+.box{border:0;border-radius:26px;padding:32px;box-shadow:0 0 0 1px rgba(20,33,63,.05),0 24px 48px -20px rgba(20,33,63,.25)}
+.btn{border-radius:99px;padding:11px 18px}
+input[type=text],input[type=password]{border-radius:12px}
+input:focus{outline:none;border-color:#AD6A55;box-shadow:0 0 0 3px rgba(173,106,85,.18)}
+.msg{border-radius:14px}

@@ -84,6 +84,14 @@
   let carrinho = [];
   try { carrinho = JSON.parse(localStorage.getItem(LS) || "[]").filter((x) => x && x.tipo && x.id); } catch { carrinho = []; }
   let forma = "vista";
+  // Cupom aplicado: o desconto vem sempre do servidor (que confere de novo ao criar o pedido).
+  let cupom = null; let cupomErro = "";
+  async function conferirCupom(codigo) {
+    if (!codigo) { cupom = null; return; }
+    try { const r = await api("POST", "/api/publico/site/cupom", { codigo, itens: carrinho, forma }); cupom = r; cupomErro = ""; }
+    catch (err) { cupom = null; cupomErro = err.message; }
+  }
+  const totalFinal = () => (cupom ? cupom.total : total());
   const guardar = () => { try { localStorage.setItem(LS, JSON.stringify(carrinho)); } catch { /* sem armazenamento */ } };
 
   const areaPorId = (id) => C.areas.find((a) => a.id === id);
@@ -108,6 +116,7 @@
     if (noCarrinho(tipo, id)) carrinho = carrinho.filter((x) => !(x.tipo === tipo && x.id === id));
     else { carrinho.push({ tipo, id }); aviso("Adicionado ao carrinho"); medir("AddToCart", { currency: "BRL" }); }
     if (!temPacote()) forma = "vista";
+    if (cupom) { const c = cupom.codigo; conferirCupom(carrinho.length ? c : "").then(() => { if (!$("#gaveta").hidden) desenharGaveta(); }); }
     guardar(); atualizarCarrinho(); marcarBotoes();
   }
   function marcarBotoes() {
@@ -266,7 +275,13 @@
         <label class="forma"><input type="radio" name="forma" value="vista" ${forma === "vista" ? "checked" : ""}><span><b>À vista: ${BRL(tVista)}</b><small>Pix ou cartão em 1x</small></span></label>
         <label class="forma"><input type="radio" name="forma" value="parcelado" ${forma === "parcelado" ? "checked" : ""}><span><b>Parcelado: até ${mx}x de ${BRL(tPrazo / mx)}</b><small>Cartão de crédito, total ${BRL(tPrazo)}</small></span></label>
       </div>` : ""}
-      <div class="total"><span>Total</span><span>${BRL(total())}</span></div>
+      ${C.pagamentoOnline && C.cupons ? `<form class="cupom" id="formCupom" novalidate>
+        ${cupom ? `<div class="cupom-ok"><span>Cupom <b>${esc(cupom.codigo)}</b> aplicado</span><button type="button" class="remover" id="tirarCupom">Remover</button></div>`
+          : `<label for="campoCupom">Cupom de desconto</label><div class="cupom-linha"><input id="campoCupom" name="cupom" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="Digite o código"><button class="btn claro" type="submit">Aplicar</button></div>`}
+        <div class="msg erro" id="erroCupom" role="alert" ${cupomErro ? "" : "hidden"}>${esc(cupomErro)}</div>
+      </form>` : ""}
+      ${cupom ? `<div class="subtotal"><span>Subtotal</span><span>${BRL(total())}</span></div><div class="subtotal desconto"><span>Desconto</span><span>− ${BRL(cupom.desconto)}</span></div>` : ""}
+      <div class="total"><span>Total</span><span>${BRL(totalFinal())}</span></div>
       ${C.pagamentoOnline
         ? `<button type="button" class="btn dourado largo" id="finalizar">Continuar</button><p class="parcela" style="text-align:center">${online() ? "Na próxima etapa você escolhe o horário da sessão." : "Depois do pagamento, você agenda a sessão pelo WhatsApp."}</p>`
         : `<div class="msg info">O pagamento online estará disponível em breve. Envie seu pedido pelo WhatsApp e a equipe confirma com você.</div>${C.contato.whatsapp ? `<a class="btn primario largo" target="_blank" rel="noopener" href="${esc(zapLink(`Olá! Quero comprar pelo site:\n${ls.map((x) => `• ${x.nome} (${BRL(x.valor)})`).join("\n")}\nTotal: ${BRL(total())}`))}">Enviar pedido pelo WhatsApp</a>` : ""}`}`;
@@ -296,7 +311,7 @@
 
   function iniciarCompra() {
     $("#gaveta").hidden = true; // sem devolver o foco: ele vai para a janela da compra
-    medir("InitiateCheckout", { currency: "BRL", value: total() });
+    medir("InitiateCheckout", { currency: "BRL", value: totalFinal() });
     try { Object.assign(compra.dados, JSON.parse(sessionStorage.getItem("sl_dados") || "{}")); } catch { /* ignore */ }
     compra.passo = 1; compra.horario = null; compra.depois = false;
     abrirJanela("Seus dados"); passoDados();
@@ -357,7 +372,8 @@
     $("#janelaCorpo").innerHTML = `
       <div class="resumo">
         ${ls.map((x) => `<div><span>${esc(x.nome)}</span><b>${BRL(x.valor)}</b></div>`).join("")}
-        <div class="t"><span>Total ${forma === "parcelado" ? `(cartão em até ${maxParcelas()}x)` : "(Pix ou cartão 1x)"}</span><span>${BRL(total())}</span></div>
+        ${cupom ? `<div><span>Cupom ${esc(cupom.codigo)}</span><b>− ${BRL(cupom.desconto)}</b></div>` : ""}
+        <div class="t"><span>Total ${forma === "parcelado" ? `(cartão em até ${maxParcelas()}x)` : "(Pix ou cartão 1x)"}</span><span>${BRL(totalFinal())}</span></div>
       </div>
       <div class="resumo">
         <div><span>Cliente</span><b>${esc(d.nome)}</b></div>
@@ -375,14 +391,15 @@
       if (!$("#aceite").checked) { el.textContent = "Marque que aceita os termos para continuar."; el.hidden = false; return; }
       b.disabled = true; b.textContent = "Abrindo o pagamento…";
       try {
-        const r = await api("POST", "/api/publico/site/pedido", { ...d, itens: carrinho, forma, horario: compra.horario, aceite: true, marketing: $("#marketing").checked, utm: lerUtm() });
+        const r = await api("POST", "/api/publico/site/pedido", { ...d, itens: carrinho, forma, cupom: cupom ? cupom.codigo : "", horario: compra.horario, aceite: true, marketing: $("#marketing").checked, utm: lerUtm() });
         try { localStorage.setItem("sl_ultimo_pedido", r.token); sessionStorage.removeItem("sl_dados"); } catch { /* ignore */ }
-        carrinho = []; guardar();
+        carrinho = []; cupom = null; guardar();
         location.href = r.url;
       } catch (err) {
         el.textContent = err.message; el.hidden = false; b.disabled = false; b.textContent = "Ir para o pagamento";
         if (/horário/.test(err.message)) { compra.horario = null; setTimeout(passoHorario, 1800); }
         if (/Atualize/.test(err.message)) await carregar();
+        if (/[Cc]upom/.test(err.message)) { cupom = null; cupomErro = err.message; }
       }
     };
   }
@@ -498,7 +515,7 @@
       catch (e) { main.innerHTML = `<div class="pagina"><div class="status-pedido"><div class="icone-status erro">!</div><h1>Pedido não encontrado</h1><p>${esc(e.message)}</p><a class="btn" href="/">Voltar ao site</a></div></div>`; return; }
       const zap = zapLink(`Olá! Fiz um pedido no site (${p.nome}).`);
       const zapPago = zapLink(`Olá! Sou ${p.nome} e acabei de comprar pelo site: ${p.itens.map((x) => x.nome).join(" + ")}. Gostaria de agendar minha primeira sessão.`);
-      const itens = `<div class="resumo">${p.itens.map((x) => `<div><span>${esc(x.nome)}</span><b>${BRL(x.valor)}</b></div>`).join("")}<div class="t"><span>Total</span><span>${BRL(p.total)}</span></div></div>`;
+      const itens = `<div class="resumo">${p.itens.map((x) => `<div><span>${esc(x.nome)}</span><b>${BRL(x.valor)}</b></div>`).join("")}${p.cupom ? `<div><span>Cupom ${esc(p.cupom)}</span><b>− ${BRL(p.desconto)}</b></div>` : ""}<div class="t"><span>Total</span><span>${BRL(p.total)}</span></div></div>`;
       let html;
       if (p.status === "pago") {
         html = `<div class="icone-status ok">${ICONE_OK.replace("<svg", '<svg width="34" height="34"')}</div><h1>Pagamento aprovado, ${esc(p.nome)}!</h1>
@@ -735,13 +752,25 @@
     if (t.closest("[data-fechar]")) { fecharGaveta(); return; }
     if (t.closest("#abrirCarrinho")) { abrirGaveta(); return; }
     if (t.closest("#finalizar")) { iniciarCompra(); return; }
+    if (t.closest("#tirarCupom")) { cupom = null; cupomErro = ""; desenharGaveta(); return; }
     if (t.closest("[data-voltar-carrinho]")) { fecharJanela(); abrirGaveta(); return; }
     if (t.closest("#fecharJanela")) { fecharJanela(); return; }
     const ck = t.closest("[data-cookies]"); if (ck) { guardarEscolha(ck.dataset.cookies === "sim"); if (location.pathname === "/cookies") paginaTexto("cookies"); return; }
     if (t.closest("[data-prefs-cookies]")) { avisoCookies(true); }
   });
+  document.addEventListener("submit", async (e) => {
+    if (e.target.id !== "formCupom") return;
+    e.preventDefault();
+    const campo = $("#campoCupom"); const b = e.target.querySelector("button[type=submit]");
+    const codigo = (campo?.value || "").trim().toUpperCase();
+    if (!codigo) { cupomErro = "Digite o código do cupom."; desenharGaveta(); return; }
+    if (b) { b.disabled = true; b.textContent = "Conferindo…"; }
+    await conferirCupom(codigo);
+    desenharGaveta();
+    if (!cupom) { const c = $("#campoCupom"); if (c) { c.value = codigo; c.focus(); } } else aviso("Cupom aplicado");
+  });
   document.addEventListener("submit", (e) => { const f = e.target.closest("[data-form-pedido]"); if (f) { e.preventDefault(); enviarPedido(f); } });
-  document.addEventListener("change", (e) => { if (e.target.name === "forma") { forma = e.target.value; desenharGaveta(); } });
+  document.addEventListener("change", (e) => { if (e.target.name === "forma") { forma = e.target.value; if (cupom) conferirCupom(cupom.codigo).then(desenharGaveta); else desenharGaveta(); } });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (!$("#janela").hidden) fecharJanela(); else fecharGaveta(); } if (e.key === "Tab") prenderFoco(e); });
 
   async function carregar() {

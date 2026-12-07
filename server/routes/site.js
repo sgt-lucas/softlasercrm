@@ -15,6 +15,7 @@ import { idValido } from '../store.js';
 import { urlBase } from './integracoes.js';
 import { livresNoDia, agoraLocal, somarDias, horariosClinica, ABERTO, OCUPA } from '../agenda.js';
 import { montarMissao } from './missoes.js';
+import { criarTrava, ERRO_GENERICO } from '../cupons.js';
 
 export const SITE_PADRAO = {
   ativo: true,
@@ -208,6 +209,7 @@ export default async function rotasSite(app, ctx) {
       }),
       pagamentoOnline: !!(await segredos.ler('mp_token')),
       agendamentoOnline: s.agendamentoOnline === true,
+      cupons: s.ativo !== false && !!(await ctx.cupons?.temAtivo()),
       diasAgenda: +s.diasAgenda || 30,
       reservaMinutos: +s.reservaMinutos || 30,
       intervaloMin: +s.intervaloMinDias || 0,
@@ -302,6 +304,23 @@ export default async function rotasSite(app, ctx) {
     return { ok: true, protocolo, prazo, emailEnviado };
   });
 
+  // ---------- Cupom de desconto ----------
+  // Só confere e devolve o desconto; o preço vale de verdade quando o pedido é criado (conferido de novo lá).
+  const trava = criarTrava();
+  app.post('/api/publico/site/cupom', limite(15), async (req, reply) => {
+    if (trava.bloqueado(req.ip)) return reply.code(429).send({ erro: 'Muitas tentativas de cupom. Espere 15 minutos.' });
+    const b = req.body || {};
+    const forma = b.forma === 'parcelado' ? 'parcelado' : 'vista';
+    const car = montarCarrinho(b.itens, forma);
+    if (car.erro) return reply.code(400).send({ erro: car.erro });
+    const achado = await ctx.cupons.buscar(b.codigo);
+    if (!achado) { trava.falhou(req.ip); return reply.code(400).send({ erro: ERRO_GENERICO }); }
+    const r = ctx.cupons.aplicar(achado.cupom, car, forma, { ocupados: achado.ocupados });
+    if (r.erro) { if (r.erro === ERRO_GENERICO) trava.falhou(req.ip); return reply.code(400).send({ erro: r.erro }); }
+    trava.acertou(req.ip);
+    return { ok: true, codigo: achado.cupom.codigo, desconto: r.desconto, subtotal: r.subtotal, total: r.total };
+  });
+
   // ---------- Pedido (compra) ----------
   app.post('/api/publico/site/pedido', limite(10), async (req, reply) => {
     const s = conf();
@@ -322,8 +341,10 @@ export default async function rotasSite(app, ctx) {
     const aceite = { em: new Date().toISOString(), versao: VERSAO_POLITICAS, ip: req.ip, ua: texto(req.headers['user-agent'], 200) };
     const marketing = b.marketing === true;
     const forma = b.forma === 'parcelado' ? 'parcelado' : 'vista';
-    const car = montarCarrinho(b.itens, forma);
+    let car = montarCarrinho(b.itens, forma);
     if (car.erro) return reply.code(400).send({ erro: car.erro });
+    const codigoCupom = b.cupom ? String(b.cupom).slice(0, 40) : '';
+    if (codigoCupom && trava.bloqueado(req.ip)) return reply.code(429).send({ erro: 'Muitas tentativas de cupom. Espere 15 minutos.' });
     if (car.total < 1) return reply.code(400).send({ erro: 'Valor do pedido inválido.' });
     const h = s.agendamentoOnline === true && b.horario && DATA_OK.test(b.horario.data) && HORA_OK.test(b.horario.hora) ? { data: b.horario.data, hora: b.horario.hora } : null;
 
@@ -355,6 +376,14 @@ export default async function rotasSite(app, ctx) {
         const cons = { ...(cli.consentimentos || {}), termos: aceite, ...(marketing ? { marketing: { aceito: true, em: aceite.em, versao: VERSAO_POLITICAS, origem: 'site' } } : {}) };
         await store.gravar('clientes', clienteId, (a) => ({ ...a, ...faltando, consentimentos: cons }), { usuario: SISTEMA, ip: req.ip, acao: Object.keys(faltando).length ? 'completou dados pelo site' : 'aceite dos termos no site' });
       }
+      // Cupom: conferido aqui dentro da fila, com o CPF já identificado, para o limite valer mesmo com compras simultâneas.
+      let cupom = null;
+      if (codigoCupom) {
+        const achado = await ctx.cupons.buscar(codigoCupom, clienteId);
+        const ap = achado ? ctx.cupons.aplicar(achado.cupom, car, forma, { ocupados: achado.ocupados, doCliente: achado.doCliente }) : { erro: ERRO_GENERICO };
+        if (ap.erro) { if (ap.erro === ERRO_GENERICO) trava.falhou(req.ip); return { erro: ap.erro, cupom: true }; }
+        cupom = { id: achado.cupom.id, codigo: achado.cupom.codigo, ...ap };
+      }
       let reserva = null;
       if (h) {
         const livre = (await horariosDoDia(h.data, car.duracao)).find((x) => x.hora === h.hora);
@@ -367,14 +396,16 @@ export default async function rotasSite(app, ctx) {
         }), { usuario: SISTEMA, ip: req.ip, acao: 'reserva pelo site' });
         reserva = { agendamentoId: agId, ...h, profissionalId: livre.profissionalId };
       }
-      return { clienteId, reserva };
+      return { clienteId, reserva, cupom };
     });
-    if (r.erro) return reply.code(409).send({ erro: r.erro });
+    if (r.erro) return reply.code(r.cupom ? 400 : 409).send({ erro: r.erro });
+    if (r.cupom) car = { ...car, itens: r.cupom.itens, total: r.cupom.total };
 
     const pedido = {
       token: tk, status: 'aguardando', criadoEm: new Date().toISOString(), expiraEm: expira.toISOString(),
       clienteId: r.clienteId, nome, tel, email, forma, itens: car.itens, total: car.total, areas: car.areas, duracao: car.duracao,
       maxParcelas: car.maxParcelas, reserva: r.reserva, ip: req.ip, aceite, marketing, ...(campanha ? { campanha, utm } : {}),
+      ...(r.cupom ? { cupom: { id: r.cupom.id, codigo: r.cupom.codigo }, subtotal: r.cupom.subtotal, desconto: r.cupom.desconto } : {}),
     };
     await store.gravar('pedidosSite', pedidoId, () => pedido, { usuario: SISTEMA, ip: req.ip, acao: 'novo pedido no site' });
 
@@ -423,7 +454,8 @@ export default async function rotasSite(app, ctx) {
     }
     const prof = (store.config().profissionais || []).find((x) => x.id === p.reserva?.profissionalId);
     return {
-      status: p.status, nome: p.nome.split(' ')[0], itens: p.itens.map((x) => ({ nome: x.nome, valor: x.valor })), total: p.total,
+      status: p.status, nome: p.nome.split(' ')[0], itens: p.itens.map((x) => ({ nome: x.nome, valor: x.valorTabela ?? x.valor })), total: p.total,
+      ...(p.cupom ? { cupom: p.cupom.codigo, desconto: p.desconto } : {}),
       horario: p.reserva ? { data: p.reserva.data, hora: p.reserva.hora, profissional: prof?.nome || '' } : null,
       semHorario: !!p.semHorario, expiraEm: p.expiraEm, url: p.status === 'aguardando' ? p.url : undefined,
     };
@@ -454,15 +486,15 @@ export default async function rotasSite(app, ctx) {
       for (const it of p.itens) {
         const pacoteId = novoId();
         await store.gravar('pacotes', pacoteId, () => ({
-          clienteId: p.clienteId, vendaId, areas: it.areas, sessoes: it.sessoes, valor: it.valor, valorTabela: it.valor, vendedorId: '',
+          clienteId: p.clienteId, vendaId, areas: it.areas, sessoes: it.sessoes, valor: it.valor, valorTabela: it.valorTabela ?? it.valor, vendedorId: '',
           validade: '', nome: it.nome, criadoEm: hoje, status: 'ativo', origem: 'site', ...(it.modeloId ? { modeloId: it.modeloId } : { avulso: true }),
         }), { usuario: quem, acao: 'pacote vendido pelo site' });
-        resumo.push({ pacoteId, nome: it.nome, valor: it.valor, valorTabela: it.valor, vendedorId: '', sessoes: it.sessoes });
+        resumo.push({ pacoteId, nome: it.nome, valor: it.valor, valorTabela: it.valorTabela ?? it.valor, vendedorId: '', sessoes: it.sessoes });
       }
       const contas = store.config().contas || [];
       const contaId = (contas.find((c) => c.tipo === 'gateway') || contas.find((c) => c.tipo === 'banco') || contas[0])?.id || '';
       await store.gravar('vendas', vendaId, () => ({
-        clienteId: p.clienteId, tipoVenda: 'nova', data: hoje, subtotal: p.total, desconto: 0, total: p.total, forma: formaPaga, canal: 'mercadopago',
+        clienteId: p.clienteId, tipoVenda: 'nova', data: hoje, subtotal: p.subtotal ?? p.total, desconto: p.desconto || 0, total: p.total, ...(p.cupom ? { cupom: p.cupom.codigo } : {}), forma: formaPaga, canal: 'mercadopago',
         parcelas: 1, primeiroVenc: hoje, validade: '', obs: `Compra pelo site${parcelas > 1 ? ` (cartão em ${parcelas}x no Mercado Pago)` : ''}.`,
         status: 'ativa', contrato: { status: 'pendente' }, criadoEm: hoje, criadoPor: 'Site', origem: 'site', pedidoSiteId: pedidoId, itens: resumo, ...(p.campanha ? { campanha: p.campanha } : {}),
       }), { usuario: quem, acao: 'venda pelo site' });
@@ -493,6 +525,7 @@ export default async function rotasSite(app, ctx) {
           }), { usuario: quem, acao: 'reserva do site paga' });
         }
       }
+      if (p.cupom) await ctx.cupons.registrarUso(pedidoId, p, quem);
       const cli = await store.obter('clientes', p.clienteId);
       if (cli?.prospect) await store.gravar('clientes', p.clienteId, (a) => ({ ...a, prospect: false }), { usuario: quem, acao: 'comprou pelo site' });
       await store.gravar('pedidosSite', pedidoId, (a) => ({
