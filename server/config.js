@@ -69,6 +69,6 @@ export function lerConfig(over = {}) {
     anthropicBase: over.anthropicBase ?? null, // só para testes automáticos
     nfseBase: over.nfseBase ?? null, // só para testes automáticos
     mpBase: over.mpBase ?? e.MERCADOPAGO_API ?? 'https://api.mercadopago.com',
-    versao: e.RENDER_GIT_COMMIT?.slice(0, 7) || e.VERSAO || 'local',
+    versao: (e.RENDER_GIT_COMMIT || e.VERSAO || 'local').slice(0, 7),
   };
 }
