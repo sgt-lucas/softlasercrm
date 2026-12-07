@@ -37,7 +37,13 @@ export default async function rotasPaginas(app, ctx) {
 
   // Versão de cada arquivo do site no endereço (?v=...): o navegador guarda por 1 ano e baixa de novo só quando muda.
   const versao = (arq) => { try { return crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, 'public', arq))).digest('hex').slice(0, 10); } catch { return INICIO; } };
-  const modeloV = ['css/fontes.css', 'css/site.css', 'js/site.js'].reduce((h, arq) => h.replace(`"/${arq}"`, `"/${arq}?v=${versao(arq)}"`), modelo);
+  // fontes.css vai direto no HTML (é pequeno): o navegador já sabe quais fontes baixar sem esperar outro arquivo.
+  const fontesCss = (() => { try { return fs.readFileSync(path.join(ROOT, 'public', 'css', 'fontes.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, ''); } catch { return ''; } })();
+  const modeloV = ['css/site.css', 'js/site.js'].reduce((h, arq) => h.replace(`"/${arq}"`, `"/${arq}?v=${versao(arq)}"`), modelo)
+    .replace('<link rel="stylesheet" href="/css/fontes.css">', fontesCss ? `<style>${fontesCss}</style>` : '<link rel="stylesheet" href="/css/fontes.css">');
+  // Fontes usadas no topo da página: baixadas logo no início para o texto não "pular" quando elas chegam.
+  const PRELOAD_FONTES = ['montserrat', 'inter']
+    .map((f) => `<link rel="preload" as="font" type="font/woff2" href="/fontes/${f}.woff2" crossorigin>`).join('\n');
 
   // Dados estruturados (schema.org) para o Google: empresa local, endereço, horário, preços e perfis.
   function dadosEstruturados(url, d, s, nome, desc) {
@@ -80,13 +86,27 @@ export default async function rotasPaginas(app, ctx) {
   function conteudoInicial(d) {
     const b = d.google?.bairro || ''; const c = d.contato;
     const lista = (itens) => `<ul class="pre-lista">${itens.join('')}</ul>`;
-    return `<section class="hero"><div class="foto" role="img" aria-label="Mulher com a pele lisa e luminosa"></div><div class="secao"><div class="texto">
-        <span class="selo">Depilação a laser${b ? ` em ${esc(b)}` : ''} · Brasília-DF</span>
-        <h1>Depilação a laser com a <em>delicadeza</em> que a sua pele merece.</h1>
+    // O topo (hero) precisa ser igual ao que o site.js desenha depois, senão a página "pula" (CLS).
+    const online = d.agendamentoOnline === true;
+    const zapNum = String(c.whatsapp || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+    const zap = zapNum ? `https://wa.me/55${zapNum}?text=${encodeURIComponent('Olá! Vim pelo site e tenho uma dúvida.')}` : '';
+    const maxParc = d.pacotes.some((p) => p.maxParcelas > 1) ? Math.max(...d.pacotes.map((p) => p.maxParcelas)) : 0;
+    const menorPreco = d.areas.length ? Math.min(...d.areas.map((a) => a.preco)) : 0;
+    return `<section class="hero"><div class="secao"><div class="hero-caixa">
+      <div class="texto">
+        <h1>Menos lâmina. Menos cera. <span>Mais tempo pra você.</span></h1>
         <p class="sub">${esc(d.frase)}</p>
-        <div class="acoes"><a class="btn dourado" href="#${d.pacotes.length ? 'pacotes' : 'areas'}">Ver pacotes e preços</a></div>
+        <div class="acoes">
+          <a class="btn primario" href="#${d.pacotes.length ? 'pacotes' : 'areas'}">Escolher minhas áreas</a>
+          ${online ? '<a class="btn claro" href="#cliente">Já sou cliente: agendar</a>' : zap ? `<a class="btn claro" href="${esc(zap)}" target="_blank" rel="noopener">Tirar dúvidas</a>` : ''}
+        </div>
+      </div>
+      <div class="foto" role="img" aria-label="Pernas com a pele lisa e hidratada">
+        ${maxParc > 1 ? `<div class="tag t2"><b>Pix ou cartão</b>em até ${maxParc}x no cartão</div>` : '<div class="tag t2"><b>Pix ou cartão</b>pagamento online seguro</div>'}
+        ${menorPreco ? `<div class="tag t1">Sessão avulsa a partir de<b>${BRL(menorPreco)}</b></div>` : ''}
+      </div>
     </div></div></section>
-    ${d.pacotes.length ? `<section class="bloco alt" id="pacotes"><div class="secao"><h2>Pacotes de depilação a laser</h2>${lista(d.pacotes.map((p) => `<li>${esc(p.nome)}: ${p.sessoes} sessões, ${BRL(p.precoVista)} à vista</li>`))}</div></section>` : ''}
+    ${d.pacotes.length ? `<section class="bloco" id="pacotes"><div class="secao"><h2>Pacotes de depilação a laser</h2>${lista(d.pacotes.map((p) => `<li>${esc(p.nome)}: ${p.sessoes} sessões, ${BRL(p.precoVista)} à vista</li>`))}</div></section>` : ''}
     ${d.areas.length ? `<section class="bloco" id="areas"><div class="secao"><h2>Sessão avulsa por área</h2>${lista(d.areas.map((a) => `<li>${esc(a.nome)}: ${BRL(a.preco)}</li>`))}</div></section>` : ''}
     <section class="bloco" id="contato"><div class="secao"><h2>Contato e endereço</h2>
       <p>Clínica de depilação a laser em ${esc(local(b))}.${c.endereco ? ` Endereço: ${esc(c.endereco)}.` : ''}${c.whatsapp ? ` WhatsApp: ${esc(c.whatsapp)}.` : ''}</p>
@@ -124,8 +144,9 @@ export default async function rotasPaginas(app, ctx) {
       '<meta property="og:image:height" content="1333">',
       `<meta property="og:image:alt" content="${esc(`${nome}, depilação a laser em ${local(b)}`)}">`,
       '<meta name="twitter:card" content="summary_large_image">',
-      inicio ? '<link rel="preload" as="image" href="/marca/foto-rosto.webp" media="(min-width: 761px)" fetchpriority="high">' : '',
-      inicio ? '<link rel="preload" as="image" href="/marca/foto-rosto-800.webp" media="(max-width: 760px)" fetchpriority="high">' : '',
+      PRELOAD_FONTES,
+      inicio ? '<link rel="preload" as="image" href="/marca/foto-pernas.webp" media="(min-width: 861px)" fetchpriority="high">' : '',
+      inicio ? '<link rel="preload" as="image" href="/marca/foto-pernas-600.webp" media="(max-width: 860px)" fetchpriority="high">' : '',
       inicio && d ? `<script type="application/ld+json">${jsonSeguro(dadosEstruturados(url, d, s, nome, desc))}</script>` : '',
     ].filter(Boolean).join('\n');
     let html = modeloV
