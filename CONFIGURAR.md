@@ -227,10 +227,10 @@ Plano aprovado em 07/12/2026 para sair do Render: **KVM 2** (2 vCPU, 8 GB de RAM
 2. **Sources**: ligar o GitHub (app do Coolify) com acesso só ao repositório `softlasercrm`.
 3. **New Resource → Docker Compose**, branch `main`, arquivo `docker-compose.vps.yml`. Deploy automático a cada atualização da main.
 4. Variáveis em **Environment Variables**:
-   - `POSTGRES_PASSWORD`: senha longa nova (gerar).
+   - Senha do banco: o Coolify gera sozinho (`SERVICE_PASSWORD_POSTGRES`).
    - `CHAVE_SEGREDOS`: **copiar a mesma do Render** (Environment do softlaser-crm). É ela que abre o token do Mercado Pago e o certificado A1 guardados no banco.
    - `CODIGO_INSTALACAO`: copiar do Render.
-   - `PUBLIC_URL`: `https://www.softlaserbsb.com.br`.
+   - Endereço público: vem do domínio ligado ao serviço `app` (`SERVICE_URL_APP`).
    - `COPIA_S3_ENDPOINT` (`https://<conta>.r2.cloudflarestorage.com`), `COPIA_S3_BUCKET`, `COPIA_S3_CHAVE`, `COPIA_S3_SEGREDO`.
 5. Primeiro teste num endereço provisório (o `sslip.io` que o Coolify oferece), antes de mexer no DNS.
 

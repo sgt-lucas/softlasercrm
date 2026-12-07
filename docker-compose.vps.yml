@@ -9,7 +9,8 @@ services:
     environment:
       POSTGRES_DB: softlaser
       POSTGRES_USER: softlaser
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+      # Senha gerada pelo próprio Coolify (ninguém precisa digitar).
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
     # Ajustado para 8 GB de RAM divididos com o sistema (banco ~2,5 GB, sistema até 4 GB).
     command: >
       postgres
@@ -42,12 +43,15 @@ services:
     environment:
       NODE_ENV: production
       TZ: America/Sao_Paulo
-      DATABASE_URL: postgres://softlaser:${POSTGRES_PASSWORD}@banco:5432/softlaser
-      PUBLIC_URL: ${PUBLIC_URL:-https://www.softlaserbsb.com.br}
+      DATABASE_URL: postgres://softlaser:${SERVICE_PASSWORD_POSTGRES}@banco:5432/softlaser
+      # Endereço público: o Coolify preenche com o domínio ligado ao serviço (provisório sslip.io no teste,
+      # https://www.softlaserbsb.com.br depois da troca). A porta 3000 é a do sistema dentro do contêiner.
+      SERVICE_URL_APP_3000: ""
+      PUBLIC_URL: ${SERVICE_URL_APP}
       TRUST_PROXY: "true"
       CODIGO_INSTALACAO: ${CODIGO_INSTALACAO:-}
       # A MESMA chave do Render: sem ela, o token do Mercado Pago e o certificado da nota não abrem.
-      CHAVE_SEGREDOS: ${CHAVE_SEGREDOS:?defina CHAVE_SEGREDOS (copie do Render)}
+      CHAVE_SEGREDOS: ${CHAVE_SEGREDOS}
       VERSAO: ${SOURCE_COMMIT:-vps}
       # Cópia diária também fora do servidor (Cloudflare R2 ou outro compatível com S3).
       COPIA_S3_ENDPOINT: ${COPIA_S3_ENDPOINT:-}
