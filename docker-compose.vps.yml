@@ -1,0 +1,65 @@
+# Servidor próprio (VPS Hostinger KVM 2: 2 vCPU, 8 GB, 100 GB) publicado pelo Coolify.
+# No Coolify: New Resource > Docker Compose > este repositório, arquivo "docker-compose.vps.yml".
+# Domínio (https://www.softlaserbsb.com.br) é ligado no serviço "app", porta 3000; o Coolify cuida do HTTPS.
+# As variáveis ${...} são preenchidas na aba Environment Variables do Coolify (veja CONFIGURAR.md, seção 9).
+services:
+  banco:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: softlaser
+      POSTGRES_USER: softlaser
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD}
+    # Ajustado para 8 GB de RAM divididos com o sistema (banco ~2,5 GB, sistema até 4 GB).
+    command: >
+      postgres
+      -c shared_buffers=1GB
+      -c effective_cache_size=2GB
+      -c work_mem=16MB
+      -c maintenance_work_mem=256MB
+      -c max_connections=50
+    mem_limit: 2560m
+    shm_size: 256m
+    volumes:
+      - banco:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U softlaser -d softlaser"]
+      interval: 5s
+      retries: 10
+    # Sem "ports": o banco não fica aberto para a internet, só o sistema enxerga.
+
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      banco:
+        condition: service_healthy
+    # Limite do contêiner: o iniciar.sh dá 75% disso ao Node (4 GB -> 3 GB).
+    # Sem limite, o Node ficaria com os 384 MB padrão.
+    mem_limit: 4g
+    expose:
+      - "3000"
+    environment:
+      NODE_ENV: production
+      TZ: America/Sao_Paulo
+      DATABASE_URL: postgres://softlaser:${POSTGRES_PASSWORD}@banco:5432/softlaser
+      PUBLIC_URL: ${PUBLIC_URL:-https://www.softlaserbsb.com.br}
+      TRUST_PROXY: "true"
+      CODIGO_INSTALACAO: ${CODIGO_INSTALACAO:-}
+      # A MESMA chave do Render: sem ela, o token do Mercado Pago e o certificado da nota não abrem.
+      CHAVE_SEGREDOS: ${CHAVE_SEGREDOS:?defina CHAVE_SEGREDOS (copie do Render)}
+      VERSAO: ${SOURCE_COMMIT:-vps}
+      # Cópia diária também fora do servidor (Cloudflare R2 ou outro compatível com S3).
+      COPIA_S3_ENDPOINT: ${COPIA_S3_ENDPOINT:-}
+      COPIA_S3_REGIAO: ${COPIA_S3_REGIAO:-auto}
+      COPIA_S3_BUCKET: ${COPIA_S3_BUCKET:-}
+      COPIA_S3_CHAVE: ${COPIA_S3_CHAVE:-}
+      COPIA_S3_SEGREDO: ${COPIA_S3_SEGREDO:-}
+      MERCADOPAGO_ACCESS_TOKEN: ${MERCADOPAGO_ACCESS_TOKEN:-}
+      MERCADOPAGO_WEBHOOK_SECRET: ${MERCADOPAGO_WEBHOOK_SECRET:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-}
+
+volumes:
+  banco:

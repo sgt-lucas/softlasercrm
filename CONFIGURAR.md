@@ -208,3 +208,46 @@ Tudo que é de inteligência artificial fica nesta aba, só para a administraç�
 - **Registro:** cada resposta ou ação dos agentes por 90 dias (o que usou, para quem, quanto custou), sem o texto das conversas.
 
 Os agentes cérebro, social media, financeiro e estratégia aparecem como "chega na etapa N" até as próximas etapas do plano.
+
+---
+
+## 9. Servidor próprio na Hostinger (VPS KVM 2, no Brasil)
+
+Plano aprovado em 07/12/2026 para sair do Render: **KVM 2** (2 vCPU, 8 GB de RAM, 100 GB NVMe), datacenter **Brasil**, sistema operacional com **Coolify**. Sistema e banco ficam no mesmo servidor, pelo arquivo `docker-compose.vps.yml`.
+
+### O que a administração faz
+
+1. Contrata o KVM 2 (24 meses), local Brasil, modelo Coolify. Guarda a senha do servidor só com você.
+2. Cria a conta do painel Coolify no endereço que a Hostinger mostrar (`http://IP-DO-SERVIDOR:8000`) logo após a compra (o primeiro a abrir vira dono, então faça isso primeiro).
+3. Cria um armazenamento gratuito na Cloudflare R2 (10 GB) para as cópias fora do servidor.
+
+### Instalação (Claude faz, com o acesso do painel)
+
+1. No Coolify: **Servers → localhost**: ativar atualizações automáticas; na Hostinger, ativar o **firewall** liberando só 22, 80, 443 e 8000 (8000 pode ser fechado depois de ligar um domínio ao painel).
+2. **Sources**: ligar o GitHub (app do Coolify) com acesso só ao repositório `softlasercrm`.
+3. **New Resource → Docker Compose**, branch `main`, arquivo `docker-compose.vps.yml`. Deploy automático a cada atualização da main.
+4. Variáveis em **Environment Variables**:
+   - `POSTGRES_PASSWORD`: senha longa nova (gerar).
+   - `CHAVE_SEGREDOS`: **copiar a mesma do Render** (Environment do softlaser-crm). É ela que abre o token do Mercado Pago e o certificado A1 guardados no banco.
+   - `CODIGO_INSTALACAO`: copiar do Render.
+   - `PUBLIC_URL`: `https://www.softlaserbsb.com.br`.
+   - `COPIA_S3_ENDPOINT` (`https://<conta>.r2.cloudflarestorage.com`), `COPIA_S3_BUCKET`, `COPIA_S3_CHAVE`, `COPIA_S3_SEGREDO`.
+5. Primeiro teste num endereço provisório (o `sslip.io` que o Coolify oferece), antes de mexer no DNS.
+
+### Noite da troca (30 a 60 minutos fora do ar)
+
+1. Avisar a equipe; no Render, fazer **Fazer cópia agora** e baixar (garantia extra).
+2. No Render, banco `softlaser-banco` → **Access Control**: liberar temporariamente só o IP do servidor novo.
+3. No servidor novo, parar o `app` e copiar o banco inteiro (inclui logins, senhas, token MP e certificado):
+   `pg_dump --no-owner --no-acl "<External URL do Render>" | psql "postgres://softlaser:<senha>@banco:5432/softlaser"`
+   (rodar num contêiner `postgres:16-alpine` na mesma rede do compose, com o banco novo vazio).
+4. Ligar o `app`, entrar no sistema provisório e conferir clientes, agenda e contas a receber.
+5. No **Registro.br**, trocar o registro do `www` (e do domínio sem www) para o IP do servidor novo; no Coolify, ligar o domínio `https://www.softlaserbsb.com.br` ao serviço `app` (HTTPS automático).
+6. Conferir: login da equipe, uma venda de teste com Mercado Pago (o webhook usa o mesmo endereço, não muda), uma NFS-e, **Configurações → Segurança → Fazer cópia agora** e ver que ela chegou ao R2.
+7. No Render: suspender (não apagar) o serviço e o banco por 1 semana; se algo der errado, basta voltar o DNS. Depois, apagar e conferir que a cobrança parou.
+
+### Manutenção
+
+- Atualizações do sistema operacional: automáticas (Coolify/Ubuntu). Reinício pelo painel da Hostinger se travar.
+- Cópias: diária às 3h no banco + R2 (`COPIA_S3_*`), e cópia semanal da máquina inteira feita pela Hostinger.
+- Memória: o banco usa até 2,5 GB e o sistema até 4 GB (Node com 3 GB). Para mudar, ajuste `mem_limit` no `docker-compose.vps.yml`.
