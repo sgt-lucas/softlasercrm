@@ -32,3 +32,8 @@ h1{font-weight:800;letter-spacing:-.025em}
 input[type=text],input[type=password]{border-radius:12px}
 input:focus{outline:none;border-color:#AD6A55;box-shadow:0 0 0 3px rgba(173,106,85,.18)}
 .msg{border-radius:14px}
+/* selfie na assinatura do contrato */
+.selfie .sf-area{position:relative;width:100%;max-width:320px;aspect-ratio:4/3;border:1px dashed var(--muted);border-radius:9px;background:#fff;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.selfie .sf-video,.selfie .sf-img{width:100%;height:100%;object-fit:cover}.selfie .sf-video{transform:scaleX(-1)}
+.selfie .sf-vazio{color:var(--muted);font-size:.85rem}.selfie [hidden]{display:none!important}
+.selfie .sf-botoes{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}.selfie .sf-msg{margin:4px 0 0;font-size:.85rem;color:var(--bad,#b42318)}.selfie .sf-msg:empty{display:none}

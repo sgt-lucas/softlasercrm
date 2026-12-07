@@ -6,7 +6,7 @@ import { Readable } from 'node:stream';
 import { idValido, mesclar } from '../store.js';
 
 // Coleções com o conteúdo de imagens e arquivos: nunca vão no carregamento geral.
-const BINARIOS = ['fotosArquivos', 'arquivosDados', 'assinaturasSessao', 'conversasArquivo'];
+const BINARIOS = ['fotosArquivos', 'arquivosDados', 'assinaturasSessao', 'conversasArquivo', 'selfiesContrato'];
 const objeto = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
 export default async function rotasDados(app, { store, cfg }) {

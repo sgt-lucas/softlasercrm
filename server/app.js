@@ -144,8 +144,10 @@ export async function criarApp(cfg) {
   });
   // Recursos do aparelho que o site não usa ficam bloqueados.
   app.addHook('onRequest', async (req, reply) => {
-    reply.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
     const url = req.url.split('?')[0];
+    // Câmera liberada só no sistema e na página de assinatura (selfie da cliente ao assinar o contrato).
+    const camera = url === '/sistema' || url.startsWith('/sistema/') || url.startsWith('/assinar/') ? 'camera=(self)' : 'camera=()';
+    reply.header('Permissions-Policy', `${camera}, microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()`);
     if (NAO_INDEXAR.some((p) => url === p.replace(/\/$/, '') || url.startsWith(p))) reply.header('X-Robots-Tag', 'noindex, nofollow');
   });
 

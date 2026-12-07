@@ -19,6 +19,8 @@ const req = (method, url, cookie, payload, extra = {}) =>
   app.inject({ method, url, payload, headers: { ...H, ...(cookie ? { cookie } : {}), ...extra } });
 
 let admin, vendas, aplicadora;
+// Selfie de teste: começa como JPEG (FF D8) e tem tamanho de foto.
+const SELFIE = 'data:image/jpeg;base64,' + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(800, 7)]).toString('base64');
 
 before(async () => {
   app = await criarApp(lerConfig({ databaseUrl: process.env.TEST_DATABASE_URL || '', dataDir: 'memory://', logger: false, webhookPagolivre: SEGREDO, publicUrl: 'https://crm.exemplo.com' }));
@@ -139,7 +141,9 @@ test('assinatura do contrato por link', async () => {
   assert.equal(g.json().texto, texto);
   const sem = await app.inject({ method: 'POST', url: `/api/publico/contrato/${tk}`, payload: { nome: 'Maria Silva', assinatura: 'data:image/png;base64,AAAA' } });
   assert.equal(sem.statusCode, 400, 'precisa aceitar');
-  const ok = await app.inject({ method: 'POST', url: `/api/publico/contrato/${tk}`, payload: { nome: 'Maria Silva', cpf: '123', assinatura: 'data:image/png;base64,AAAA', aceite: true } });
+  let ok = await app.inject({ method: 'POST', url: `/api/publico/contrato/${tk}`, payload: { nome: 'Maria Silva', cpf: '123', assinatura: 'data:image/png;base64,AAAA', aceite: true } });
+  assert.equal(ok.statusCode, 400, 'sem selfie não assina');
+  ok = await app.inject({ method: 'POST', url: `/api/publico/contrato/${tk}`, payload: { nome: 'Maria Silva', cpf: '123', assinatura: 'data:image/png;base64,AAAA', aceite: true, selfie: SELFIE } });
   assert.equal(ok.statusCode, 200);
   const v = (await req('GET', '/api/dados', admin)).json().colecoes.vendas.find((x) => x.id === 'v1');
   assert.equal(v.contrato.status, 'assinado');
@@ -160,7 +164,7 @@ test('contrato e termo de ciência pelo mesmo link: os dois são exigidos e guar
   const g = (await app.inject({ method: 'GET', url: `/api/publico/contrato/${tk}` })).json();
   assert.equal(g.texto, texto);
   assert.equal(g.termo, termo);
-  const base = { nome: 'Carla Termo', cpf: '123', assinatura: 'data:image/png;base64,AAAA', aceite: true };
+  const base = { nome: 'Carla Termo', cpf: '123', assinatura: 'data:image/png;base64,AAAA', aceite: true, selfie: SELFIE };
   const semTermo = await app.inject({ method: 'POST', url: `/api/publico/contrato/${tk}`, payload: base });
   assert.equal(semTermo.statusCode, 400, 'precisa marcar o termo também');
   const ok = await app.inject({ method: 'POST', url: `/api/publico/contrato/${tk}`, payload: { ...base, aceiteTermo: true } });
@@ -171,6 +175,22 @@ test('contrato e termo de ciência pelo mesmo link: os dois são exigidos e guar
   assert.equal(v.contrato.termo, termo);
   assert.ok(v.contrato.textoSha256 && v.contrato.textoSha256.length === 64);
   assert.ok(d.clientes.find((x) => x.id === 'ct1').termoData, 'consentimento marcado na ficha');
+  assert.equal(v.contrato.selfie, true);
+  assert.equal(d.selfiesContrato, undefined, 'a foto não vai no carregamento geral');
+  const foto = await req('GET', '/api/contratos/selfie/vendas/vt1', vendas);
+  assert.equal(foto.statusCode, 200);
+  assert.equal(foto.headers['content-type'], 'image/jpeg');
+  assert.equal((await req('GET', '/api/contratos/selfie/vendas/vt1', aplicadora)).statusCode, 403, 'aplicadora não vê a selfie do contrato');
+  assert.equal((await app.inject({ method: 'GET', url: '/api/contratos/selfie/vendas/vt1', headers: H })).statusCode, 401, 'sem login não vê');
+});
+
+test('selfie na clínica: só imagem JPEG, só antes de assinar', async () => {
+  await req('PUT', '/api/dados/vendas/vs1', admin, { clienteId: 'ct1', total: 300, contrato: { status: 'pendente' } });
+  assert.equal((await req('POST', '/api/contratos/selfie', vendas, { col: 'vendas', id: 'vs1', imagem: 'data:image/png;base64,AAAA' })).statusCode, 400);
+  assert.equal((await req('POST', '/api/contratos/selfie', aplicadora, { col: 'vendas', id: 'vs1', imagem: SELFIE })).statusCode, 403);
+  assert.equal((await req('POST', '/api/contratos/selfie', vendas, { col: 'vendas', id: 'vs1', imagem: SELFIE })).statusCode, 200);
+  await req('PATCH', '/api/dados/vendas/vs1', admin, { contrato: { status: 'assinado' } });
+  assert.equal((await req('POST', '/api/contratos/selfie', vendas, { col: 'vendas', id: 'vs1', imagem: SELFIE })).statusCode, 409, 'contrato assinado não troca a selfie');
 });
 
 test('venda nova ganha número sequencial que não muda nem some', async () => {

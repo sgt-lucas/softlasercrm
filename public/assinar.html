@@ -25,13 +25,15 @@
       <label>CPF/RNE<input type="text" name="cpf" inputmode="numeric" autocomplete="off"></label>
       <div><label style="margin-bottom:4px">Assinatura</label><canvas class="sig" id="sig" width="700" height="180" aria-label="Quadro de assinatura"></canvas>
         <button type="button" class="btn" id="limpar" style="margin-top:6px;padding:6px 10px">Limpar assinatura</button></div>
+      <div><label style="margin-bottom:4px">Selfie</label><p class="muted" style="margin:0 0 6px;font-size:.85rem">Para confirmar que é você quem assina, tire uma foto do rosto.</p><div id="selfie"></div></div>
       <label class="chk"><input type="checkbox" name="aceite"> Li e concordo com o contrato de prestação de serviços</label>
       <label class="chk" id="termoChk" hidden><input type="checkbox" name="aceiteTermo"> Li e estou ciente do termo de ciência</label>
       <button class="btn primary" type="submit">Assinar</button>
-      <p class="muted" style="font-size:.8rem">Ao assinar, registramos data, hora, endereço IP e o aparelho usado, junto com um código que identifica o texto assinado (assinatura eletrônica, Lei 14.063/2020).</p>
+      <p class="muted" style="font-size:.8rem">Ao assinar, registramos data, hora, endereço IP e o aparelho usado, junto com um código que identifica o texto assinado e a selfie (assinatura eletrônica, Lei 14.063/2020).</p>
     </div>
   </form>
 </main>
+<script src="/js/selfie.js"></script>
 <script src="/js/assinar.js"></script>
 </body>
 </html>

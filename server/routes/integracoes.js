@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { token, sha256 } from '../seguranca.js';
 import { podeEscrever, papelDoUsuario } from '../permissions.js';
 import { idValido } from '../store.js';
+import { lerSelfie, gravarSelfie } from './contratosArquivos.js';
 
 // No PC, "localhost" só abre no próprio PC. Para o celular da cliente na mesma rede Wi-Fi,
 // troca pelo endereço do PC na rede local.
@@ -106,10 +107,10 @@ export default async function rotasIntegracoes(app, { db, cfg, store }) {
     };
   });
 
-  app.post('/api/publico/contrato/:token', { ...limitePublico, bodyLimit: 1024 * 1024 }, async (req, reply) => {
+  app.post('/api/publico/contrato/:token', { ...limitePublico, bodyLimit: 2 * 1024 * 1024 }, async (req, reply) => {
     const r = await linkValido(req.params.token);
     if (r.erro) return reply.code(r.code).send({ erro: r.erro });
-    const { nome, cpf, assinatura, aceite, aceiteTermo } = req.body || {};
+    const { nome, cpf, assinatura, aceite, aceiteTermo, selfie } = req.body || {};
     if (aceite !== true) return reply.code(400).send({ erro: 'Marque que leu e concorda com o contrato.' });
     const partes = separarTextos(r.l.texto);
     if (partes.termo && aceiteTermo !== true) return reply.code(400).send({ erro: 'Marque que está ciente do termo de ciência.' });
@@ -117,6 +118,8 @@ export default async function rotasIntegracoes(app, { db, cfg, store }) {
     if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(String(assinatura || '')) || assinatura.length > 600000) {
       return reply.code(400).send({ erro: 'Faça sua assinatura no quadro.' });
     }
+    const sf = lerSelfie(selfie);
+    if (sf.erro) return reply.code(400).send({ erro: sf.erro });
     const { l } = r;
     const agora = new Date().toISOString();
     const usou = await db.query('update links_assinatura set usado_em = now() where token_hash = $1 and usado_em is null returning token_hash', [l.token_hash]);
@@ -129,11 +132,13 @@ export default async function rotasIntegracoes(app, { db, cfg, store }) {
           ...(antigo.contrato || {}),
           status: 'assinado', assinadoEm: agora, via: 'link',
           nomeAssinante: String(nome).trim().slice(0, 200), cpfAssinante: String(cpf || '').trim().slice(0, 20),
-          assinatura, texto: partes.texto, ...(partes.termo ? { termo: partes.termo } : {}), textoSha256: l.texto_hash,
+          assinatura, selfie: true, texto: partes.texto, ...(partes.termo ? { termo: partes.termo } : {}), textoSha256: l.texto_hash,
           ip: req.ip, navegador: String(req.headers['user-agent'] || '').slice(0, 300),
         },
       };
     }, { usuario: { id: null, nome: `Cliente (link): ${String(nome).trim().slice(0, 80)}` }, ip: req.ip, acao: 'assinou o contrato pelo link' });
+    const docAss = await store.obter(l.col, l.doc_id);
+    await gravarSelfie(db, { col: l.col, id: l.doc_id, clienteId: docAss?.clienteId, b64: sf.b64, por: `Cliente (link): ${String(nome).trim().slice(0, 80)}` });
     // Termo de ciência assinado: marca o consentimento na ficha da cliente (aba Anamnese), se ainda não houver data.
     if (partes.termo) {
       const doc = await store.obter(l.col, l.doc_id);

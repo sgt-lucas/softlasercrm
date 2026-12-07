@@ -2,10 +2,28 @@
 // para não pesar no carregamento do sistema; a venda guarda só a lista (contrato.arquivos).
 // Envio: só a administração, pela tela de migração. Leitura: quem trabalha com vendas.
 import crypto from 'node:crypto';
-import { papelDoUsuario, pode } from '../permissions.js';
+import { papelDoUsuario, pode, podeEscrever } from '../permissions.js';
 import { idValido } from '../store.js';
 
 const MAX_PDF = 5 * 1024 * 1024;
+const MAX_SELFIE = 600 * 1024;
+
+// Selfie da cliente na hora de assinar o contrato (como no sistema antigo). Fica guardada à parte
+// ("selfiesContrato", fora do carregamento geral), uma por venda/pacote; a venda guarda só contrato.selfie = true.
+export function lerSelfie(imagem) {
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(imagem || ''));
+  const bytes = m ? Buffer.from(m[1], 'base64') : null;
+  if (!bytes || bytes.length < 500 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return { erro: 'Tire a selfie antes de assinar.' };
+  if (bytes.length > MAX_SELFIE) return { erro: 'A foto ficou grande demais. Tire de novo.' };
+  return { b64: m[1] };
+}
+export async function gravarSelfie(db, { col, id, clienteId, b64, por, usuarioId }) {
+  await db.query(
+    `insert into docs (col, id, data, atualizado_por) values ('selfiesContrato', $1, $2::jsonb, $3)
+     on conflict (col, id) do update set data = excluded.data, atualizado_por = excluded.atualizado_por`,
+    [`${col}-${id}`, JSON.stringify({ col, docId: id, clienteId: clienteId || '', dados: b64, em: new Date().toISOString(), por: por || '' }), usuarioId || null],
+  );
+}
 const hash = (...p) => crypto.createHash('sha1').update(p.map((x) => String(x ?? '')).join('|')).digest('hex').slice(0, 16);
 const semAcento = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '');
 const norm = (s) => semAcento(s).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -55,6 +73,30 @@ export default async function rotasContratosArquivos(app, { db, store }) {
       }
     }
     return res;
+  });
+
+  // Selfie tirada na clínica, antes de gravar a assinatura (a tela manda a foto e depois assina).
+  app.post('/api/contratos/selfie', { bodyLimit: 1024 * 1024, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req, reply) => {
+    const { col, id, imagem } = req.body || {};
+    if (!['vendas', 'pacotes'].includes(col) || !idValido(id)) return reply.code(400).send({ erro: 'Venda inválida.' });
+    if (!podeEscrever(col, papelDoUsuario(req.usuario, store.config()), store.config())) return reply.code(403).send({ erro: 'Seu perfil não pode colher assinaturas.', codigo: 'permissao' });
+    const doc = await store.obter(col, id);
+    if (!doc) return reply.code(404).send({ erro: 'Venda não encontrada.' });
+    if (doc.contrato?.status === 'assinado') return reply.code(409).send({ erro: 'Este contrato já está assinado.' });
+    const s = lerSelfie(imagem);
+    if (s.erro) return reply.code(400).send({ erro: s.erro });
+    await gravarSelfie(db, { col, id, clienteId: doc.clienteId, b64: s.b64, por: req.usuario.nome, usuarioId: req.usuario.id });
+    return { ok: true };
+  });
+
+  app.get('/api/contratos/selfie/:col/:id', async (req, reply) => {
+    const papel = papelDoUsuario(req.usuario, store.config());
+    // Foto do rosto: só quem trabalha com vendas (ou a administração) vê.
+    if (!pode(papel, 'pacotes', store.config())) return reply.code(403).send({ erro: 'Seu perfil não tem acesso aos contratos.', codigo: 'permissao' });
+    if (!['vendas', 'pacotes'].includes(req.params.col) || !idValido(req.params.id)) return reply.code(400).send({ erro: 'Identificador inválido.' });
+    const { rows } = await db.query("select data from docs where col = 'selfiesContrato' and id = $1", [`${req.params.col}-${req.params.id}`]);
+    if (!rows[0]) return reply.code(404).send({ erro: 'Selfie não encontrada.' });
+    return reply.header('Cache-Control', 'private, max-age=3600').type('image/jpeg').send(Buffer.from(rows[0].data.dados, 'base64'));
   });
 
   app.get('/api/contratos-arquivos/:id', async (req, reply) => {

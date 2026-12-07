@@ -10,6 +10,7 @@
   cv.addEventListener("pointerdown", (e) => { desenhando = desenhou = true; cv.setPointerCapture(e.pointerId); const [x, y] = pos(e); ctx.beginPath(); ctx.moveTo(x, y); });
   cv.addEventListener("pointermove", (e) => { if (!desenhando) return; const [x, y] = pos(e); ctx.lineTo(x, y); ctx.stroke(); });
   ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => cv.addEventListener(ev, () => (desenhando = false)));
+  const selfie = window.SLSelfie.criar($("#selfie"));
   $("#limpar").onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); desenhou = false; };
 
   (async () => {
@@ -31,11 +32,12 @@
     if (!f.aceite.checked) return msg("Marque que leu e concorda com o contrato.");
     if (temTermo && !f.aceiteTermo.checked) return msg("Marque que está ciente do termo de ciência.");
     if (!desenhou) return msg("Faça sua assinatura no quadro.");
+    if (!selfie.foto()) return msg("Tire a selfie antes de assinar.");
     const b = f.querySelector("button[type=submit]"); b.disabled = true;
     try {
       const r = await fetch("/api/publico/contrato/" + encodeURIComponent(tk), {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nome: f.nome.value, cpf: f.cpf.value, assinatura: cv.toDataURL("image/png"), aceite: true, aceiteTermo: temTermo ? f.aceiteTermo.checked : undefined }),
+        body: JSON.stringify({ nome: f.nome.value, cpf: f.cpf.value, assinatura: cv.toDataURL("image/png"), aceite: true, aceiteTermo: temTermo ? f.aceiteTermo.checked : undefined, selfie: selfie.foto() }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.erro || "Não foi possível assinar.");

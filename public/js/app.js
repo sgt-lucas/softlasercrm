@@ -1974,6 +1974,7 @@ function contratoModal(p){const c=cli(p.clienteId)||{};const isV=!!p.itens;const
     <h3 class="det-h" style="margin:0">Termo de ciência</h3><div class="contrato">${esc(termo)}</div>
     <div class="fgrid">${menor(c)?`<div class="note warn" style="grid-column:1/-1">Cliente menor de idade: quem assina é o representante legal.</div>`:""}${fld("ct_nome","Nome de quem assina *",`<input type="text" id="ct_nome" name="nome" required value="${esc(menor(c)&&c.resp?.nome?c.resp.nome:(c.nome||""))}">`)}${fld("ct_cpf","CPF/RNE",`<input type="text" id="ct_cpf" name="cpf" value="${esc(menor(c)&&c.resp?.nome?(c.resp.cpf||""):(c.cpf||""))}" inputmode="numeric">`)}</div>
     <div class="field"><span class="flabel">Assinatura *</span><canvas class="sig" id="ct_sig" width="700" height="170" aria-label="Área de assinatura"></canvas><div class="row"><button type="button" class="btn sm ghost" id="ct_clear">Limpar assinatura</button></div></div>
+    <div class="field"><span class="flabel">Selfie de quem assina *</span><div id="ct_selfie"></div></div>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="aceite"> Li e concordo com o contrato de prestação de serviços</label>
     <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="aceiteTermo"> Li e estou ciente do termo de ciência</label>`,
     onOpen:form=>{const cv=$("#ct_sig");const ctx=cv.getContext("2d");ctx.lineWidth=2.4;ctx.lineCap="round";ctx.strokeStyle="#111";let drawing=false,drawn=false;
@@ -1982,23 +1983,26 @@ function contratoModal(p){const c=cli(p.clienteId)||{};const isV=!!p.itens;const
       cv.addEventListener("pointermove",e=>{if(!drawing)return;const[x,y]=pos(e);ctx.lineTo(x,y);ctx.stroke()});
       ["pointerup","pointercancel","pointerleave"].forEach(ev=>cv.addEventListener(ev,()=>drawing=false));
       $("#ct_clear").onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);drawn=false};
-      form._drawn=()=>drawn;
+      form._drawn=()=>drawn;form._selfie=window.SLSelfie.criar($("#ct_selfie"));
       $("#ct_print").onclick=()=>imprimirContrato(p,{texto,termo});
       $("#ct_link").onclick=()=>linkContrato(isV?"vendas":"pacotes",p,texto,termo)},
     onSubmit:async(fd,form)=>{if(fd.get("aceite")!=="on"){toast("A cliente precisa marcar que leu e concorda com o contrato");return false}
       if(fd.get("aceiteTermo")!=="on"){toast("A cliente precisa marcar que está ciente do termo");return false}
       if(!form._drawn()){toast("Falta a assinatura");return false}
+      if(!form._selfie.foto()){toast("Falta a selfie de quem assina");return false}
+      try{await SL.api("POST","/api/contratos/selfie",{col:isV?"vendas":"pacotes",id:p.id,imagem:form._selfie.foto()})}catch(e){toast(e.userMessage||"Não foi possível salvar a selfie");return false}
       const img=$("#ct_sig").toDataURL("image/png");
-      const ok=await patch(isV?"vendas":"pacotes",p.id,{contrato:{status:"assinado",assinadoEm:new Date().toISOString(),nomeAssinante:String(fd.get("nome")).trim(),cpfAssinante:String(fd.get("cpf")||"").trim(),assinatura:img,texto,termo,via:"clinica"}});
+      const ok=await patch(isV?"vendas":"pacotes",p.id,{contrato:{status:"assinado",assinadoEm:new Date().toISOString(),nomeAssinante:String(fd.get("nome")).trim(),cpfAssinante:String(fd.get("cpf")||"").trim(),assinatura:img,selfie:true,texto,termo,via:"clinica"}});
       if(ok&&c.id){const up={};if(fd.get("cpf")&&!c.cpf&&!menor(c))up.cpf=String(fd.get("cpf")).trim();if(!c.termoData)up.termoData=today();if(Object.keys(up).length)await patch("clientes",c.id,up)}
       if(ok)toast("Contrato e termo assinados");return ok}})}
 function verContratoModal(p){const k=p.contrato||{};const quando=k.assinadoEm?new Date(k.assinadoEm).toLocaleString("pt-BR"):"";
   openModal({title:"Contrato assinado",wide:true,submit:"",
     body:`<h3 class="det-h" style="margin:0">Contrato de prestação de serviços</h3><div class="contrato" style="max-height:300px">${esc(k.texto||contratoTexto(p))}</div>
     ${k.termo?`<h3 class="det-h" style="margin:0">Termo de ciência</h3><div class="contrato" style="max-height:220px">${esc(k.termo)}</div>`:""}
-    <div><img class="sig-img" src="${String(k.assinatura||"").startsWith("data:image/png")?k.assinatura:""}" alt="Assinatura"><p style="margin:6px 0 0;color:var(--muted)">Assinado por ${esc(k.nomeAssinante||"")}${k.cpfAssinante?", CPF "+esc(k.cpfAssinante):""}, em ${esc(quando)}${k.via==="link"?", pelo link no celular":""}.</p></div>`,
+    <div><div class="row" style="align-items:flex-end;gap:16px"><img class="sig-img" src="${String(k.assinatura||"").startsWith("data:image/png")?k.assinatura:""}" alt="Assinatura">${k.selfie?`<img src="${selfieUrl(p)}" alt="Selfie de quem assinou" style="width:120px;height:90px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">`:""}</div><p style="margin:6px 0 0;color:var(--muted)">Assinado por ${esc(k.nomeAssinante||"")}${k.cpfAssinante?", CPF "+esc(k.cpfAssinante):""}, em ${esc(quando)}${k.via==="link"?", pelo link no celular":""}.</p></div>`,
     left:`<button type="button" class="btn" id="ctPrint">Imprimir / salvar PDF</button>`,
     onOpen:()=>{$("#ctPrint").onclick=()=>imprimirContrato(p,k)}})}
+const selfieUrl=p=>`/api/contratos/selfie/${p.itens?"vendas":"pacotes"}/${encodeURIComponent(p.id)}`;
 /* Impressão no formato do sistema antigo: contrato (contratante, contratada, 2 testemunhas) e, em outra página,
    o termo de ciência (contratante, contratada, aplicadora). Montado com textContent: nada do texto vira HTML. */
 function imprimirContrato(p,k){k=k||{};const f=camposContrato(p);const c=cli(p.clienteId)||{};const rp=menor(c)&&c.resp?.nome?c.resp:null;
@@ -2007,12 +2011,13 @@ function imprimirContrato(p,k){k=k||{};const f=camposContrato(p);const c=cli(p.c
   const el=(t,cls,txt)=>{const e=document.createElement(t);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
   const bloco=(nome,doc,assin)=>{const b=el("div","p-ass");if(assin){const i=el("img");i.src=assin;i.alt="";b.append(i)}b.append(el("div","p-linha"),el("b",null,nome),el("div",null,doc));return b};
   const docs=[[k.texto||contratoTexto(p),true]];const tm=k.assinadoEm?k.termo:(k.termo||termoTexto(p));if(tm)docs.push([tm,false]);
-  const pa=$("#printArea");pa.innerHTML="";
+  const pa=$("#printArea");pa.innerHTML="";const selfie=k.selfie&&k.assinadoEm?selfieUrl(p):"";
   for(const[txt,eContrato]of docs){const s=el("section","p-doc");const nl=txt.indexOf("\n");s.append(el("div","p-cab",`${f.clinica} · Contrato nº ${f.numero}`),el("div","p-tit",nl>0?txt.slice(0,nl):""),el("div","p-txt",nl>0?txt.slice(nl+1):txt),el("h4",null,"Contratante"),bloco(nomeC,"CPF/RNE: "+(cpfC||"não informado"),img),el("h4",null,"Contratada"),bloco(f.clinica,"CNPJ: "+f.cnpj));
     if(eContrato)s.append(el("h4",null,"Testemunhas"),bloco("Nome:","RG nº:"),bloco("Nome:","RG nº:"));else s.append(el("h4",null,"Aplicadora"),bloco("Nome:","RG nº:"));
+    if(quando&&selfie){const f2=el("div","p-selfie");const im=el("img");im.src=selfie;im.alt="";f2.append(im,el("span",null,"Selfie de quem assinou"));s.append(f2)}
     if(quando)s.append(el("p","p-reg",`Assinado eletronicamente por ${nomeC}${cpfC?", CPF "+cpfC:""}, em ${quando}${k.via==="link"?", pelo link enviado ao celular":", na clínica"}${k.ip?" (IP "+k.ip+")":""}.${k.textoSha256?" Código de conferência do texto: "+k.textoSha256:""}`));
     pa.append(s)}
-  window.print()}
+  Promise.all([...pa.querySelectorAll("img")].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r}))).then(()=>window.print())}
 /* Resumo da venda para imprimir ou salvar em PDF, no formato do sistema antigo. */
 function imprimirResumoVenda(v){const c=cli(v.clienteId)||{};const st=S.config.site||{};const pgs=pagsVenda(v);const hoje=today();
   const pago=pgs.filter(recebido).reduce((s,x)=>s+(+x.valor||0),0);const aReceber=Math.max(0,Math.round(((+v.total||0)-pago)*100)/100);
