@@ -2,6 +2,16 @@
 import { mascarar, podeLer, papelDoUsuario, veDoc } from './permissions.js';
 
 const ID_OK = /^[A-Za-z0-9_-]{1,80}$/;
+// Toda venda nova ganha um número sequencial (contrato nº / código da venda), sem repetir nem com dois
+// cliques ao mesmo tempo. O número nunca muda nem some, mesmo que a tela mande o documento sem ele.
+async function numerarVenda(q, antigo, novo) {
+  if (antigo?.numero) return novo.numero === antigo.numero ? novo : { ...novo, numero: antigo.numero };
+  if (antigo || novo.codigoAntigo || novo.importado) return novo;
+  await q.query("insert into contadores (nome, valor) values ('venda_numero', 20000) on conflict (nome) do nothing");
+  const { rows } = await q.query("update contadores set valor = valor + 1 where nome = 'venda_numero' returning valor");
+  return { ...novo, numero: String(rows[0].valor) };
+}
+
 export const idValido = (id) => ID_OK.test(String(id || ''));
 
 // Remove imagens grandes (fotos, assinaturas) do histórico para ele não crescer demais.
@@ -113,7 +123,8 @@ export function criarStore(db) {
       const r = await db.tx(async (q) => {
         const { rows } = await q.query('select data from docs where col = $1 and id = $2 for update', [col, id]);
         const antigo = rows[0]?.data ?? null;
-        const novo = await transformar(antigo);
+        let novo = await transformar(antigo);
+        if (col === 'vendas' && novo) novo = await numerarVenda(q, antigo, novo);
         await q.query(
           `insert into docs (col, id, data, atualizado_por) values ($1,$2,$3::jsonb,$4)
            on conflict (col, id) do update set data = excluded.data, atualizado_em = now(), atualizado_por = excluded.atualizado_por`,

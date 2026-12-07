@@ -42,11 +42,20 @@ function achar(obj, nomes, prof = 0) {
   return undefined;
 }
 
+// O link guarda contrato e termo de ciência num texto só (o código de conferência cobre os dois);
+// a separação abaixo nunca aparece para a cliente.
+export const SEP_TERMO = '\n\n\u241ETERMO-DE-CIENCIA\u241E\n\n';
+export const juntarTextos = (texto, termo) => (termo ? texto + SEP_TERMO + termo : texto);
+export function separarTextos(t) {
+  const i = String(t || '').indexOf(SEP_TERMO);
+  return i < 0 ? { texto: String(t || ''), termo: '' } : { texto: t.slice(0, i), termo: t.slice(i + SEP_TERMO.length) };
+}
+
 export default async function rotasIntegracoes(app, { db, cfg, store }) {
   // ---------- Assinatura de contrato por link ----------
   // A recepção gera o link no sistema e envia por WhatsApp; a cliente lê e assina no celular.
   app.post('/api/contratos/link', async (req, reply) => {
-    const { col, id, texto } = req.body || {};
+    const { col, id, texto, termo } = req.body || {};
     if (!['vendas', 'pacotes'].includes(col) || !idValido(id)) return reply.code(400).send({ erro: 'Venda inválida.' });
     if (!podeEscrever(col, papelDoUsuario(req.usuario, store.config()), store.config())) {
       return reply.code(403).send({ erro: 'Seu perfil não pode enviar contratos.', codigo: 'permissao' });
@@ -54,8 +63,11 @@ export default async function rotasIntegracoes(app, { db, cfg, store }) {
     const doc = await store.obter(col, id);
     if (!doc) return reply.code(404).send({ erro: 'Venda não encontrada.' });
     if (doc.contrato?.status === 'assinado') return reply.code(409).send({ erro: 'Este contrato já está assinado.' });
-    const t = String(texto || '').trim();
-    if (t.length < 50 || t.length > 50000) return reply.code(400).send({ erro: 'Texto do contrato inválido.' });
+    const t1 = String(texto || '').trim();
+    const t2 = String(termo || '').trim();
+    if (t1.length < 50 || t1.length > 50000) return reply.code(400).send({ erro: 'Texto do contrato inválido.' });
+    if (t2.length > 30000 || t1.includes(SEP_TERMO.trim()) || t2.includes(SEP_TERMO.trim())) return reply.code(400).send({ erro: 'Texto do termo de ciência inválido.' });
+    const t = juntarTextos(t1, t2);
     const tk = token(24);
     const expira = new Date(Date.now() + 7 * 24 * 3600e3);
     await db.query(
@@ -88,7 +100,7 @@ export default async function rotasIntegracoes(app, { db, cfg, store }) {
     const menor = idade != null && idade < 18 && cliente?.resp?.nome;
     return {
       clinica: store.config().nome || 'Soft Laser',
-      texto: r.l.texto,
+      ...separarTextos(r.l.texto),
       nome: menor ? cliente.resp.nome : (cliente?.nome || ''),
       menor: !!menor,
     };
@@ -97,8 +109,10 @@ export default async function rotasIntegracoes(app, { db, cfg, store }) {
   app.post('/api/publico/contrato/:token', { ...limitePublico, bodyLimit: 1024 * 1024 }, async (req, reply) => {
     const r = await linkValido(req.params.token);
     if (r.erro) return reply.code(r.code).send({ erro: r.erro });
-    const { nome, cpf, assinatura, aceite } = req.body || {};
+    const { nome, cpf, assinatura, aceite, aceiteTermo } = req.body || {};
     if (aceite !== true) return reply.code(400).send({ erro: 'Marque que leu e concorda com o contrato.' });
+    const partes = separarTextos(r.l.texto);
+    if (partes.termo && aceiteTermo !== true) return reply.code(400).send({ erro: 'Marque que está ciente do termo de ciência.' });
     if (String(nome || '').trim().length < 3) return reply.code(400).send({ erro: 'Informe seu nome completo.' });
     if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(String(assinatura || '')) || assinatura.length > 600000) {
       return reply.code(400).send({ erro: 'Faça sua assinatura no quadro.' });
@@ -115,11 +129,21 @@ export default async function rotasIntegracoes(app, { db, cfg, store }) {
           ...(antigo.contrato || {}),
           status: 'assinado', assinadoEm: agora, via: 'link',
           nomeAssinante: String(nome).trim().slice(0, 200), cpfAssinante: String(cpf || '').trim().slice(0, 20),
-          assinatura, texto: l.texto, textoSha256: l.texto_hash,
+          assinatura, texto: partes.texto, ...(partes.termo ? { termo: partes.termo } : {}), textoSha256: l.texto_hash,
           ip: req.ip, navegador: String(req.headers['user-agent'] || '').slice(0, 300),
         },
       };
     }, { usuario: { id: null, nome: `Cliente (link): ${String(nome).trim().slice(0, 80)}` }, ip: req.ip, acao: 'assinou o contrato pelo link' });
+    // Termo de ciência assinado: marca o consentimento na ficha da cliente (aba Anamnese), se ainda não houver data.
+    if (partes.termo) {
+      const doc = await store.obter(l.col, l.doc_id);
+      const cid = doc?.clienteId;
+      const cli = cid ? await store.obter('clientes', cid) : null;
+      if (cli && !cli.termoData) {
+        await store.gravar('clientes', cid, (a) => (a ? { ...a, termoData: new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' }) } : a),
+          { usuario: { id: null, nome: 'Cliente (link)' }, ip: req.ip, acao: 'assinou o termo de ciência pelo link' });
+      }
+    }
     return { ok: true };
   });
 
@@ -162,15 +186,30 @@ export default async function rotasIntegracoes(app, { db, cfg, store }) {
       const { rows: nx } = await db.query("select data->>'data' as d, data->>'hora' as h from docs where col = 'agendamentos' and data->>'pacoteId' = $1 and data->>'status' in ('agendado','confirmado') and data->>'data' >= $2 order by 1, 2 limit 1",
         [it.pacoteId || '-', new Date().toISOString().slice(0, 10)]);
       const total = (+(p?.sessoes ?? it.sessoes) || 0) + (+p?.extras || 0);
-      itens.push({ nome: it.nome, sessoes: total, feitas: (r[0]?.n || 0) + (+p?.jaRealizadas || 0), validade: p?.validade || '', cancelado: p?.status === 'cancelado', proxima: nx[0] ? `${nx[0].d} ${nx[0].h}` : '' });
+      itens.push({ nome: it.nome, valor: +(it.valor ?? p?.valor) || 0, vendedorId: it.vendedorId || p?.vendedorId || '', sessoes: total, feitas: (r[0]?.n || 0) + (+p?.jaRealizadas || 0), validade: p?.validade || '', cancelado: p?.status === 'cancelado', proxima: nx[0] ? `${nx[0].d} ${nx[0].h}` : '' });
     }
     const { rows: pg } = await db.query("select data from docs where col = 'pagamentos' and data->>'vendaId' = $1", [rows[0].id]);
     const parcelas = pg.map((x) => x.data).filter((x) => x.status !== 'cancelado')
       .map((x) => ({ parcela: x.parcela || 'única', vencimento: x.vencimento || '', valor: +x.valor || 0, forma: x.forma || '', pago: x.status === 'pago' || x.status === 'validado', pagoEm: x.pagoEm || '' }))
       .sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+    const conf = store.config();
+    const profs = conf.profissionais || [];
+    const vendedor = [...new Set(itens.map((i) => profs.find((x) => x.id === i.vendedorId)?.nome).filter(Boolean))].join(', ');
+    itens.forEach((i) => delete i.vendedorId);
+    const hoje = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+    // CPF só com os dígitos do meio: confirma para a cliente sem expor o documento inteiro num link.
+    const cpfD = String(cliente?.cpf || '').replace(/\D/g, '');
     return {
-      clinica: store.config().nome || 'Soft Laser',
-      telefone: store.config().docTelefone || '',
+      clinica: conf.nome || 'Soft Laser',
+      telefone: conf.docTelefone || '',
+      numero: String(v.numero || v.codigoAntigo || ''),
+      unidade: conf.site?.razaoSocial || conf.nome || '',
+      cnpj: conf.site?.cnpj || conf.docCnpj || conf.nfse?.cnpj || '',
+      vendedor,
+      // Nome com o sobrenome abreviado (Joana S.): o link pode ser encaminhado, então não expõe o nome inteiro.
+      clienteNome: ((n) => (n.length > 1 ? `${n[0]} ${n[n.length - 1][0].toUpperCase()}.` : n[0] || ''))(String(cliente?.nomeSocial || cliente?.nome || '').trim().split(/\s+/)),
+      cpf: cpfD.length === 11 ? `***.${cpfD.slice(3, 6)}.${cpfD.slice(6, 9)}-**` : '',
+      emDia: !parcelas.some((x) => !x.pago && x.vencimento && x.vencimento < hoje),
       cliente: String(cliente?.nomeSocial || cliente?.nome || '').split(' ')[0],
       data: v.data || v.criadoEm || '', status: v.status === 'cancelada' ? 'cancelada' : 'ativa',
       subtotal: +v.subtotal || 0, desconto: +v.desconto || 0, total: +v.total || 0,

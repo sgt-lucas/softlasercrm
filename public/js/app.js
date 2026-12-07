@@ -60,26 +60,108 @@ const ETAPAS=[["novo","Novo"],["andamento","Em atendimento"],["agendado","Avalia
 const ETAPA_IDX=Object.fromEntries(ETAPAS.map(([k],i)=>[k,i]));
 const ORIGENS=["Instagram","WhatsApp","Indicação","Google","Facebook","Site","Passou na frente","Outro"];
 const MOTIVOS_DESCARTE=["Preço","Sem interesse","Não respondeu","Contraindicação","Fechou com outra clínica","Outro"];
-const CONTRATO_PADRAO=`CONTRATO DE PRESTAÇÃO DE SERVIÇOS DE DEPILAÇÃO A LASER
+const CONTRATO_PADRAO=`CONTRATO DE PRESTAÇÃO DE SERVIÇOS – SOFT LASER CLINIC
+Contrato nº {numero}
 
-CONTRATADA: {clinica}
-CONTRATANTE: {cliente}, CPF {cpf}
+CONTRATANTE:
+NOME: {cliente}
+CPF/RNE: {cpf}
+Data Nascimento: {nascimento}
+Sexo: {sexo}
+Residente à {endereco}
+Telefone Celular: {celular}
+Telefone Fixo: {telFixo}
+E-mail: {email}
 
-1. OBJETO. A CONTRATADA prestará à CONTRATANTE {sessoes} sessões de depilação a laser nas áreas: {areas} (pacote "{pacote}").
+CONTRATADO
+Razão Social: {razaoSocial}
+CNPJ: {cnpj}
+Endereço: {enderecoClinica}, doravante denominada Soft Laser Clinic.
+Telefone: {telefoneClinica}
 
-2. VALOR E PAGAMENTO. Valor total de {valor}, pago da seguinte forma: {pagamento}.
+As partes qualificadas acima, de comum acordo, têm entre si certo e ajustado o presente contrato de prestação de serviços de depilação a laser, que será regido pelas cláusulas e condições adiante descritas: A SOFT LASER CLINIC é empresa especializada em depilação a laser, atuante no segmento da estética e beleza, que conta com uma equipe qualificada, formada por profissionais experientes na realização de procedimentos estéticos de depilação à laser com a utilização de modernos equipamentos.
 
-3. VALIDADE. As sessões devem ser realizadas até {validade}. Sessões não realizadas até essa data perdem a validade.
+Informações Básicas:
+I) o número de sessões pode variar de pessoa para pessoa;
+II) Distúrbio hormonal, fatores genéticos, cor da pele, cor do pelo, espessura do pelo, podem influenciar no número de sessões, bem como na eliminação parcial ou completa dos pelos para a região contratada.
+III) esse tratamento é ineficaz para pelos brancos, ruivos, loiros e/ou muito finos.
 
-4. AGENDAMENTO E FALTAS. Remarcações devem ser feitas com 24 horas de antecedência. Faltas sem aviso contam como sessão realizada.
+Contrato nº: {numero} Data: {data}, DO TRATAMENTO CONTRATADO.
 
-5. CUIDADOS. A CONTRATANTE declara ter respondido a anamnese com verdade e se compromete a seguir as orientações antes e depois de cada sessão (raspar a área, evitar sol, não usar ácidos).
+Código da Venda: {numero}
+Data do Contrato: {data}
 
-6. RESULTADOS. A CONTRATANTE declara ciência de que os resultados variam conforme fototipo, cor e espessura do pelo e fatores hormonais.
+Itens da Venda (descrição — quantidade)
+{itens}
 
-7. CANCELAMENTO. Em caso de desistência, será devolvido o valor das sessões não realizadas, calculado pelo preço avulso, descontada multa de 10%.
+Status da Venda: {statusVenda}
+Número de Parcelas: {numParcelas}
+Forma de pagamento principal (vencimento — forma de pagamento — valor)
+{parcelas}
 
-Brasília, {data}.`;
+01. O presente contrato tem por OBJETO a prestação de serviços de depilação a laser pela SOFT LASER CLINIC diretamente a(o) Contratante.
+02. A(o) Contratante obriga-se a:
+I) Agendar as sessões previamente.
+II) Comparecer às sessões no horário agendado.
+III) Respeitar o intervalo entre uma sessão e outra, que ocorrerão entre 45 a 60 dias, de acordo com a área escolhida no tratamento, devendo o prazo ser ajustado e validado pelo profissional da unidade.
+IV) Efetuar o pagamento do preço pontualmente e nas condições ajustadas.
+03. A SOFT LASER CLINIC compromete-se a prestar o serviço contratado pela(o) Contratante com profissionalismo, dedicação e respeito.
+03.1. Ao término das 10 sessões (tratamento), a SOFT LASER CLINIC, após análise, poderá realizar mais 03 sessões com o objetivo de melhorar o resultado, na forma de retoque, com o conhecimento e autorização do Cliente dos valores que serão acrescidos a cada nova sessão.
+03.2. As sessões aqui contratadas NÃO podem ser trocadas ou aplicadas em região do corpo diversa daquela inicialmente contratada, nem cedidas a terceiros.
+04. No caso da(o) Contratante possuir voucher impresso concedendo sessões gratuitas, fica a SOFT LASER CLINIC comprometida a realizar o total de sessões de forma totalmente gratuita.
+05. A SOFT LASER CLINIC obriga-se a executar o número de sessões contratadas pela(o) Contratante.
+06. A depilação a laser será realizada em sessões periódicas, com intervalos definidos pelo profissional responsável, entre 45 e 60 dias, conforme a área a ser tratada.
+07. As sessões devem ser agendadas pela(o) Contratante pessoalmente, por WhatsApp ou telefone, conforme a disponibilidade da agenda da SOFT LASER CLINIC.
+08. Caso a(o) Contratante não possa comparecer a qualquer sessão agendada, deverá comunicar a SOFT LASER CLINIC com no mínimo 24 (vinte e quatro) horas de antecedência.
+09. A falta injustificada da(o) Contratante será computada como parte do tratamento. A reposição só poderá ocorrer mediante pagamento avulso, conforme tabela vigente.
+09.1. Sessões de cortesia devem ser reagendadas conforme a disponibilidade da agenda da SOFT LASER CLINIC.
+10. Este contrato é válido apenas para a cidade de Brasília/DF.
+11. A(o) Contratante obriga-se a pagar à SOFT LASER CLINIC o valor total ajustado, conforme as condições aqui estipuladas. Em caso de inadimplência, a Clínica poderá suspender o atendimento até a regularização.
+12. A(o) Contratante autoriza a SOFT LASER CLINIC a realizar o tratamento estético contratado.
+13. O contrato é pessoal e intransferível. O tratamento não pode ser utilizado por terceiros nem para outras regiões do corpo.
+13.1. Excepcionalmente, mediante solicitação formal e presencial, o tratamento poderá ser cedido a terceiros para execução das sessões remanescentes.
+14. A(o) Contratante poderá rescindir este contrato somente por justa causa e caso não tenha realizado nenhuma sessão, no prazo de 07 (sete) dias após a assinatura. A solicitação deve ser feita presencialmente e por escrito na Clínica.
+14.a. Após a solicitação formal de rescisão, a SOFT LASER CLINIC restituirá os valores pagos no prazo de 30 (trinta) dias.
+14.1. Caso já tenha ocorrido uma ou mais sessões, a(o) Contratante deverá solicitar o cancelamento presencialmente e por escrito.
+14.2. A devolução dos valores será feita em até 30 (trinta) dias da data da solicitação.
+14.3. Não haverá devolução integral dos valores pagos, sendo descontadas as sessões já realizadas.
+15. A(o) Contratante declara-se ciente das seguintes advertências e cuidados:
+I) Não realizar procedimentos que arranquem os pelos pela raiz entre sessões.
+II) Pode ocorrer ardência e irritação na pele após o laser.
+III) Suspender o uso de ácidos na região 07 dias antes e depois de cada sessão.
+IV) Evitar bronzeamento durante todo o tratamento.
+V) Após o laser, aguardar 07 dias para se bronzear; após o bronzeamento, aguardar 30 dias para nova sessão.
+VI) Utilizar protetor solar FPS 30 diariamente.
+VII) Pode surgir crosta escura, principalmente em peles bronzeadas, que tende a desaparecer.
+VIII) Manchas temporárias podem surgir, mas tendem a desaparecer.
+IX) O laser não deve ser aplicado em caso de gravidez — a(o) Contratante deve informar.
+X) Seguir sempre as recomendações da Clínica após a aplicação do laser.
+16. A(o) Contratante obriga-se a informar sobre o uso de qualquer medicamento antes do início do tratamento.
+17. A(o) Contratante declara expressamente que leu e entendeu todas as cláusulas deste contrato, bem como as advertências e cuidados, assumindo total responsabilidade por eventual descumprimento.
+18. Declara ainda que não omitiu informações sobre seu histórico clínico e autoriza a realização dos procedimentos contratados por profissional indicado pela SOFT LASER CLINIC.
+19. Fica eleito o Foro Central da Comarca de Brasília-DF para resolução de qualquer questão oriunda deste contrato nº {numero}.
+
+Brasília, {dataExtenso}.`;
+const TERMO_PADRAO=`TERMO DE CIÊNCIA SOFT LASER CLINIC
+Contrato nº {numero}
+
+Venho através do presente termo, comprometer-me a seguir todas as orientações de pré e pós tratamento na qual fui orientada. Ressalto a ciência de que o não cumprimento das orientações, estou passível de sofrer intercorrências do tipo, alergias, foliculites, queimaduras, manchas transitórias ou não efetividade do tratamento em pelos brancos, loiros, ruivos e/ou finos, e ainda em região de ação hormonal, caso seja submetido ao tratamento com aplicação de Laser.
+
+Estou ciente também que a Soft Laser Clinic disponibiliza de profissionais qualificados para indicar o melhor tratamento de reversão, caso ocorra qualquer intercorrência que venho sofrer em função da aplicação do laser, sendo imprescindível COMUNICAÇÃO IMEDIATA do ocorrido para unidade que realizou a sessão, para que se possa realizar o primeiro atendimento de acordo com o grau de intercorrência, para reversão do quadro.
+
+Asseguro que, não pertenço ao grupo de CONTRA INDICAÇÕES mencionadas e concordo que, caso ocorra minha inclusão em um ou mais grupos, comunicarei imediatamente a clínica, que poderá descontinuar o tratamento.
+
+Entendo que, uma avaliação médica por escrito poderá analisar meu caso de maneira individualizada (em caso de contraindicações mencionadas abaixo).
+
+Reconheço que, a prática de procedimentos estéticos não é uma ciência exata, pois o organismo humano é vivo e em constante alterações hormonais, seja por medicação ou distúrbios endócrinos. Portanto, posso não ter garantia de resultado absoluto.
+
+Asseguro que li e compreendi toda informação acima prestada, estou de acordo com este termo de consentimento e autorizo a realizar o procedimento de Depilação a Laser na clínica Soft Laser Clinic.
+
+CONTRAINDICAÇÕES
+• Vitiligo • Neoplasias • Diabetes descontrolada • Imunossupressão • Gravidez • Lactantes até o bebê ingerir alimentos • Cicatrizes hipertróficas ou Queloides • Doenças autoimunes como Lúpus, Psoríase • Consumo de anticoagulantes • Pintas grandes e elevadas • Doenças hepáticas ativas • Patologias Vasculares • Insuficiência Renal • Implantes metálicos no local da aplicação • Áreas inflamadas • Infecções ativas • Osteoporose • Cabeça • Áreas ganglionares
+
+CIENTE,
+Brasília, {dataExtenso}.`;
 const CATEGORIAS_PADRAO=["Aluguel","Condomínio e IPTU","Energia","Internet e telefone","Salários","Comissões","Impostos","Taxas de cartão e boleto","Insumos (gel, descartáveis)","Manutenção de equipamento","Marketing","Contabilidade","Sistemas","Outros"];
 const CUSTOS_DIRETOS=["Comissões","Taxas de cartão e boleto","Insumos (gel, descartáveis)","Manutenção de equipamento"];const IMPOSTOS=["Impostos"];
 const TIPOS_CONTA={caixa:"Caixa (dinheiro)",banco:"Conta bancária",gateway:"Maquininha / gateway"};
@@ -183,10 +265,7 @@ function vendasLista(){return memo("vendasLista",[S.vendas,S.pacotes,S.pags,S.co
 function vendasListaCalc(){const out=S.vendas.map(v=>({k:"v",id:v.id,imp:!!v.importado,data:v.data||v.criadoEm||"",clienteId:v.clienteId,desc:vendaDesc(v),vends:[...new Set(((v.itens&&v.itens.length)?v.itens:pacsVenda(v)).map(i=>i.vendedorId).filter(Boolean))],total:+v.total||0,st:vendaStatus(v),tipo:v.tipoVenda||"nova",contrato:v.contrato}));
   S.pacotes.filter(p=>!p.vendaId).forEach(p=>{const pg=(grupo(S.pags,"pacoteId").get(p.id)||[]).filter(x=>x.status!=="cancelado");const r=pg.filter(recebido).length;out.push({k:"p",id:p.id,data:p.criadoEm||"",clienteId:p.clienteId,desc:p.nome,vends:p.vendedorId?[p.vendedorId]:[],total:+p.valor||0,st:p.status==="cancelado"?"cancelada":!pg.length||r===pg.length?"quitada":r?"faturada":"pendente",tipo:"nova",contrato:p.contrato})});
   return out.sort((a,b)=>b.data.localeCompare(a.data))}
-function contratoTextoVenda(v){const ps=pacsVenda(v).filter(p=>p.status!=="cancelado");const pgs=pagsVenda(v).sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||""));const forma=pgs[0]?.forma;
-  const pag=pgs.length>1?`${pgs.length} parcelas (${FORMAS[forma]||"a definir"}), a primeira de ${BRL(pgs[0].valor)} em ${fmtDate(pgs[0].vencimento)}`:pgs.length?`à vista via ${FORMAS[forma]||"a definir"} em ${fmtDate(pgs[0].vencimento)}`:"conforme combinado";
-  const fake={clienteId:v.clienteId,sessoes:ps.reduce((s,p)=>s+(+p.sessoes||0),0),areas:[...new Set(ps.flatMap(p=>p.areas||[]))],nome:ps.map(p=>`${p.nome}`).join("; "),valor:+v.total||0,validade:v.validade,id:"_v"};
-  return contratoTexto(fake).replace("__PAG__",pag)}
+const contratoTextoVenda=v=>contratoTexto(v);
 const semAgendamento=()=>{const t=today();return memo("semAg",[S.clientes,S.pacotes,S.ags,t],()=>S.clientes.filter(c=>(grupo(S.pacotes,"clienteId").get(c.id)||[]).some(p=>pacoteAtivo(p)&&(!p.validade||p.validade>=t))&&!(grupo(S.ags,"clienteId").get(c.id)||[]).some(a=>a.data>=t&&(ABERTO(a.status)))))};
 /* avança a etapa do lead ligado à cliente; nunca volta etapa, exceto quando forçado */
 async function syncLead(clienteId,etapa,nota){const l=S.leads.find(x=>x.clienteId===clienteId&&x.etapa!=="descartado"&&x.etapa!=="convertido")||(etapa==="convertido"?S.leads.find(x=>x.clienteId===clienteId&&x.etapa!=="convertido"):null);if(!l)return;
@@ -197,10 +276,31 @@ async function syncLead(clienteId,etapa,nota){const l=S.leads.find(x=>x.clienteI
 async function clienteDoLead(l){if(l.clienteId&&cli(l.clienteId))return l.clienteId;
   const id=await save("clientes",null,{nome:l.nome,tel:l.tel||"",email:l.email||"",origem:l.origem||"",criadoEm:today(),prospect:true,leadId:l.id,obs:l.obs||""});
   if(id)await patch("leads",l.id,{clienteId:id});return id}
-function contratoTexto(p){const c=cli(p.clienteId)||{};const pgs=p.id==="_v"?[]:(grupo(S.pags,"pacoteId").get(p.id)||[]).filter(x=>true).sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||""));
-  const forma=pgs[0]?.forma;const pag=pgs.length>1?`${pgs.length} parcelas de ${BRL(pgs[pgs.length-1].valor)} (${FORMAS[forma]||"a definir"}), a primeira em ${fmtDate(pgs[0].vencimento)}`:pgs.length?`à vista via ${FORMAS[forma]||"a definir"} em ${fmtDate(pgs[0].vencimento)}`:(p.id==="_v"?"__PAG__":"conforme combinado");
-  const rp=menor(c)&&c.resp?.nome?c.resp:null;const map={clinica:S.config.nome||"Soft Laser",cliente:rp?`${c.nome||""}, menor de idade, neste ato representada por ${rp.nome}${rp.parentesco?" ("+rp.parentesco+")":""}`:(c.nome||""),cpf:rp?(rp.cpf||"não informado"):(c.cpf||"não informado"),responsavel:rp?rp.nome:"",sessoes:p.sessoes,areas:areasTxt(p.areas),pacote:p.nome,valor:BRL(p.valor),pagamento:pag,validade:fmtDate(p.validade),data:parseYmd(today()).toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"})};
-  return String(S.config.contratoTexto||CONTRATO_PADRAO).replace(/\{(\w+)\}/g,(m,k)=>k in map?String(map[k]):m)}
+/* Contrato e termo de ciência no modelo do sistema antigo: os campos {x} do texto são trocados pelos dados da venda. */
+const naoInf=v=>String(v??"").trim()||"Não informado.";
+function endContrato(e){if(!e||!(e.logradouro||e.cidade||e.cep))return"Não informado.";return[e.logradouro&&`${e.logradouro}${e.numero?", número "+e.numero:""}${e.complemento?" "+e.complemento:""}`,e.bairro,e.cidade&&`cidade de ${e.cidade}${e.uf?" - "+e.uf:""}`,e.cep&&"CEP "+e.cep].filter(Boolean).join(", ")}
+function numeroVenda(v){return String(v?.numero||v?.codigoAntigo||"").trim()}
+function camposContrato(p){const isV=!!p.itens;const v=isV?(venda(p.id)||p):p;const c=cli(v.clienteId)||{};const st=S.config.site||{};
+  const ps=isV?pacsVenda(v).filter(x=>x.status!=="cancelado"):[v];
+  const pgs=(isV?pagsVenda(v):(grupo(S.pags,"pacoteId").get(v.id)||[])).filter(x=>x.status!=="cancelado").sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||""));
+  const qt=new Map();(isV&&v.itens.length?v.itens.map(i=>i.nome):ps.map(x=>x.nome)).forEach(n=>qt.set(n,(qt.get(n)||0)+1));
+  const forma=pgs[0]?.forma||v.forma;const dataC=String(v.data||v.criadoEm||today()).slice(0,10);
+  const pag=pgs.length>1?`${pgs.length} parcelas (${FORMAS[forma]||"a definir"}), a primeira de ${BRL(pgs[0].valor)} em ${fmtDate(pgs[0].vencimento)}`:pgs.length?`à vista via ${FORMAS[forma]||"a definir"} em ${fmtDate(pgs[0].vencimento)}`:"conforme combinado";
+  const rp=menor(c)&&c.resp?.nome?c.resp:null;
+  return{clinica:S.config.nome||"Soft Laser Clinic",numero:numeroVenda(isV?v:(v.vendaId?venda(v.vendaId):null))||"—",
+    cliente:rp?`${c.nome||""}, menor de idade, neste ato representada por ${rp.nome}${rp.parentesco?" ("+rp.parentesco+")":""}`:(c.nome||""),
+    cpf:rp?(rp.cpf||"não informado"):(c.cpf||"não informado"),responsavel:rp?rp.nome:"",
+    nascimento:c.nasc?fmtDate(c.nasc):"Não informado.",sexo:naoInf(c.genero),endereco:endContrato(c.end),celular:naoInf(c.tel),telFixo:naoInf(c.telFixo),email:naoInf(c.email),
+    razaoSocial:naoInf(st.razaoSocial),cnpj:naoInf(st.cnpj||S.config.docCnpj||S.config.nfse?.cnpj),enderecoClinica:naoInf(S.config.docEndereco||st.endereco),telefoneClinica:naoInf(S.config.docTelefone||st.telefone||st.whatsapp),
+    itens:[...qt].map(([n,q])=>`• ${n} — ${q}`).join("\n")||"—",
+    statusVenda:isV?(VST[vendaStatus(v)]||""):"",numParcelas:pgs.length||(+v.parcelas||1),formaPrincipal:FORMAS[forma]||"a definir",
+    parcelas:pgs.map(x=>`• ${fmtDate(x.vencimento)} — ${FORMAS[x.forma]||"a definir"} — ${BRL(x.valor)}`).join("\n")||"—",
+    sessoes:ps.reduce((s,x)=>s+(+x.sessoes||0),0),areas:areasTxt([...new Set(ps.flatMap(x=>x.areas||[]))]),pacote:ps.map(x=>x.nome).join("; "),
+    valor:BRL(isV?v.total:v.valor),pagamento:pag,validade:fmtDate(v.validade),data:fmtDate(dataC),
+    dataExtenso:parseYmd(today()).toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"})}}
+const preencher=(tpl,map)=>String(tpl).replace(/\{(\w+)\}/g,(m,k)=>k in map?String(map[k]):m);
+function contratoTexto(p){return preencher(S.config.contratoModelo||CONTRATO_PADRAO,camposContrato(p))}
+function termoTexto(p){return preencher(S.config.termoModelo||TERMO_PADRAO,camposContrato(p))}
 const contas=()=>S.config.contas||[];
 const conta=id=>contas().find(c=>c.id===id);
 const contaPadrao=forma=>{const cs=contas();return(forma==="dinheiro"?cs.find(c=>c.tipo==="caixa"):(forma==="credito"||forma==="debito"||forma==="recorrente")?cs.find(c=>c.tipo==="gateway")||cs.find(c=>c.tipo==="banco"):cs.find(c=>c.tipo==="banco"))?.id||cs[0]?.id||""};
@@ -652,9 +752,9 @@ function mercadoPagoCard(){if(!S.mp&&!S._carregMp){S._carregMp=true;SL.api("GET"
     <div class="fgrid">${fld("mp_tok","Access Token (Mercado Pago > Suas integrações > Credenciais)",`<input type="password" id="mp_tok" autocomplete="off" placeholder="${on?"deixe vazio para manter o atual":"APP_USR-... ou TEST-..."}">`)}${fld("mp_seg","Assinatura secreta dos avisos (Webhooks) — opcional",`<input type="password" id="mp_seg" autocomplete="off" placeholder="${m.webhookSegredo?.configurado?"configurada (vazio = manter)":"cole aqui"}">`)}</div>
     <div class="row"><button class="btn primary" data-act="mpSalvar">Salvar credenciais</button>${on?`<button class="btn" data-act="mpTestar">Testar conexão</button><button class="btn ghost" data-act="mpDesligar">Desligar</button>`:""}</div>
     <div class="note ${m.avisoAceito?"info":"warn"}" style="margin-top:10px">${m.avisoAceito?`Endereço dos avisos para cadastrar em Mercado Pago > Suas integrações > Webhooks (evento <b>Pagamentos</b> e <b>Planos e assinaturas</b>): <code>${esc(m.avisoUrl)}</code>`:`O sistema está rodando neste computador, então o Mercado Pago não consegue avisar na hora. Sem problema: ele confere as cobranças a cada 10 minutos e dá a baixa sozinho. Com o sistema hospedado, o aviso passa a ser imediato.`}</div></div>`}
-async function linkContrato(col,p,texto){
-  try{const r=await SL.api("POST","/api/contratos/link",{col,id:p.id,texto});const c=cli(p.clienteId)||{};const tel=menor(c)&&c.resp?.tel?c.resp.tel:c.tel;
-    const msg=`Olá! Segue o link para ler e assinar seu contrato da ${S.config.nome||"clínica"}: ${r.url}`;const wa=waTo(tel,msg);
+async function linkContrato(col,p,texto,termo){
+  try{const r=await SL.api("POST","/api/contratos/link",{col,id:p.id,texto,termo});const c=cli(p.clienteId)||{};const tel=menor(c)&&c.resp?.tel?c.resp.tel:c.tel;
+    const msg=`Olá! Segue o link para ler e assinar seu contrato e o termo de ciência da ${S.config.nome||"clínica"}: ${r.url}`;const wa=waTo(tel,msg);
     closeModal();openModal({title:"Link de assinatura",submit:"",body:`<p style="margin:0">Envie este link para a cliente. Ele vale por 7 dias e só pode ser usado uma vez. Quando ela assinar, o contrato aparece como assinado aqui.</p>
       <input type="text" readonly value="${esc(r.url)}" id="lkUrl">
       <div class="row">${wa?`<a class="btn primary" href="${esc(wa)}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>`:""}<button type="button" class="btn" id="lkCopy">Copiar link</button></div>
@@ -1144,9 +1244,12 @@ V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacote
     body=`<div class="card"><h2 style="margin-bottom:12px">Clínica</h2><div class="field" style="max-width:360px"><label for="cfgNome">Nome exibido</label><input type="text" id="cfgNome" data-cfg="nome" value="${esc(d.nome||"")}"></div>
       <h3 style="margin:14px 0 6px">Dados impressos no receituário e nas declarações</h3><div class="fgrid">${fld("cfgDocCnpj","CNPJ",`<input type="text" id="cfgDocCnpj" data-cfg="docCnpj" value="${esc(d.docCnpj||d.nfse?.cnpj||"")}">`)}${fld("cfgDocTel","Telefone",`<input type="text" id="cfgDocTel" data-cfg="docTelefone" value="${esc(d.docTelefone||"")}">`)}${fld("cfgDocEnd","Endereço",`<input type="text" id="cfgDocEnd" data-cfg="docEndereco" value="${esc(d.docEndereco||"")}" placeholder="Rua, número, bairro, cidade">`)}</div></div>
     <div class="card"><div class="card-head"><h2>Salas e máquinas</h2><button class="btn sm" data-act="cfgAdd" data-k="salas">Adicionar</button></div>${d.salas.map(rowS).join("")||`<div class="empty">Nenhuma sala cadastrada.</div>`}</div>
-    <div class="card"><div class="card-head"><h2>Modelo de contrato</h2><button class="btn sm ghost" data-act="ctReset">Restaurar texto padrão</button></div>
-      <p style="margin:0 0 8px;color:var(--muted)">Campos trocados automaticamente: {clinica} {cliente} {cpf} {pacote} {areas} {sessoes} {valor} {pagamento} {validade} {data}. Revise o texto com seu advogado.</p>
-      <textarea id="cfgCt" data-cfg="contratoTexto" style="min-height:260px;font-size:.85rem">${esc(d.contratoTexto||CONTRATO_PADRAO)}</textarea></div>
+    <div class="card"><div class="card-head"><h2>Modelo de contrato</h2><button class="btn sm ghost" data-act="ctReset" data-k="contratoModelo">Restaurar texto padrão</button></div>
+      <p style="margin:0 0 8px;color:var(--muted)">Campos trocados automaticamente: {numero} {data} {dataExtenso} {cliente} {cpf} {nascimento} {sexo} {endereco} {celular} {telFixo} {email} {razaoSocial} {cnpj} {enderecoClinica} {telefoneClinica} {itens} {statusVenda} {numParcelas} {formaPrincipal} {parcelas} {valor} {pagamento} {validade} {sessoes} {areas}. Razão social, CNPJ e endereço vêm de Configurações &gt; Site e dos dados da clínica acima. Revise o texto com seu advogado.</p>
+      <textarea id="cfgCt" data-cfg="contratoModelo" style="min-height:260px;font-size:.85rem">${esc(d.contratoModelo||CONTRATO_PADRAO)}</textarea></div>
+    <div class="card"><div class="card-head"><h2>Modelo do termo de ciência</h2><button class="btn sm ghost" data-act="ctReset" data-k="termoModelo">Restaurar texto padrão</button></div>
+      <p style="margin:0 0 8px;color:var(--muted)">Assinado junto com o contrato, com a mesma assinatura. Aceita os mesmos campos do contrato.</p>
+      <textarea id="cfgTm" data-cfg="termoModelo" style="min-height:200px;font-size:.85rem">${esc(d.termoModelo||TERMO_PADRAO)}</textarea></div>
     <div class="card"><h2 style="margin-bottom:8px">Privacidade dos dados</h2><p style="margin:0;color:var(--muted);max-width:70ch">Os dados das clientes (incluindo anamnese, que é dado de saúde pela LGPD) ficam no banco deste app. Cada pessoa entra com login e senha próprios, e o servidor só entrega a cada função o que ela pode ver (por exemplo, o perfil de vendas não recebe os dados de saúde). Toda alteração fica registrada na aba Segurança.</p></div>`}
   else if(tab==="equipe"){
     const livres=d.profissionais.filter(p=>!p.userId&&p.ativo!==false);
@@ -1788,7 +1891,7 @@ function vendaModal(preCli,pre={}){if(needSetup())return;const clis=[...S.client
 function vendaDetModal(v){const c=cli(v.clienteId);const st=vendaStatus(v);const ps=pacsVenda(v);const pg=(grupo(S.pags,"vendaId").get(v.id)||[]).filter(p=>true).sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||""));
   const rec=pg.filter(recebido).reduce((s,p)=>s+(+p.valor||0),0),abe=pg.filter(p=>p.status==="pendente").reduce((s,p)=>s+(+p.valor||0),0);const k=v.contrato||{};const podeFin=pode("pagamentos");
   openModal({title:`Venda · ${c?.nome||"Cliente removida"}`,wide:true,submit:"",
-    left:`<button type="button" class="btn" data-act="resumoVenda" data-id="${esc(v.id)}">Resumo para a cliente</button>`+(v.status!=="cancelada"?`<button type="button" class="btn danger" data-act="cancVenda" data-id="${esc(v.id)}">Cancelar venda</button>${podeFin&&pg.some(p=>p.status==="pendente")?`<button type="button" class="btn" data-act="renegVenda" data-id="${esc(v.id)}">Renegociar parcelas</button>`:""}`:""),
+    left:`<button type="button" class="btn" data-act="resumoVenda" data-id="${esc(v.id)}">Resumo para a cliente</button><button type="button" class="btn ghost" data-act="imprResumo" data-id="${esc(v.id)}">Imprimir resumo</button>`+(v.status!=="cancelada"?`<button type="button" class="btn danger" data-act="cancVenda" data-id="${esc(v.id)}">Cancelar venda</button>${podeFin&&pg.some(p=>p.status==="pendente")?`<button type="button" class="btn" data-act="renegVenda" data-id="${esc(v.id)}">Renegociar parcelas</button>`:""}`:""),
     body:`<div class="row" style="gap:6px"><span class="pill ${VST_PILL[st]}">${esc(VST[st])}</span><span class="pill">${esc(TIPO_VENDA[v.tipoVenda]||"Nova")}</span>${v.canal?`<span class="pill">${esc(CANAL_CURTO[v.canal]||v.canal)}${v.canal!=="mercadopago"?" · baixa manual":""}</span>`:""}<span style="color:var(--muted);font-size:.86rem">${fmtDate(v.data||v.criadoEm)}${v.criadoPor?" · lançada por "+esc(v.criadoPor):""}</span></div>
       ${v.status==="cancelada"?`<div class="note bad">Cancelada em ${fmtDate(v.canceladaEm)}${v.motivoCancel?": "+esc(v.motivoCancel):""}</div>`:""}
       <h3 class="det-h">Itens</h3><div class="tbl-wrap"><table><thead><tr><th>Item</th><th>Vendedora</th><th>Sessões</th><th class="num">Valor</th><th></th></tr></thead><tbody>${ps.map(p=>`<tr><td><b>${esc(p.nome)}</b><br><small style="color:var(--muted)">${esc(areasTxt(p.areas))}${p.status==="cancelado"?" · cancelado":""}</small></td><td>${esc(prof(p.vendedorId)?.nome||"—")}</td><td>${realizadas(p)} de ${totalSes(p)}${+p.extras?` <small style="color:var(--muted)">(+${p.extras} extra)</small>`:""}${+p.jaRealizadas?` <small style="color:var(--muted)">(${p.jaRealizadas} antes)</small>`:""}</td><td class="num">${BRL(p.valor)}${+p.valorTabela>(+p.valor||0)+.004?`<br><small style="color:var(--muted)">tabela ${BRL(p.valorTabela)}</small>`:""}</td>
@@ -1864,13 +1967,15 @@ function pkgModal(p,preCli,pre={}){if(needSetup())return;if(!p)return vendaModal
         setTimeout(()=>{const np=(grupo(S.pacotes,"id").get(id)||[]).find(x=>true);if(np)contratoModal(np)},120)}else toast("Pacote atualizado")}})}
 
 /* ----- contrato ----- */
-function contratoModal(p){const c=cli(p.clienteId)||{};const isV=!!p.itens;const texto=isV?contratoTextoVenda(p):contratoTexto(p);
-  openModal({title:"Assinatura do contrato",wide:true,submit:"Assinar contrato",left:`<button type="button" class="btn" id="ct_link">Enviar link para o celular</button>`,
-    body:`<p style="margin:0;color:var(--muted)">Entregue o aparelho para a cliente ler e assinar com o dedo ou o mouse.</p>
-    <div class="contrato">${esc(texto)}</div>
-    <div class="fgrid">${menor(c)?`<div class="note warn" style="grid-column:1/-1">Cliente menor de idade: quem assina é o representante legal.</div>`:""}${fld("ct_nome","Nome de quem assina *",`<input type="text" id="ct_nome" name="nome" required value="${esc(menor(c)&&c.resp?.nome?c.resp.nome:(c.nome||""))}">`)}${fld("ct_cpf","CPF",`<input type="text" id="ct_cpf" name="cpf" value="${esc(menor(c)&&c.resp?.nome?(c.resp.cpf||""):(c.cpf||""))}" inputmode="numeric">`)}</div>
+function contratoModal(p){const c=cli(p.clienteId)||{};const isV=!!p.itens;const texto=contratoTexto(p);const termo=termoTexto(p);
+  openModal({title:"Assinatura do contrato e do termo de ciência",wide:true,submit:"Assinar",left:`<button type="button" class="btn" id="ct_link">Enviar link para o celular</button><button type="button" class="btn ghost" id="ct_print">Imprimir</button>`,
+    body:`<p style="margin:0;color:var(--muted)">Entregue o aparelho para a cliente ler os dois documentos e assinar com o dedo ou o mouse. A mesma assinatura vale para o contrato e para o termo.</p>
+    <h3 class="det-h" style="margin:0">Contrato de prestação de serviços</h3><div class="contrato">${esc(texto)}</div>
+    <h3 class="det-h" style="margin:0">Termo de ciência</h3><div class="contrato">${esc(termo)}</div>
+    <div class="fgrid">${menor(c)?`<div class="note warn" style="grid-column:1/-1">Cliente menor de idade: quem assina é o representante legal.</div>`:""}${fld("ct_nome","Nome de quem assina *",`<input type="text" id="ct_nome" name="nome" required value="${esc(menor(c)&&c.resp?.nome?c.resp.nome:(c.nome||""))}">`)}${fld("ct_cpf","CPF/RNE",`<input type="text" id="ct_cpf" name="cpf" value="${esc(menor(c)&&c.resp?.nome?(c.resp.cpf||""):(c.cpf||""))}" inputmode="numeric">`)}</div>
     <div class="field"><span class="flabel">Assinatura *</span><canvas class="sig" id="ct_sig" width="700" height="170" aria-label="Área de assinatura"></canvas><div class="row"><button type="button" class="btn sm ghost" id="ct_clear">Limpar assinatura</button></div></div>
-    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="aceite"> Li e concordo com os termos do contrato</label>`,
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="aceite"> Li e concordo com o contrato de prestação de serviços</label>
+    <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="aceiteTermo"> Li e estou ciente do termo de ciência</label>`,
     onOpen:form=>{const cv=$("#ct_sig");const ctx=cv.getContext("2d");ctx.lineWidth=2.4;ctx.lineCap="round";ctx.strokeStyle="#111";let drawing=false,drawn=false;
       const pos=e=>{const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]};
       cv.addEventListener("pointerdown",e=>{drawing=true;drawn=true;cv.setPointerCapture(e.pointerId);const[x,y]=pos(e);ctx.beginPath();ctx.moveTo(x,y)});
@@ -1878,19 +1983,51 @@ function contratoModal(p){const c=cli(p.clienteId)||{};const isV=!!p.itens;const
       ["pointerup","pointercancel","pointerleave"].forEach(ev=>cv.addEventListener(ev,()=>drawing=false));
       $("#ct_clear").onclick=()=>{ctx.clearRect(0,0,cv.width,cv.height);drawn=false};
       form._drawn=()=>drawn;
-      $("#ct_link").onclick=()=>linkContrato(isV?"vendas":"pacotes",p,texto)},
-    onSubmit:async(fd,form)=>{if(fd.get("aceite")!=="on"){toast("A cliente precisa marcar que leu e concorda");return false}
+      $("#ct_print").onclick=()=>imprimirContrato(p,{texto,termo});
+      $("#ct_link").onclick=()=>linkContrato(isV?"vendas":"pacotes",p,texto,termo)},
+    onSubmit:async(fd,form)=>{if(fd.get("aceite")!=="on"){toast("A cliente precisa marcar que leu e concorda com o contrato");return false}
+      if(fd.get("aceiteTermo")!=="on"){toast("A cliente precisa marcar que está ciente do termo");return false}
       if(!form._drawn()){toast("Falta a assinatura");return false}
       const img=$("#ct_sig").toDataURL("image/png");
-      const ok=await patch(isV?"vendas":"pacotes",p.id,{contrato:{status:"assinado",assinadoEm:new Date().toISOString(),nomeAssinante:String(fd.get("nome")).trim(),cpfAssinante:String(fd.get("cpf")||"").trim(),assinatura:img,texto}});
-      if(ok&&fd.get("cpf")&&!c.cpf&&c.id&&!menor(c))await patch("clientes",c.id,{cpf:String(fd.get("cpf")).trim()});
-      if(ok)toast("Contrato assinado");return ok}})}
+      const ok=await patch(isV?"vendas":"pacotes",p.id,{contrato:{status:"assinado",assinadoEm:new Date().toISOString(),nomeAssinante:String(fd.get("nome")).trim(),cpfAssinante:String(fd.get("cpf")||"").trim(),assinatura:img,texto,termo,via:"clinica"}});
+      if(ok&&c.id){const up={};if(fd.get("cpf")&&!c.cpf&&!menor(c))up.cpf=String(fd.get("cpf")).trim();if(!c.termoData)up.termoData=today();if(Object.keys(up).length)await patch("clientes",c.id,up)}
+      if(ok)toast("Contrato e termo assinados");return ok}})}
 function verContratoModal(p){const k=p.contrato||{};const quando=k.assinadoEm?new Date(k.assinadoEm).toLocaleString("pt-BR"):"";
   openModal({title:"Contrato assinado",wide:true,submit:"",
-    body:`<div class="contrato" style="max-height:340px">${esc(k.texto||(p.itens?contratoTextoVenda(p):contratoTexto(p)))}</div>
-    <div><img class="sig-img" src="${String(k.assinatura||"").startsWith("data:image/png")?k.assinatura:""}" alt="Assinatura"><p style="margin:6px 0 0;color:var(--muted)">Assinado por ${esc(k.nomeAssinante||"")}${k.cpfAssinante?", CPF "+esc(k.cpfAssinante):""}, em ${esc(quando)}.</p></div>`,
+    body:`<h3 class="det-h" style="margin:0">Contrato de prestação de serviços</h3><div class="contrato" style="max-height:300px">${esc(k.texto||contratoTexto(p))}</div>
+    ${k.termo?`<h3 class="det-h" style="margin:0">Termo de ciência</h3><div class="contrato" style="max-height:220px">${esc(k.termo)}</div>`:""}
+    <div><img class="sig-img" src="${String(k.assinatura||"").startsWith("data:image/png")?k.assinatura:""}" alt="Assinatura"><p style="margin:6px 0 0;color:var(--muted)">Assinado por ${esc(k.nomeAssinante||"")}${k.cpfAssinante?", CPF "+esc(k.cpfAssinante):""}, em ${esc(quando)}${k.via==="link"?", pelo link no celular":""}.</p></div>`,
     left:`<button type="button" class="btn" id="ctPrint">Imprimir / salvar PDF</button>`,
-    onOpen:()=>{$("#ctPrint").onclick=()=>{const pa=$("#printArea");pa.textContent=k.texto||"";const im=document.createElement("img");if(String(k.assinatura||"").startsWith("data:image/png"))im.src=k.assinatura;const pp=document.createElement("p");pp.textContent=`Assinado por ${k.nomeAssinante||""}${k.cpfAssinante?", CPF "+k.cpfAssinante:""}, em ${quando}.`;pa.append(document.createElement("br"),im,pp);window.print()}}})}
+    onOpen:()=>{$("#ctPrint").onclick=()=>imprimirContrato(p,k)}})}
+/* Impressão no formato do sistema antigo: contrato (contratante, contratada, 2 testemunhas) e, em outra página,
+   o termo de ciência (contratante, contratada, aplicadora). Montado com textContent: nada do texto vira HTML. */
+function imprimirContrato(p,k){k=k||{};const f=camposContrato(p);const c=cli(p.clienteId)||{};const rp=menor(c)&&c.resp?.nome?c.resp:null;
+  const nomeC=k.nomeAssinante||(rp?rp.nome:c.nome)||"";const cpfC=k.cpfAssinante||(rp?rp.cpf:c.cpf)||"";const img=String(k.assinatura||"").startsWith("data:image/png")?k.assinatura:"";
+  const quando=k.assinadoEm?new Date(k.assinadoEm).toLocaleString("pt-BR"):"";
+  const el=(t,cls,txt)=>{const e=document.createElement(t);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e};
+  const bloco=(nome,doc,assin)=>{const b=el("div","p-ass");if(assin){const i=el("img");i.src=assin;i.alt="";b.append(i)}b.append(el("div","p-linha"),el("b",null,nome),el("div",null,doc));return b};
+  const docs=[[k.texto||contratoTexto(p),true]];const tm=k.assinadoEm?k.termo:(k.termo||termoTexto(p));if(tm)docs.push([tm,false]);
+  const pa=$("#printArea");pa.innerHTML="";
+  for(const[txt,eContrato]of docs){const s=el("section","p-doc");const nl=txt.indexOf("\n");s.append(el("div","p-cab",`${f.clinica} · Contrato nº ${f.numero}`),el("div","p-tit",nl>0?txt.slice(0,nl):""),el("div","p-txt",nl>0?txt.slice(nl+1):txt),el("h4",null,"Contratante"),bloco(nomeC,"CPF/RNE: "+(cpfC||"não informado"),img),el("h4",null,"Contratada"),bloco(f.clinica,"CNPJ: "+f.cnpj));
+    if(eContrato)s.append(el("h4",null,"Testemunhas"),bloco("Nome:","RG nº:"),bloco("Nome:","RG nº:"));else s.append(el("h4",null,"Aplicadora"),bloco("Nome:","RG nº:"));
+    if(quando)s.append(el("p","p-reg",`Assinado eletronicamente por ${nomeC}${cpfC?", CPF "+cpfC:""}, em ${quando}${k.via==="link"?", pelo link enviado ao celular":", na clínica"}${k.ip?" (IP "+k.ip+")":""}.${k.textoSha256?" Código de conferência do texto: "+k.textoSha256:""}`));
+    pa.append(s)}
+  window.print()}
+/* Resumo da venda para imprimir ou salvar em PDF, no formato do sistema antigo. */
+function imprimirResumoVenda(v){const c=cli(v.clienteId)||{};const st=S.config.site||{};const pgs=pagsVenda(v);const hoje=today();
+  const pago=pgs.filter(recebido).reduce((s,x)=>s+(+x.valor||0),0);const aReceber=Math.max(0,Math.round(((+v.total||0)-pago)*100)/100);
+  const atraso=v.status!=="cancelada"&&pgs.some(x=>x.status==="pendente"&&x.vencimento&&x.vencimento<hoje);
+  const ps=pacsVenda(v).filter(x=>x.status!=="cancelado");const itens=(v.itens&&v.itens.length?v.itens:ps.map(x=>({nome:x.nome,valor:x.valor,vendedorId:x.vendedorId})));
+  const vends=[...new Set(itens.map(i=>prof(i.vendedorId)?.nome).filter(Boolean))].join(", ")||v.criadoPor||"—";
+  const hora=v.criadoTs?new Date(v.criadoTs).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):"";
+  const lin=(k,val)=>`<div><b>${esc(k)}:</b> ${esc(val)}</div>`;
+  imprimirHtml(`<div class="p-resumo"><div style="text-align:center;margin-bottom:14px"><img src="/marca/apple-touch-icon.png" alt="" style="width:56px;height:56px;border-radius:50%"></div>
+    ${lin("Venda Cód",numeroVenda(v)||"—")}${lin("Unidade",st.razaoSocial||S.config.nome||"Soft Laser Clinic")}${lin("CNPJ",st.cnpj||S.config.docCnpj||S.config.nfse?.cnpj||"—")}<br>
+    ${lin("Vendedor",vends)}${lin("Status",v.status==="cancelada"?"Cancelada":atraso?"Em atraso":"Em dia")}${lin("Cliente",c.nome||"")}${lin("CPF/RNE",c.cpf||"não informado")}${lin("Data",`${fmtDate(v.data||v.criadoEm)}${hora?" "+hora:""}`)}${lin("Parcelamento",`${pgs.length||(+v.parcelas||1)} x`)}
+    <table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:10pt"><thead><tr>${["Nome","Qtde.","Valor","Total"].map(h=>`<th style="border:1px solid #bbb;padding:6px;background:#f2f2f2">${h}</th>`).join("")}</tr></thead><tbody>
+    ${itens.map(i=>`<tr><td style="border:1px solid #bbb;padding:6px;text-align:center">${esc(i.nome)}</td><td style="border:1px solid #bbb;padding:6px;text-align:center">1</td><td style="border:1px solid #bbb;padding:6px;text-align:center">${BRL(i.valor)}</td><td style="border:1px solid #bbb;padding:6px;text-align:center">${BRL(i.valor)}</td></tr>`).join("")}</tbody></table>
+    ${+v.desconto?lin("Subtotal",BRL(v.subtotal))+lin("Desconto",BRL(v.desconto)):""}${lin("Total",BRL(v.total))}${lin("Status da Venda",VST[vendaStatus(v)]||"")}${lin("Total Pago",BRL(pago))}${lin("Valor a Receber",BRL(aReceber))}
+    <p style="font-size:13pt;font-weight:bold;margin-top:28px">Obrigado por comprar conosco.</p></div>`)}
 
 /* ----- lead ----- */
 function leadModal(l){const n=!l;l=l?clone(l):{nome:"",tel:"",email:"",origem:"Instagram",etapa:"novo",responsavelId:euMembro()?.id||"",proximoContato:today(),interesse:[],obs:"",historico:[]};
@@ -2244,7 +2381,7 @@ const A={
     baixarCSV(`Vendas ${S.vdMes||"todas"}`,[["Data","t"],["Cliente","t"],["Itens","t"],["Tipo","t"],["Vendedora","t"],["Total","$"],["Status","t"],["Contrato","t"]],l.map(r=>[fmtDate(r.data),cli(r.clienteId)?.nome||"",r.desc,TIPO_VENDA[r.tipo]||"",r.vends.map(i=>prof(i)?.nome).filter(Boolean).join(", "),r.total,VST[r.st],!r.contrato?"":r.contrato.status==="assinado"?"Assinado":"Pendente"]))},
   assinar:d=>{const p=(grupo(S.pacotes,"id").get(d.id)||[]).find(x=>true);if(p)contratoModal(p)},verContrato:d=>{const p=(grupo(S.pacotes,"id").get(d.id)||[]).find(x=>true);if(p)verContratoModal(p)},
   compareceu:async d=>{const a=(grupo(S.ags,"id").get(d.id)||[]).find(x=>true);if(!a)return;if(await patch("agendamentos",a.id,{status:"realizado"})){toast("Comparecimento registrado");await syncLead(a.clienteId,"compareceu","Compareceu à avaliação")}},
-  ctReset:()=>{if(S.cfgDraft){S.cfgDraft.contratoTexto=CONTRATO_PADRAO;render()}},
+  ctReset:d=>{if(S.cfgDraft){if(d.k==="termoModelo")S.cfgDraft.termoModelo=TERMO_PADRAO;else S.cfgDraft.contratoModelo=CONTRATO_PADRAO;render()}},
   verComo:d=>{S.verComo=d.r||"";render()},
   buscaHor:()=>buscaHorModal(),agCli:()=>agCliModal(),multiAg:d=>{closeModal();multiAgModal({cli:d.cli})},
   pickHor:d=>{closeModal();agModal(null,{date:d.date,hora:d.hora,prof:d.prof,cli:d.cli,pkg:d.cli?((grupo(S.pacotes,"clienteId").get(d.cli)||[]).find(p=>pacoteAtivo(p))?.id||""):""})},
@@ -2609,6 +2746,7 @@ Object.assign(A,{
   despExcluirSel:()=>{const xs=S.despesas.filter(x=>(S.despSel||[]).includes(x.id));if(!xs.length)return;
     openModal({title:"Excluir despesas",submit:`Excluir ${xs.length}`,body:`<p style="margin:0">Vai excluir ${xs.length} despesa${xs.length>1?"s":""} somando <b>${BRL(sumV(xs))}</b>. Cada uma fica no Histórico de exclusões.</p>${xs.some(x=>x.status==="pago")?`<div class="note warn">${xs.filter(x=>x.status==="pago").length} já estão pagas: o caixa e o DRE desses dias vão mudar.</div>`:""}`,
       onSubmit:async()=>{let n=0;for(const x of xs){await logExclusao("despesa",`${x.descricao} · ${BRL(x.valor)} · vencimento ${fmtDate(x.vencimento)}${x.status==="pago"?" · paga":""}`);if(await del("despesas",x.id)){n++;if(x.comissaoId&&S.comissoes.some(c=>c.id===x.comissaoId))await patch("comissoes",x.comissaoId,{status:"fechado",pagoEm:"",despesaId:""})}}S.despSel=[];toast(`${n} despesa${n===1?"":"s"} excluída${n===1?"":"s"}`)}})},
+  imprResumo:d=>{const v=venda(d.id);if(v)imprimirResumoVenda(v)},
   resumoVenda:async d=>{const v=venda(d.id);if(!v)return;try{const r=await SL.api("POST",`/api/vendas/${encodeURIComponent(v.id)}/resumo-link`);const c=cli(v.clienteId)||{};const tel=menor(c)&&c.resp?.tel?c.resp.tel:c.tel;
     const wa=waTo(tel,`Olá, ${(c.nomeSocial||c.nome||"").split(" ")[0]}! Aqui está o resumo da sua compra na ${S.config.nome||"clínica"}, com as sessões e os pagamentos: ${r.url}`);
     closeModal();openModal({title:"Resumo da venda para a cliente",submit:"",body:`<p style="margin:0">A cliente vê os itens, as sessões feitas e as parcelas. Sem CPF nem dados de saúde. O link vale 60 dias; gerar outro desativa este.</p><input type="text" readonly value="${esc(r.url)}" id="rsUrl"><div class="row">${wa?`<a class="btn primary" href="${esc(wa)}" target="_blank" rel="noopener">Enviar pelo WhatsApp</a>`:""}<button type="button" class="btn" id="rsCopy">Copiar link</button><a class="btn ghost" href="${esc(r.url)}" target="_blank" rel="noopener">Ver como a cliente</a></div>`,

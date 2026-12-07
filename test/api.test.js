@@ -149,6 +149,41 @@ test('assinatura do contrato por link', async () => {
   assert.equal(de_novo.statusCode, 410);
 });
 
+test('contrato e termo de ciência pelo mesmo link: os dois são exigidos e guardados', async () => {
+  await req('PUT', '/api/dados/clientes/ct1', admin, { nome: 'Carla Termo', tel: '61999990000' });
+  await req('PUT', '/api/dados/vendas/vt1', admin, { clienteId: 'ct1', total: 500, contrato: { status: 'pendente' } });
+  const texto = 'CONTRATO DE PRESTAÇÃO DE SERVIÇOS – SOFT LASER CLINIC. Texto de teste com mais de cinquenta caracteres.';
+  const termo = 'TERMO DE CIÊNCIA SOFT LASER CLINIC. Estou ciente das orientações de pré e pós tratamento.';
+  const r = await req('POST', '/api/contratos/link', vendas, { col: 'vendas', id: 'vt1', texto, termo });
+  assert.equal(r.statusCode, 200, r.body);
+  const tk = r.json().url.split('/assinar/')[1];
+  const g = (await app.inject({ method: 'GET', url: `/api/publico/contrato/${tk}` })).json();
+  assert.equal(g.texto, texto);
+  assert.equal(g.termo, termo);
+  const base = { nome: 'Carla Termo', cpf: '123', assinatura: 'data:image/png;base64,AAAA', aceite: true };
+  const semTermo = await app.inject({ method: 'POST', url: `/api/publico/contrato/${tk}`, payload: base });
+  assert.equal(semTermo.statusCode, 400, 'precisa marcar o termo também');
+  const ok = await app.inject({ method: 'POST', url: `/api/publico/contrato/${tk}`, payload: { ...base, aceiteTermo: true } });
+  assert.equal(ok.statusCode, 200, ok.body);
+  const d = (await req('GET', '/api/dados', admin)).json().colecoes;
+  const v = d.vendas.find((x) => x.id === 'vt1');
+  assert.equal(v.contrato.texto, texto);
+  assert.equal(v.contrato.termo, termo);
+  assert.ok(v.contrato.textoSha256 && v.contrato.textoSha256.length === 64);
+  assert.ok(d.clientes.find((x) => x.id === 'ct1').termoData, 'consentimento marcado na ficha');
+});
+
+test('venda nova ganha número sequencial que não muda nem some', async () => {
+  const a = (await req('PUT', '/api/dados/vendas/vn1', admin, { clienteId: 'c1', total: 100, numero: '1' })).json().data;
+  const b = (await req('PUT', '/api/dados/vendas/vn2', admin, { clienteId: 'c1', total: 100 })).json().data;
+  assert.ok(+a.numero > 20000, 'número escolhido pela tela é ignorado: vem do contador');
+  assert.equal(+b.numero, +a.numero + 1);
+  const c = (await req('PUT', '/api/dados/vendas/vn1', admin, { clienteId: 'c1', total: 150 })).json().data;
+  assert.equal(c.numero, a.numero, 'regravar sem o número mantém o número');
+  const imp = (await req('PUT', '/api/dados/vendas/vn3', admin, { clienteId: 'c1', total: 100, importado: true, codigoAntigo: '16420' })).json().data;
+  assert.equal(imp.numero, undefined, 'venda importada usa o código antigo');
+});
+
 test('webhook: recusa sem assinatura e dá baixa com assinatura válida', async () => {
   await req('PUT', '/api/dados/pagamentos/parc1', admin, { valor: 300, status: 'pendente', clienteId: 'c1' });
   const corpo = JSON.stringify({ event: 'charge.paid', data: { external_reference: 'parc1', id: 'ch_1', amount: 300 } });
