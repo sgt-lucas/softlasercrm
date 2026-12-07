@@ -129,7 +129,7 @@ test('aviso com assinatura errada é recusado; aviso válido dá baixa consultan
   assert.equal(ok.statusCode, 200);
   assert.equal(ok.json().pagamentoId, 'p1');
   const p1 = (await req('GET', '/api/dados', admin)).json().colecoes.pagamentos.find((x) => x.id === 'p1');
-  assert.equal(p1.status, 'pago');
+  assert.equal(p1.status, 'validado', 'baixa conferida na API do Mercado Pago já entra validada');
   assert.equal(p1.pagoEm, '2026-12-05');
   assert.equal(p1.forma, 'pix');
   assert.equal(p1.contaId, 'ct1');
@@ -176,7 +176,7 @@ test('cobrança recorrente: cria assinatura e cada cobrança cai na parcela em a
   assert.equal(b.statusCode, 200);
   assert.equal(b.json().pagamentoId, 'p3');
   const p3 = (await req('GET', '/api/dados', admin)).json().colecoes.pagamentos.find((x) => x.id === 'p3');
-  assert.equal(p3.status, 'pago');
+  assert.equal(p3.status, 'validado');
   assert.equal(p3.forma, 'credito');
   const c = await req('POST', '/api/vendas/v1/recorrente/cancelar', vendas);
   assert.equal(c.statusCode, 200);

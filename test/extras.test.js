@@ -270,7 +270,7 @@ test('maquininha Point: escolher, cobrar e baixar sozinha', async () => {
   Object.assign(o, { status: 'processed', status_detail: 'accredited', transactions: { payments: [{ id: 'PAY1', status: 'processed', payment_method: { type: 'credit_card', installments: 3 } }] } });
   assert.equal((await req('GET', '/api/pagamentos/pg4/maquininha', vendas)).json().pago, true);
   const p = (await dados(admin)).pagamentos.find((x) => x.id === 'pg4');
-  assert.equal(p.status, 'pago');
+  assert.equal(p.status, 'validado');
   assert.equal(p.forma, 'credito');
   assert.equal(p.baixaAutomatica.provedor, 'mercadopago-point');
   assert.equal((await req('POST', '/api/pagamentos/pg4/maquininha', vendas, {})).statusCode, 409, 'já paga');

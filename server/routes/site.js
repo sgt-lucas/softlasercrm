@@ -501,7 +501,7 @@ export default async function rotasSite(app, ctx) {
       const pagId = novoId();
       await store.gravar('pagamentos', pagId, () => ({
         clienteId: p.clienteId, vendaId, pacoteId: '', agendamentoId: '', descricao: `Venda pelo site: ${resumo.map((x) => x.nome).join(' + ')}`, parcela: '',
-        valor: p.total, vencimento: hoje, forma: formaPaga, formaPrevista: formaPaga, canal: 'mercadopago', status: 'pago', pagoEm: hoje, criadoEm: hoje, contaId,
+        valor: p.total, vencimento: hoje, forma: formaPaga, formaPrevista: formaPaga, canal: 'mercadopago', status: 'validado', pagoEm: hoje, validadoEm: hoje, validadoPor: 'Mercado Pago (automático)', criadoEm: hoje, contaId,
         ...(Math.abs(recebido - p.total) > 0.01 ? { valorRecebidoGateway: recebido } : {}),
         ...(liquido != null ? { valorLiquido: arred(liquido), taxaGateway: arred(recebido - liquido) } : {}),
         baixaAutomatica: { provedor: 'mercadopago', em: new Date().toISOString(), cobrancaId: String(pay.id), origem },
