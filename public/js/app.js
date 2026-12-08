@@ -117,6 +117,102 @@ IV) Efetuar o pagamento do preço pontualmente e nas condições ajustadas.
 09.1. Sessões de cortesia devem ser reagendadas conforme a disponibilidade da agenda da SOFT LASER CLINIC.
 10. Este contrato é válido apenas para a cidade de Brasília/DF.
 11. A(o) Contratante obriga-se a pagar à SOFT LASER CLINIC o valor total ajustado, conforme as condições aqui estipuladas. Em caso de inadimplência, a Clínica poderá suspender o atendimento até a regularização.
+11.1. DA INADIMPLÊNCIA NO PAGAMENTO RECORRENTE. Quando o pagamento for feito por cobrança recorrente no cartão de crédito, considera-se em aberto a parcela que não for aprovada até a data do seu vencimento, inclusive por recusa da operadora, cartão vencido, cancelado, bloqueado ou sem limite disponível.
+11.2. Sobre a parcela paga com atraso incidirão multa de 2% (dois por cento) sobre o valor da parcela, juros de mora de 1% (um por cento) ao mês, calculados por dia de atraso, e atualização monetária pelo IPCA/IBGE.
+11.3. SUSPENSÃO DO ATENDIMENTO. Enquanto houver parcela em aberto, a SOFT LASER CLINIC poderá suspender o agendamento e a realização de novas sessões deste contrato, até a regularização do débito. Quitado ou renegociado o débito, o atendimento é retomado conforme a disponibilidade da agenda.
+11.4. NOTIFICAÇÃO PRÉVIA. Atingidas 04 (quatro) ou mais parcelas em aberto, consecutivas ou não, a SOFT LASER CLINIC notificará a(o) Contratante por escrito, por WhatsApp, e-mail ou carta com aviso de recebimento, nos contatos informados neste contrato. A notificação informará as parcelas em aberto, o valor atualizado e o prazo de 15 (quinze) dias corridos, contados do envio, para a(o) Contratante quitar ou renegociar o débito.
+11.5. RESCISÃO POR INADIMPLEMENTO. Não regularizado o débito no prazo da notificação, a SOFT LASER CLINIC poderá considerar este contrato rescindido de pleno direito, nos termos do art. 474 do Código Civil, mediante comunicação escrita à(ao) Contratante. Com a rescisão, cessam as cobranças das parcelas futuras e a cobrança recorrente no cartão.
+11.6. ACERTO DE CONTAS. Rescindido o contrato por qualquer das partes, será feito o acerto de contas da seguinte forma:
+I) cada sessão já realizada será considerada pelo valor proporcional deste contrato, isto é, o valor total contratado dividido pelo número de sessões contratadas;
+II) poderá ser retida multa compensatória de 10% (dez por cento) sobre o valor das sessões não realizadas;
+III) se o valor pago superar o valor das sessões realizadas somado à multa do item II, a diferença será devolvida à(ao) Contratante em até 30 (trinta) dias;
+IV) se o valor pago for menor, a diferença, com os acréscimos da cláusula 11.2, continuará devida e poderá ser cobrada pelos meios legais, inclusive com inscrição em cadastros de proteção ao crédito, sempre com comunicação prévia à(ao) Contratante.
+11.7. RECIPROCIDADE. A(o) Contratante também poderá rescindir este contrato a qualquer tempo, mediante solicitação por escrito, aplicando-se o mesmo acerto de contas da cláusula 11.6.
+11.8. A tolerância da SOFT LASER CLINIC quanto a atrasos não significa renúncia, novação ou alteração das condições deste contrato.
+11.9. A(o) Contratante obriga-se a manter atualizados telefone, e-mail e endereço. A notificação enviada aos contatos informados neste contrato, ou atualizados por escrito pela(o) Contratante, será considerada válida.
+12. A(o) Contratante autoriza a SOFT LASER CLINIC a realizar o tratamento estético contratado.
+13. O contrato é pessoal e intransferível. O tratamento não pode ser utilizado por terceiros nem para outras regiões do corpo.
+13.1. Excepcionalmente, mediante solicitação formal e presencial, o tratamento poderá ser cedido a terceiros para execução das sessões remanescentes.
+14. A(o) Contratante poderá rescindir este contrato a qualquer tempo, mediante solicitação por escrito, presencialmente na Clínica ou pelo e-mail/WhatsApp oficial.
+14.1. Se a rescisão for pedida em até 07 (sete) dias da assinatura e nenhuma sessão tiver sido realizada, os valores pagos serão devolvidos integralmente.
+14.2. Nos demais casos, aplica-se o acerto de contas da cláusula 11.6.
+14.3. A devolução, quando houver, será feita em até 30 (trinta) dias da data da solicitação.
+15. A(o) Contratante declara-se ciente das seguintes advertências e cuidados:
+I) Não realizar procedimentos que arranquem os pelos pela raiz entre sessões.
+II) Pode ocorrer ardência e irritação na pele após o laser.
+III) Suspender o uso de ácidos na região 07 dias antes e depois de cada sessão.
+IV) Evitar bronzeamento durante todo o tratamento.
+V) Após o laser, aguardar 07 dias para se bronzear; após o bronzeamento, aguardar 30 dias para nova sessão.
+VI) Utilizar protetor solar FPS 30 diariamente.
+VII) Pode surgir crosta escura, principalmente em peles bronzeadas, que tende a desaparecer.
+VIII) Manchas temporárias podem surgir, mas tendem a desaparecer.
+IX) O laser não deve ser aplicado em caso de gravidez — a(o) Contratante deve informar.
+X) Seguir sempre as recomendações da Clínica após a aplicação do laser.
+16. A(o) Contratante obriga-se a informar sobre o uso de qualquer medicamento antes do início do tratamento.
+17. A(o) Contratante declara expressamente que leu e entendeu todas as cláusulas deste contrato, bem como as advertências e cuidados, assumindo total responsabilidade por eventual descumprimento.
+18. Declara ainda que não omitiu informações sobre seu histórico clínico e autoriza a realização dos procedimentos contratados por profissional indicado pela SOFT LASER CLINIC.
+19. Fica eleito o Foro Central da Comarca de Brasília-DF para resolução de qualquer questão oriunda deste contrato nº {numero}.
+
+Brasília, {dataExtenso}.`;
+/* Modelo padrão até 08/12/2026 (sem as cláusulas 11.1 a 11.9). Usado só para exibir/imprimir contratos já assinados
+   que não guardaram o próprio texto (ex.: migrados): o contrato novo nunca é aplicado a eles. */
+const CONTRATO_ANTERIOR=`CONTRATO DE PRESTAÇÃO DE SERVIÇOS – SOFT LASER CLINIC
+Contrato nº {numero}
+
+CONTRATANTE:
+NOME: {cliente}
+CPF/RNE: {cpf}
+Data Nascimento: {nascimento}
+Sexo: {sexo}
+Residente à {endereco}
+Telefone Celular: {celular}
+Telefone Fixo: {telFixo}
+E-mail: {email}
+
+CONTRATADO
+Razão Social: {razaoSocial}
+CNPJ: {cnpj}
+Endereço: {enderecoClinica}, doravante denominada Soft Laser Clinic.
+Telefone: {telefoneClinica}
+
+As partes qualificadas acima, de comum acordo, têm entre si certo e ajustado o presente contrato de prestação de serviços de depilação a laser, que será regido pelas cláusulas e condições adiante descritas: A SOFT LASER CLINIC é empresa especializada em depilação a laser, atuante no segmento da estética e beleza, que conta com uma equipe qualificada, formada por profissionais experientes na realização de procedimentos estéticos de depilação à laser com a utilização de modernos equipamentos.
+
+Informações Básicas:
+I) o número de sessões pode variar de pessoa para pessoa;
+II) Distúrbio hormonal, fatores genéticos, cor da pele, cor do pelo, espessura do pelo, podem influenciar no número de sessões, bem como na eliminação parcial ou completa dos pelos para a região contratada.
+III) esse tratamento é ineficaz para pelos brancos, ruivos, loiros e/ou muito finos.
+
+Contrato nº: {numero} Data: {data}, DO TRATAMENTO CONTRATADO.
+
+Código da Venda: {numero}
+Data do Contrato: {data}
+
+Itens da Venda (descrição — quantidade)
+{itens}
+
+Status da Venda: {statusVenda}
+Número de Parcelas: {numParcelas}
+Forma de pagamento principal (vencimento — forma de pagamento — valor)
+{parcelas}
+
+01. O presente contrato tem por OBJETO a prestação de serviços de depilação a laser pela SOFT LASER CLINIC diretamente a(o) Contratante.
+02. A(o) Contratante obriga-se a:
+I) Agendar as sessões previamente.
+II) Comparecer às sessões no horário agendado.
+III) Respeitar o intervalo entre uma sessão e outra, que ocorrerão entre 45 a 60 dias, de acordo com a área escolhida no tratamento, devendo o prazo ser ajustado e validado pelo profissional da unidade.
+IV) Efetuar o pagamento do preço pontualmente e nas condições ajustadas.
+03. A SOFT LASER CLINIC compromete-se a prestar o serviço contratado pela(o) Contratante com profissionalismo, dedicação e respeito.
+03.1. Ao término das 10 sessões (tratamento), a SOFT LASER CLINIC, após análise, poderá realizar mais 03 sessões com o objetivo de melhorar o resultado, na forma de retoque, com o conhecimento e autorização do Cliente dos valores que serão acrescidos a cada nova sessão.
+03.2. As sessões aqui contratadas NÃO podem ser trocadas ou aplicadas em região do corpo diversa daquela inicialmente contratada, nem cedidas a terceiros.
+04. No caso da(o) Contratante possuir voucher impresso concedendo sessões gratuitas, fica a SOFT LASER CLINIC comprometida a realizar o total de sessões de forma totalmente gratuita.
+05. A SOFT LASER CLINIC obriga-se a executar o número de sessões contratadas pela(o) Contratante.
+06. A depilação a laser será realizada em sessões periódicas, com intervalos definidos pelo profissional responsável, entre 45 e 60 dias, conforme a área a ser tratada.
+07. As sessões devem ser agendadas pela(o) Contratante pessoalmente, por WhatsApp ou telefone, conforme a disponibilidade da agenda da SOFT LASER CLINIC.
+08. Caso a(o) Contratante não possa comparecer a qualquer sessão agendada, deverá comunicar a SOFT LASER CLINIC com no mínimo 24 (vinte e quatro) horas de antecedência.
+09. A falta injustificada da(o) Contratante será computada como parte do tratamento. A reposição só poderá ocorrer mediante pagamento avulso, conforme tabela vigente.
+09.1. Sessões de cortesia devem ser reagendadas conforme a disponibilidade da agenda da SOFT LASER CLINIC.
+10. Este contrato é válido apenas para a cidade de Brasília/DF.
+11. A(o) Contratante obriga-se a pagar à SOFT LASER CLINIC o valor total ajustado, conforme as condições aqui estipuladas. Em caso de inadimplência, a Clínica poderá suspender o atendimento até a regularização.
 12. A(o) Contratante autoriza a SOFT LASER CLINIC a realizar o tratamento estético contratado.
 13. O contrato é pessoal e intransferível. O tratamento não pode ser utilizado por terceiros nem para outras regiões do corpo.
 13.1. Excepcionalmente, mediante solicitação formal e presencial, o tratamento poderá ser cedido a terceiros para execução das sessões remanescentes.
@@ -250,8 +346,22 @@ const lead=id=>S.leads.find(l=>l.id===id);
 const TAGS_CLI=[["intercorrencia","Intercorrência","tec"],["faltaResultado","Falta de resultado","tec"],["retida","Cliente retida","tec"],["transferencia","Transferência","tec"],["insatisfeita","Insatisfeita","tec"],["procon","Procon","tec"],["reclameAqui","Reclame Aqui","tec"],["prioridade","Prioridade no atendimento","tec"],["semPromo","Não quer promoções","tec"],["bloqueada","Bloqueada","fin"],["migradaRecorrente","Migrada do recorrente","fin"],["cancelamento","Em processo de cancelamento","fin"],["vitalicia","Cliente vitalícia","fin"]];
 /* Alertas que aparecem no horário da agenda, na lista do dia e na busca rápida (como no sistema antigo). */
 const inadSet=()=>memo("inadSet",[S.pags,today()],()=>{const t=today();return new Set(S.pags.filter(p=>p.status==="pendente"&&p.vencimento&&p.vencimento<t).map(p=>p.clienteId))});
-const TAG_ICONE={inad:["$","Inadimplente","bad"],bloqueada:["B","Bloqueada no financeiro","bad"],cancelamento:["C","Em processo de cancelamento","bad"],procon:["P","Procon","bad"],reclameAqui:["R","Reclame Aqui","bad"],intercorrencia:["!","Histórico de intercorrência","warn"],faltaResultado:["F","Falta de resultado","warn"],insatisfeita:["☹","Insatisfeita","warn"],semPromo:["✉","Não quer promoções","info"],prioridade:["★","Prioridade no atendimento","info"],vitalicia:["V","Cliente vitalícia","info"],site:["@","Agendada pelo site","info"]};
-function tagsAlerta(c,a){if(!c)return[];const out=[];if(inadSet().has(c.id))out.push("inad");Object.keys(TAG_ICONE).forEach(k=>{if(k!=="inad"&&k!=="site"&&(c.tags?.[k]||(k==="vitalicia"&&temVitalicio(c.id))))out.push(k)});if(a&&a.origem==="site")out.push("site");return out}
+/* Inadimplência no cartão recorrente (cláusulas 11.1 a 11.9): venda com N+ parcelas recorrentes vencidas fica suspensa.
+   O servidor confere as mesmas regras (server/inadimplencia.js) ao notificar, rescindir e no agendamento pelo site/robô. */
+function inadRegras(){const c=S.config||{};const n=(v,d,a,b)=>{const x=Number(v);return v!==""&&v!=null&&Number.isFinite(x)&&x>=a&&x<=b?x:d};return{parcelas:Math.round(n(c.inadParcelas,4,1,24)),prazoDias:Math.round(n(c.inadPrazoDias,15,1,90)),multaPct:n(c.inadMultaPct,10,0,50)}}
+const ehRec=p=>(p.formaPrevista||p.forma)==="recorrente";
+/* Não retroativa: só vendas cujo contrato assinado traz a cláusula de rescisão por inadimplemento. */
+const temClausulaInad=v=>v?.contrato?.status==="assinado"&&/RESCIS[ÃA]O POR INADIMPLEMENTO/i.test(String(v.contrato.texto||""));
+const inadVendas=()=>memo("inadVendas",[S.pags,S.vendas,S.config,today()],()=>{const t=today();const r=inadRegras();const m=new Map();
+  S.pags.forEach(p=>{if(p.vendaId&&p.status==="pendente"&&p.vencimento&&p.vencimento<t&&ehRec(p)){const x=m.get(p.vendaId)||{vendaId:p.vendaId,clienteId:p.clienteId,parcelas:[],valor:0};x.parcelas.push(p);x.valor+=(+p.valor||0);m.set(p.vendaId,x)}});
+  const out=new Map();m.forEach((x,id)=>{const v=venda(id);if(!v||v.status==="cancelada"||!temClausulaInad(v)||x.parcelas.length<r.parcelas)return;x.parcelas.sort((a,b)=>a.vencimento.localeCompare(b.vencimento));
+    const ns=v.inadimplencia?.notificacoes||[];const u=ns[ns.length-1];const nt=u&&String(u.em).slice(0,10)>=x.parcelas[0].vencimento?u:null;
+    out.set(id,{...x,clienteId:v.clienteId||x.clienteId,valor:Math.round(x.valor*100)/100,qtd:x.parcelas.length,notificacao:nt,prazoVencido:!!nt&&t>nt.prazoAte})});return out});
+const vendaSuspensa=id=>id?inadVendas().get(id)||null:null;
+const cliSuspensa=cid=>{for(const x of inadVendas().values())if(x.clienteId===cid)return true;return false};
+const pacoteSuspenso=pid=>{const p=pid&&(grupo(S.pacotes,"id").get(pid)||[])[0];return p?.vendaId?vendaSuspensa(p.vendaId):null};
+const TAG_ICONE={inad:["$","Inadimplente","bad"],susp:["S","Atendimento suspenso por inadimplência no recorrente","bad"],bloqueada:["B","Bloqueada no financeiro","bad"],cancelamento:["C","Em processo de cancelamento","bad"],procon:["P","Procon","bad"],reclameAqui:["R","Reclame Aqui","bad"],intercorrencia:["!","Histórico de intercorrência","warn"],faltaResultado:["F","Falta de resultado","warn"],insatisfeita:["☹","Insatisfeita","warn"],semPromo:["✉","Não quer promoções","info"],prioridade:["★","Prioridade no atendimento","info"],vitalicia:["V","Cliente vitalícia","info"],site:["@","Agendada pelo site","info"]};
+function tagsAlerta(c,a){if(!c)return[];const out=[];if(inadSet().has(c.id))out.push("inad");if(cliSuspensa(c.id))out.push("susp");Object.keys(TAG_ICONE).forEach(k=>{if(k!=="inad"&&k!=="susp"&&k!=="site"&&(c.tags?.[k]||(k==="vitalicia"&&temVitalicio(c.id))))out.push(k)});if(a&&a.origem==="site")out.push("site");return out}
 const tagIcones=(c,a)=>tagsAlerta(c,a).map(k=>{const[s,l,t]=TAG_ICONE[k];return `<i class="tg tg-${t}" title="${esc(l)}" aria-label="${esc(l)}">${s}</i>`}).join("");
 const origens=()=>S.config.origens&&S.config.origens.length?S.config.origens:ORIGENS;
 const campanhasMkt=()=>S.config.campanhasMkt||[];
@@ -316,7 +426,7 @@ function camposContrato(p){const isV=!!p.itens;const v=isV?(venda(p.id)||p):p;co
     valor:BRL(isV?v.total:v.valor),pagamento:pag,validade:fmtDate(v.validade),data:fmtDate(dataC),
     dataExtenso:parseYmd(today()).toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"})}}
 const preencher=(tpl,map)=>String(tpl).replace(/\{(\w+)\}/g,(m,k)=>k in map?String(map[k]):m);
-function contratoTexto(p){return preencher(S.config.contratoModelo||CONTRATO_PADRAO,camposContrato(p))}
+function contratoTexto(p){const ja=p?.contrato?.status==="assinado";return preencher(S.config.contratoModelo||(ja?CONTRATO_ANTERIOR:CONTRATO_PADRAO),camposContrato(p))}
 function termoTexto(p){return preencher(S.config.termoModelo||TERMO_PADRAO,camposContrato(p))}
 const contas=()=>S.config.contas||[];
 const conta=id=>contas().find(c=>c.id===id);
@@ -608,6 +718,7 @@ function multiAgModal(pre={}){if(needSetup())return;const clis=[...S.clientes].s
     onOpen:form=>{const go=()=>{const id=form.cli.value;const ps=(grupo(S.pacotes,"clienteId").get(id)||[]).filter(p=>pacoteAtivo(p));
       $("#ma_l").innerHTML=!id?`<div class="empty">Escolha a cliente.</div>`:ps.length?ps.map(p=>{const fut=(grupo(S.ags,"pacoteId").get(p.id)||[]).some(a=>a.data>=today()&&ABERTO(a.status));const sem=saldo(p)-reservadas(p)<=0;return `<label class="chk-row"><input type="checkbox" name="pk" value="${esc(p.id)}" ${!fut&&!sem?"checked":""}><span><b>${esc(p.nome||(p.areas||[]).map(i=>area(i)?.nome).join(", "))}</b> · ${saldo(p)} restante${saldo(p)===1?"":"s"} · ${durOf(p.areas||[])} min${fut?` <span class="pill atencao">já agendado</span>`:""}${sem?` <span class="pill vencido">sem saldo livre</span>`:""}</span></label>`}).join(""):`<div class="empty">Esta cliente não tem pacote com saldo.</div>`};form.cli.addEventListener("change",go);go()},
     onSubmit:async fd=>{const ids=fd.getAll("pk");if(!ids.length){toast("Marque pelo menos um pacote");return false}
+      {const susp=ids.map(id=>(grupo(S.pacotes,"id").get(id)||[])[0]).filter(p=>p&&pacoteSuspenso(p.id));if(susp.length){$("#ma_w").innerHTML=`<div class="note bad">Contrato suspenso por inadimplência no recorrente: ${esc(susp.map(p=>p.nome).join(", "))}. Desmarque ou use o agendamento normal (a gerência pode liberar exceção).</div>`;return false}}
       {const semS=ids.map(id=>(grupo(S.pacotes,"id").get(id)||[])[0]).filter(p=>p&&!p.vitalicio&&saldo(p)-reservadas(p)<=0);if(semS.length){$("#ma_w").innerHTML=`<div class="note bad">Sem sessões disponíveis em: ${esc(semS.map(p=>p.nome).join(", "))}. Desmarque ${semS.length>1?"esses pacotes":"esse pacote"} ou use o agendamento normal (a gerência pode liberar exceção).</div>`;return false}}
       let cur=toMin(fd.get("hora"));const list=[];
       for(const id of ids){const p=(grupo(S.pacotes,"id").get(id)||[]).find(x=>true);const dur=durOf(p.areas||[]);list.push({tipo:"sessao",clienteId:fd.get("cli"),pacoteId:id,data:fd.get("data"),hora:fromMin(cur),duracao:dur,status:"agendado",profissionalId:fd.get("prof")||"",salaId:fd.get("sala")||"",areas:[...(p.areas||[])],obs:"",valor:null,criadoEm:new Date().toISOString()});cur+=dur}
@@ -1221,6 +1332,7 @@ V.pagamentos=function(){const t=today();const list=pagsFiltradas();
   const porSt=grupo(S.pags,"status");const cnt={abertos:porSt.get("pendente")||[],vencidos:(porSt.get("pendente")||[]).filter(p=>pagStatus(p)==="vencido"),validar:porSt.get("pago")||[],validados:porSt.get("validado")||[]};
   {const noFiltro=new Set(list.filter(p=>adminLote()||p.status==="pendente").map(p=>p.id));S.pagSel=S.pagSel.filter(id=>noFiltro.has(id))}const selPend=S.pags.filter(p=>S.pagSel.includes(p.id)&&p.status==="pendente").length;const selV=sum(S.pags.filter(p=>S.pagSel.includes(p.id)));
   return `<div class="page-head"><div><h1>Contas a receber</h1><p>Fluxo: pendente → pago → validado (conferido no extrato ou na maquininha).</p></div><button class="btn primary" data-act="newPag">Nova cobrança</button></div>
+  ${inadCard()}
   <div class="kpis">
     <div class="kpi"><label>Em aberto</label><b>${BRL(sum(cnt.abertos))}</b><small>${cnt.abertos.length} cobrança${cnt.abertos.length===1?"":"s"}</small></div>
     <div class="kpi ${cnt.vencidos.length?"alert":""}"><label>Vencido</label><b>${BRL(sum(cnt.vencidos))}</b><small>${cnt.vencidos.length} cobrança${cnt.vencidos.length===1?"":"s"}</small></div>
@@ -1272,6 +1384,8 @@ V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacote
     <div class="card"><div class="card-head"><h2>Modelo do termo de ciência</h2><button class="btn sm ghost" data-act="ctReset" data-k="termoModelo">Restaurar texto padrão</button></div>
       <p style="margin:0 0 8px;color:var(--muted)">Assinado junto com o contrato, com a mesma assinatura. Aceita os mesmos campos do contrato.</p>
       <textarea id="cfgTm" data-cfg="termoModelo" style="min-height:200px;font-size:.85rem">${esc(d.termoModelo||TERMO_PADRAO)}</textarea></div>
+    <div class="card"><h2 style="margin-bottom:8px">Inadimplência no cartão recorrente</h2><p style="margin:0 0 10px;color:var(--muted);max-width:75ch">Venda no recorrente com este número de parcelas vencidas fica <b>suspensa</b> (não agenda pela equipe, site nem robô) e entra na lista de Contas a receber. A rescisão é sempre manual: só depois de notificar a cliente e de passar o prazo. Use os mesmos números da cláusula 11 do contrato, revisada pelo advogado.</p>${d.contratoModelo&&!/RESCIS[ÃA]O POR INADIMPLEMENTO/i.test(d.contratoModelo)?`<div class="note warn" style="margin-bottom:10px">O modelo de contrato acima foi personalizado e não tem as cláusulas 11.1 a 11.9. Sem elas, os contratos novos não entram na suspensão nem na rescisão por inadimplência. Para usar o texto novo, clique em <b>Restaurar texto padrão</b> no modelo de contrato e salve.</div>`:""}
+      <div class="fgrid">${fld("cfgInP","Parcelas vencidas para suspender",`<input type="number" id="cfgInP" data-cfg="inadParcelas" min="1" max="24" step="1" value="${esc(d.inadParcelas??4)}">`)}${fld("cfgInD","Prazo da notificação (dias)",`<input type="number" id="cfgInD" data-cfg="inadPrazoDias" min="1" max="90" step="1" value="${esc(d.inadPrazoDias??15)}">`)}${fld("cfgInM","Multa compensatória na rescisão (%)",`<input type="number" id="cfgInM" data-cfg="inadMultaPct" min="0" max="50" step="0.5" value="${esc(d.inadMultaPct??10)}">`)}</div></div>
     <div class="card"><h2 style="margin-bottom:8px">Privacidade dos dados</h2><p style="margin:0;color:var(--muted);max-width:70ch">Os dados das clientes (incluindo anamnese, que é dado de saúde pela LGPD) ficam no banco deste app. Cada pessoa entra com login e senha próprios, e o servidor só entrega a cada função o que ela pode ver (por exemplo, o perfil de vendas não recebe os dados de saúde). Toda alteração fica registrada na aba Segurança.</p></div>`}
   else if(tab==="equipe"){
     const livres=d.profissionais.filter(p=>!p.userId&&p.ativo!==false);
@@ -1795,7 +1909,8 @@ function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag)
         cf.forEach(o=>w.push(`<div class="note bad">Conflito às ${esc(o.hora)} com ${esc(cli(o.clienteId)?.nome||"outra cliente")} (${o.profissionalId===tmp.profissionalId?"mesma profissional":"mesma sala"}).</div>`));
         avisosHorario(fd.get("data"),fd.get("hora"),+fd.get("duracao")||30,fd.get("profissionalId")).forEach(t=>w.push(`<div class="note warn">${esc(t)}</div>`));
         {const pp=prof(fd.get("profissionalId"));if(pp?.soAvaliacao&&fd.get("tipo")!=="avaliacao")w.push(`<div class="note warn">A agenda ${esc(pp.nome)} é só para avaliações.</div>`)}
-        const cc=cli(fd.get("clienteId"));if(cc?.tags?.bloqueada)w.push(`<div class="note bad">Cliente bloqueada no financeiro. Confira antes de agendar.</div>`);tagsAlerta(cc).filter(k=>k!=="bloqueada").forEach(k=>w.push(`<div class="note ${TAG_ICONE[k][2]==="bad"?"bad":TAG_ICONE[k][2]==="warn"?"warn":"info"}">${esc(TAG_ICONE[k][1])}${k==="inad"?": há cobrança vencida":""}.</div>`));(pode("anamnese")?alertas(cc):alertas(cc).filter(x=>x.s==="contra").map(()=>({s:"contra",l:"Cliente com contraindicação registrada. Confirme com a aplicadora."})).slice(0,1)).forEach(x=>w.push(`<div class="note ${x.s==="contra"?"bad":"warn"}">${esc(x.l)}</div>`));
+        const cc=cli(fd.get("clienteId"));if(cc?.tags?.bloqueada)w.push(`<div class="note bad">Cliente bloqueada no financeiro. Confira antes de agendar.</div>`);tagsAlerta(cc).filter(k=>k!=="bloqueada"&&!(k==="susp"&&pacoteSuspenso(fd.get("pacoteId")))).forEach(k=>w.push(`<div class="note ${TAG_ICONE[k][2]==="bad"?"bad":TAG_ICONE[k][2]==="warn"?"warn":"info"}">${esc(TAG_ICONE[k][1])}${k==="inad"?": há cobrança vencida":""}.</div>`));(pode("anamnese")?alertas(cc):alertas(cc).filter(x=>x.s==="contra").map(()=>({s:"contra",l:"Cliente com contraindicação registrada. Confirme com a aplicadora."})).slice(0,1)).forEach(x=>w.push(`<div class="note ${x.s==="contra"?"bad":"warn"}">${esc(x.l)}</div>`));
+        {const su=pacoteSuspenso(fd.get("pacoteId"));if(su)w.unshift(`<div class="note bad">Contrato suspenso: ${su.qtd} parcelas do cartão recorrente vencidas (${BRL(su.valor)}). Sessões deste pacote só com exceção da administração ou da gerência.</div>`)}
         if(cc&&!cc.fototipo)w.push(`<div class="note warn">Fototipo não avaliado.</div>`);
         if(cc){const last=(grupo(S.ags,"clienteId").get(cc.id)||[]).filter(a=>a.status==="realizado"&&a.id!==ag.id&&a.data<fd.get("data")).sort(byHora).pop();
           if(last){const dias=Math.round((parseYmd(fd.get("data"))-parseYmd(last.data))/864e5);if(dias<28)w.push(`<div class="note warn">Última sessão foi há ${dias} dias (${fmtDate(last.data)}). O intervalo usual é de 30 a 45 dias.</div>`);else w.push(`<div class="note info">Última sessão: ${fmtDate(last.data)}, há ${dias} dias.</div>`)}}
@@ -1824,6 +1939,12 @@ function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag)
           if(!pode){$("#g_warn").insertAdjacentHTML("afterbegin",`<div class="note bad">Este pacote não tem mais sessões disponíveis: todas já foram feitas ou estão agendadas. Faça a renovação (Nova venda) ou peça à gerência.</div>`);toast("Pacote sem sessões disponíveis");return false}
           if(!S._liberaPkg||S._liberaPkg!==d.pacoteId){S._liberaPkg=d.pacoteId;$("#g_warn").insertAdjacentHTML("afterbegin",`<div class="note bad">Este pacote não tem mais sessões disponíveis. Clique em Salvar de novo para agendar mesmo assim (exceção da gerência).</div>`);return false}
           S._liberaPkg="";d.excecaoSaldo=euMembro()?.nome||(papelReal()==="admin"?"Administração":"Gerência")}}
+      // Contrato suspenso por inadimplência no recorrente (cláusula 11.3): só administração e gerência liberam, com um segundo clique.
+      if(d.pacoteId&&tipo!=="avaliacao"&&(n||d.pacoteId!==ag.pacoteId)&&ABERTO(d.status)){const su=pacoteSuspenso(d.pacoteId);
+        if(su){const pode=papelReal()==="admin"||papel()==="gerente";
+          if(!pode){$("#g_warn").insertAdjacentHTML("afterbegin",`<div class="note bad">Contrato suspenso por inadimplência (${su.qtd} parcelas do cartão recorrente vencidas). Para agendar, a cliente precisa regularizar ou a gerência liberar.</div>`);toast("Contrato suspenso por inadimplência");return false}
+          if(S._liberaInad!==d.pacoteId){S._liberaInad=d.pacoteId;$("#g_warn").insertAdjacentHTML("afterbegin",`<div class="note bad">Contrato suspenso por inadimplência. Clique em Salvar de novo para agendar mesmo assim (a exceção fica registrada).</div>`);return false}
+          S._liberaInad="";d.excecaoInad=euMembro()?.nome||(papelReal()==="admin"?"Administração":"Gerência")}}
       if(n){d.criadoEm=new Date().toISOString();d.agendadoPor=euMembro()?.id||"";d.agendadoPorNome=euMembro()?.nome||(papelReal()==="admin"?"Administração":"")}
       const vaiCancelar=!n&&d.status==="cancelado"&&ag.status!=="cancelado";if(vaiCancelar)d.status=ag.status;
       const id=await save("agendamentos",n?null:ag.id,d);if(id&&vaiCancelar){setTimeout(()=>cancAgModal({...d,id:ag.id},"cancelar"),60);return}if(!id)return false;toast(n?(tipo==="avaliacao"?"Avaliação agendada":"Sessão agendada"):"Agendamento salvo");
@@ -1942,6 +2063,7 @@ function vendaDetModal(v){const c=cli(v.clienteId);const st=vendaStatus(v);const
     left:`<button type="button" class="btn" data-act="resumoVenda" data-id="${esc(v.id)}">Resumo para a cliente</button><button type="button" class="btn ghost" data-act="imprResumo" data-id="${esc(v.id)}">Imprimir resumo</button>`+(v.status!=="cancelada"?`<button type="button" class="btn danger" data-act="cancVenda" data-id="${esc(v.id)}">Cancelar venda</button>${podeFin&&pg.some(p=>p.status==="pendente")?`<button type="button" class="btn" data-act="renegVenda" data-id="${esc(v.id)}">Renegociar parcelas</button>`:""}`:""),
     body:`<div class="row" style="gap:6px"><span class="pill ${VST_PILL[st]}">${esc(VST[st])}</span><span class="pill">${esc(TIPO_VENDA[v.tipoVenda]||"Nova")}</span>${v.canal?`<span class="pill">${esc(CANAL_CURTO[v.canal]||v.canal)}${v.canal!=="mercadopago"?" · baixa manual":""}</span>`:""}<span style="color:var(--muted);font-size:.86rem">${fmtDate(v.data||v.criadoEm)}${v.criadoPor?" · lançada por "+esc(v.criadoPor):""}</span></div>
       ${v.status==="cancelada"?`<div class="note bad">Cancelada em ${fmtDate(v.canceladaEm)}${v.motivoCancel?": "+esc(v.motivoCancel):""}</div>`:""}
+      ${podeFin?inadBloco(v):""}
       <h3 class="det-h">Itens</h3><div class="tbl-wrap"><table><thead><tr><th>Item</th><th>Vendedora</th><th>Sessões</th><th class="num">Valor</th><th></th></tr></thead><tbody>${ps.map(p=>`<tr><td><b>${esc(p.nome)}</b><br><small style="color:var(--muted)">${esc(areasTxt(p.areas))}${p.status==="cancelado"?" · cancelado":""}</small></td><td>${esc(prof(p.vendedorId)?.nome||"—")}</td><td>${realizadas(p)} de ${totalSes(p)}${+p.extras?` <small style="color:var(--muted)">(+${p.extras} extra)</small>`:""}${+p.jaRealizadas?` <small style="color:var(--muted)">(${p.jaRealizadas} antes)</small>`:""}</td><td class="num">${BRL(p.valor)}${+p.valorTabela>(+p.valor||0)+.004?`<br><small style="color:var(--muted)">tabela ${BRL(p.valorTabela)}</small>`:""}</td>
         <td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end">${p.status!=="cancelado"&&saldo(p)>0?`<button type="button" class="btn sm" data-act="newAg" data-cli="${esc(p.clienteId)}" data-pkg="${esc(p.id)}">Agendar</button>`:""}${p.status!=="cancelado"?`<button type="button" class="btn sm ghost" data-act="extraSes" data-id="${esc(p.id)}">Sessão extra</button>`:""}</div></td></tr>`).join("")}</tbody></table></div>
       <div class="v-tot"><span>Subtotal ${BRL(v.subtotal)}</span>${+v.desconto?`<span>Desconto ${BRL(v.desconto)}</span>`:""}<b>Total ${BRL(v.total)}</b></div>
@@ -2906,6 +3028,45 @@ function agAbertosModal(){const l=agsEmAberto();if(!l.length){toast("Nenhum hor�
     onOpen:()=>{document.querySelectorAll("[data-ab]").forEach(b=>b.onclick=async()=>{const a=(grupo(S.ags,"id").get(b.dataset.id)||[])[0];if(!a)return;const k=b.dataset.ab;
       if(k==="falta"){if(await patch("agendamentos",a.id,{status:"faltou"})){toast("Falta registrada");b.closest(".li").remove();if(!document.querySelector("[data-ab]"))closeModal()}}
       else{closeModal();if(k==="abrir")agModal(a);else if(a.tipo==="avaliacao")A.compareceu({id:a.id});else registroModal(a)}})}})}
+
+/* ---------- Inadimplência no cartão recorrente: lista, bloco da venda, notificar e rescindir ---------- */
+const podeRescindir=()=>papelReal()==="admin"||papel()==="gerente";
+function inadEstado(x){if(!x.notificacao)return["Notificar","warn","Ainda não notificada"];if(!x.prazoVencido)return["Aguardando prazo","info",`Notificada em ${fmtDate(String(x.notificacao.em).slice(0,10))}, prazo até ${fmtDate(x.notificacao.prazoAte)}`];return["Prazo vencido","bad",`Prazo terminou em ${fmtDate(x.notificacao.prazoAte)}: pode rescindir`]}
+function inadCard(){if(!pode("pagamentos"))return"";const l=[...inadVendas().values()].sort((a,b)=>b.qtd-a.qtd||a.parcelas[0].vencimento.localeCompare(b.parcelas[0].vencimento));if(!l.length)return"";const r=inadRegras();
+  return`<div class="card" style="margin-bottom:14px"><div class="card-head"><h2>Inadimplência no recorrente <small style="font-weight:400;color:var(--muted)">${l.length} contrato${l.length>1?"s":""} com ${r.parcelas}+ parcelas vencidas · atendimento suspenso</small></h2></div>
+    <div class="tbl-wrap"><table><thead><tr><th>Cliente</th><th>Venda</th><th class="num">Parcelas vencidas</th><th class="num">Valor</th><th>Situação</th><th></th></tr></thead><tbody>${l.map(x=>{const v=venda(x.vendaId);const [st,cls,txt]=inadEstado(x);
+      return`<tr><td><b>${esc(cli(x.clienteId)?.nome||"—")}</b></td><td>${esc(numeroVenda(v)||vendaDesc(v))}</td><td class="num">${x.qtd}</td><td class="num">${BRL(x.valor)}</td><td><span class="pill ${cls==="bad"?"vencido":cls==="warn"?"pendente":"pago"}" title="${esc(txt)}">${esc(st)}</span><br><small style="color:var(--muted)">${esc(txt)}</small></td><td><button type="button" class="btn sm" data-act="openVenda" data-id="${esc(x.vendaId)}">Abrir venda</button></td></tr>`}).join("")}</tbody></table></div>
+    <p style="margin:8px 0 0;color:var(--muted);font-size:.85rem">O contrato sai desta lista sozinho quando as parcelas são pagas ou renegociadas. Notifique pela venda; a rescisão só fica disponível depois do prazo de ${r.prazoDias} dias.</p></div>`}
+function inadBloco(v){const k=v.inadimplencia||{};const ns=k.notificacoes||[];const hist=ns.length?`<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--muted);font-size:.86rem">Notificações enviadas (${ns.length})</summary><ul style="margin:6px 0 0;padding-left:18px;font-size:.86rem">${ns.slice().reverse().map(n=>`<li>${fmtDate(String(n.em).slice(0,10))} por ${esc(n.por||"—")} · ${esc((n.canais||[]).map(c=>c==="email"?"e-mail":"WhatsApp").join(" e "))} · ${n.qtd} parcelas (${BRL(n.valor)}) · prazo até ${fmtDate(n.prazoAte)}</li>`).join("")}</ul></details>`:"";
+  if(k.rescisao){const a=k.rescisao.acerto||{};return`<h3 class="det-h">Rescisão por inadimplência</h3><div class="note bad">Rescindida em ${fmtDate(String(k.rescisao.em).slice(0,10))} por ${esc(k.rescisao.por||"")}. ${a.manual?esc(a.motivo||"Acerto calculado à mão."):`Pago ${BRL(a.pago)} · sessões feitas ${BRL(a.usado)} · multa ${BRL(a.multa)} (${a.multaPct}%) · ${a.devolver?`<b>devolver ${BRL(a.devolver)}</b> (lance a devolução como despesa no Financeiro)`:a.cobrar?`<b>cliente deve ${BRL(a.cobrar)}</b> (cobrança criada em Contas a receber)`:"sem saldo"}`}</div>${hist}`}
+  const x=vendaSuspensa(v.id);if(!x)return ns.length?`<h3 class="det-h">Inadimplência</h3>${hist}`:"";const [st,cls,txt]=inadEstado(x);
+  return`<h3 class="det-h">Inadimplência no recorrente</h3><div class="note bad">Atendimento suspenso: ${x.qtd} parcelas do cartão recorrente vencidas (${BRL(x.valor)}). ${esc(txt)}.</div>
+    <div class="row" style="margin-top:6px"><button type="button" class="btn sm" data-act="inadNotificar" data-id="${esc(v.id)}">${x.notificacao?"Notificar de novo":"Notificar cliente"}</button>${x.prazoVencido&&podeRescindir()?`<button type="button" class="btn sm danger" data-act="inadRescindir" data-id="${esc(v.id)}">Rescindir por inadimplência</button>`:""}${x.prazoVencido&&!podeRescindir()?`<span style="color:var(--muted);font-size:.86rem">A rescisão é feita pela administração ou gerência.</span>`:""}</div>${hist}`}
+Object.assign(A,{
+  inadNotificar:d=>{const v=venda(d.id);const x=vendaSuspensa(d.id);if(!v||!x)return;const c=cli(v.clienteId)||{};const tel=menor(c)&&c.resp?.tel?c.resp.tel:c.tel;const em=c.email||c.resp?.email||"";const r=inadRegras();
+    openModal({title:"Notificar cliente (cláusula 11.4)",submit:"Registrar notificação",body:`<p style="margin:0">${esc(c.nome||"")} · ${x.qtd} parcelas do recorrente vencidas · ${BRL(x.valor)}.</p>
+      <p style="margin:0;color:var(--muted)">A mensagem lista as parcelas, o valor atualizado (2% + 1% ao mês) e dá <b>${r.prazoDias} dias</b> para pagar ou renegociar. A data, o canal e quem enviou ficam gravados na venda: é a prova da notificação.</p>
+      ${x.notificacao?`<div class="note warn">Já notificada em ${fmtDate(String(x.notificacao.em).slice(0,10))}. Notificar de novo começa um prazo novo de ${r.prazoDias} dias.</div>`:""}
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="wa" ${tel?"checked":"disabled"}> WhatsApp ${tel?`(${esc(tel)}): abre o WhatsApp com o texto pronto`:"(cliente sem celular cadastrado)"}</label>
+      <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="em" ${em?"checked":"disabled"}> E-mail ${em?`(${esc(em)}), se o e-mail automático estiver ligado`:"(cliente sem e-mail cadastrado)"}</label>`,
+      onSubmit:async fd=>{const wa=fd.get("wa")==="on",ml=fd.get("em")==="on";if(!wa&&!ml){toast("Escolha WhatsApp ou e-mail");return false}
+        try{const res=await SL.api("POST",`/api/vendas/${encodeURIComponent(d.id)}/inadimplencia/notificar`,{whatsapp:wa,email:ml});
+          const n=res.notificacao;const okEm=(n.canais||[]).includes("email");
+          setTimeout(()=>{const link=wa?waTo(tel,res.texto):null;openModal({title:"Notificação registrada",submit:"",body:`<div class="note info">Prazo até <b>${fmtDate(n.prazoAte)}</b>.${okEm?` E-mail enviado para ${esc(n.email)}.`:""}${res.emailErro?` O e-mail não saiu: ${esc(res.emailErro)}`:""}${ml&&!okEm&&!res.emailErro?" O e-mail automático está desligado (Configurações > Integrações).":""}</div>
+            ${link?`<p style="margin:0">Envie agora pelo WhatsApp. Se a cliente responder, guarde a conversa.</p><div class="row"><a class="btn primary" href="${esc(link)}" target="_blank" rel="noopener">Abrir WhatsApp com a mensagem</a><button type="button" class="btn" id="inCopy">Copiar texto</button></div>`:`<div class="row"><button type="button" class="btn" id="inCopy">Copiar texto</button></div>`}
+            <textarea readonly style="min-height:220px;font-size:.85rem">${esc(res.texto)}</textarea>`,onOpen:()=>{$("#inCopy").onclick=()=>navigator.clipboard?.writeText(res.texto).then(()=>toast("Copiado"),()=>toast("Copie manualmente"))}})},0);return true}
+        catch(e){toast(e.userMessage||"Não foi possível registrar a notificação");return false}}})},
+  inadRescindir:async d=>{const v=venda(d.id);if(!v)return;let pv;try{pv=await SL.api("GET",`/api/vendas/${encodeURIComponent(d.id)}/inadimplencia`)}catch(e){toast(e.userMessage||"Não foi possível calcular o acerto");return}
+    if(!pv.podeRescindir){toast(pv.notificacao?"O prazo da notificação ainda não terminou":"Notifique a cliente antes de rescindir");return}const a=pv.acerto||{};const c=cli(v.clienteId)||{};
+    openModal({title:"Rescindir contrato por inadimplência",submit:"Rescindir contrato",body:`<p style="margin:0">${esc(c.nome||"")} · ${esc(vendaDesc(v))} · ${pv.qtd} parcelas vencidas (${BRL(pv.valor)}). Notificada em ${fmtDate(String(pv.notificacao.em).slice(0,10))}; prazo terminou em ${fmtDate(pv.notificacao.prazoAte)}.</p>
+      <h3 class="det-h" style="margin-top:4px">Acerto de contas (cláusula 11.6)</h3>${a.manual?`<div class="note warn">${esc(a.motivo)}</div>`:`<div class="tbl-wrap"><table><tbody>${(a.itens||[]).map(i=>`<tr><td>${esc(i.nome)}: ${i.feitas} de ${i.contratadas} sessões feitas × ${BRL(i.porSessao)}</td><td class="num">${BRL(i.usado)}</td></tr>`).join("")}
+        <tr><td>Multa compensatória: ${a.multaPct}% sobre ${BRL(a.naoFeito)} não usados</td><td class="num">${BRL(a.multa)}</td></tr><tr><td>Total pago pela cliente</td><td class="num">${BRL(a.pago)}</td></tr>
+        <tr><td><b>${a.devolver?"A clínica devolve":a.cobrar?"A cliente deve":"Saldo"}</b></td><td class="num"><b>${BRL(a.devolver||a.cobrar||0)}</b></td></tr></tbody></table></div>`}
+      <div class="note bad">Ao confirmar: a cobrança recorrente no Mercado Pago é cancelada, as parcelas em aberto saem, o pacote é cancelado e as sessões futuras são desmarcadas.${!a.manual&&a.cobrar?` Uma cobrança de ${BRL(a.cobrar)} é criada em Contas a receber.`:""}${!a.manual&&a.devolver?" A devolução você lança no Financeiro e paga em até 30 dias.":""} Envie à cliente a comunicação escrita da rescisão (cláusula 11.5).</div>
+      ${fld("rs_o","Observação",`<textarea id="rs_o" name="obs" style="min-height:60px" placeholder="Ex.: sem resposta à notificação por WhatsApp e e-mail"></textarea>`)}`,
+      onSubmit:async fd=>{try{await SL.api("POST",`/api/vendas/${encodeURIComponent(d.id)}/inadimplencia/rescindir`,{obs:String(fd.get("obs")||"").trim()});toast("Contrato rescindido");return true}
+        catch(e){toast(e.userMessage||"Não foi possível rescindir");return false}}})},
+});
 Object.assign(A,{agAbertos:()=>agAbertosModal()});
 function route(){const h=location.hash.slice(1);const v=VIEWS.some(x=>x[0]===h)?h:"painel";if(v!==S.view){if(v!=="config")S.cfgDraft=null;if(v==="agenda")S._scrolled=false}S.view=v;render()}
 window.addEventListener("hashchange",route);
