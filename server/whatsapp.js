@@ -59,6 +59,26 @@ export function criarWhatsApp({ segredos, store, cfg }) {
   const versao = () => cfg.metaGraph || 'v23.0';
   const numeroId = () => String(store.config().robo?.phoneNumberId || '').replace(/\D/g, '');
 
+  // Chamada à Graph API com o token salvo, para o próprio número (registro e conferência).
+  async function graph(metodo, caminho, corpo) {
+    const token = await segredos.ler('WHATSAPP_TOKEN');
+    const id = numeroId();
+    if (!token || !id) throw new Error('Falta salvar o token permanente e o ID do número.');
+    const r = await fetch(`${GRAPH}/${versao()}/${id}${caminho}`, {
+      method: metodo,
+      headers: { Authorization: `Bearer ${token}`, ...(corpo ? { 'Content-Type': 'application/json' } : {}) },
+      ...(corpo ? { body: JSON.stringify(corpo) } : {}),
+      signal: AbortSignal.timeout(15000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const err = new Error(j.error?.error_user_msg || j.error?.message || `A Meta respondeu ${r.status}`);
+      err.codigoMeta = j.error?.code;
+      throw err;
+    }
+    return j;
+  }
+
   async function chamar(corpo) {
     const token = await segredos.ler('WHATSAPP_TOKEN');
     const id = numeroId();
@@ -79,6 +99,16 @@ export function criarWhatsApp({ segredos, store, cfg }) {
   }
 
   return {
+    // Registra o número na API (passo obrigatório depois de adicionar e confirmar o número na Meta).
+    // O PIN de 6 dígitos vira a verificação em duas etapas do número; não é guardado no sistema.
+    async registrar(pin) {
+      const j = await graph('POST', '/register', { messaging_product: 'whatsapp', pin: String(pin) });
+      return j.success !== false;
+    },
+    // Situação do número na Meta (nome aprovado, qualidade, se está conectado).
+    async situacao() {
+      return graph('GET', '?fields=display_phone_number,verified_name,name_status,quality_rating,code_verification_status,platform_type,throughput');
+    },
     configurado: async () => !!(numeroId() && await segredos.ler('WHATSAPP_TOKEN')),
     // Texto livre: só dentro das 24 horas depois da última mensagem da cliente.
     async texto(para, texto) {

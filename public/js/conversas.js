@@ -101,6 +101,8 @@ function cardRobo() {
         ${fld("rb_id", "ID do número de telefone (Meta)", `<input type="text" id="rb_id" name="phoneNumberId" inputmode="numeric" value="${esc(r.phoneNumberId || "")}">`)}
         ${fld("rb_as", `Chave secreta do app ${resumo(r.appSecret)}${!r.appSecret?.configurado && r.metaAppSecret?.configurado ? ' <small style="color:var(--muted)">(usa a da integração Meta)</small>' : ""}`, `<input type="password" id="rb_as" name="appSecret" autocomplete="off" placeholder="deixe vazio para manter">`)}</div>
       <div class="note info" style="margin:0 0 12px">No app da Meta, em <b>WhatsApp → Configuração → Webhook</b>, cadastre o endereço <code>${esc(r.webhook || "")}</code> com o token de verificação <code>${esc(r.verifyToken || "")}</code> e assine o campo <b>messages</b>.</div>
+      <div class="row" style="margin:0 0 12px;gap:8px;flex-wrap:wrap"><label for="rb_pin" style="display:flex;gap:6px;align-items:center">PIN de 6 números <input type="password" id="rb_pin" inputmode="numeric" maxlength="6" autocomplete="new-password" style="width:9ch"></label><button type="button" class="btn sm" data-act="roboRegistrar">Registrar o número na Meta</button><button type="button" class="btn sm ghost" data-act="roboSituacao">Conferir a conexão</button></div>
+      ${S._roboSit ? `<div class="note ${S._roboSit.erro ? "warn" : "info"}" style="margin:0 0 12px">${S._roboSit.erro ? esc(S._roboSit.erro) : `Número ${esc(S._roboSit.numero)} · nome ${esc(S._roboSit.nome)} (${esc(S._roboSit.nomeSituacao || "-")}) · conexão: ${S._roboSit.plataforma === "CLOUD_API" ? "<b>registrado na API</b>" : `<b>${esc(S._roboSit.plataforma || "não registrado")}</b> (falta Registrar o número)`} · qualidade ${esc(S._roboSit.qualidade || "-")}`}</div>` : ""}
       <h3 style="margin:6px 0">2. Jeito de falar</h3>
       <div class="fgrid">${fld("rb_nm", "Nome do robô", `<input type="text" id="rb_nm" name="nome" maxlength="40" value="${esc(r.nome || "")}">`)}
         ${fld("rb_md", "Modelo de IA", `<select id="rb_md" name="modelo">${(r.modelos || []).map((m) => opt(m.id, m.nome, m.id === r.modelo)).join("")}</select>`)}</div>
@@ -170,6 +172,13 @@ document.addEventListener("focusin", (e) => { if (e.target.id === "cvTexto") S._
 document.addEventListener("focusout", (e) => { if (e.target.id === "cvTexto") setTimeout(() => { if (document.activeElement?.id !== "cvTexto") S._cvFoco = undefined; }, 0); });
 
 Object.assign(A, {
+  roboRegistrar: async () => {
+    const campo = document.getElementById("rb_pin");
+    const pin = (campo?.value || "").trim();
+    if (!/^\d{6}$/.test(pin)) { toast("Digite um PIN de 6 números (anote e guarde só com você; o sistema não guarda)."); return; }
+    try { await api("POST", "/api/admin/robo/registrar", { pin }); if (campo) campo.value = ""; toast("Número registrado na Meta"); A.roboSituacao(); } catch (e) { toast(e.userMessage); }
+  },
+  roboSituacao: async () => { try { S._roboSit = await api("GET", "/api/admin/robo/situacao"); } catch (e) { S._roboSit = { erro: e.userMessage }; } render(); },
   cvAbrir: (d) => { S.cvSel = d.id || null; S._cvFoco = undefined; render(); },
   cvFiltro: (d) => { S.cvFiltro = d.f; render(); },
   cvTab: (d) => { S.cvTab = d.t; if (location.hash !== "#conversas") location.hash = "conversas"; else render(); },

@@ -347,6 +347,26 @@ export default async function rotasConversas(app, ctx) {
     return { ok: true };
   });
 
+  // Botões do cartão do robô: registrar o número na API e conferir a situação dele na Meta.
+  app.post('/api/admin/robo/registrar', { preHandler: soAdmin, config: { rateLimit: { max: 5, timeWindow: '10 minutes' } } }, async (req, reply) => {
+    const pin = String(req.body?.pin || '');
+    if (!/^\d{6}$/.test(pin)) return reply.code(400).send({ erro: 'O PIN tem 6 números.' });
+    try {
+      await wa.registrar(pin);
+      await store.registrar({ usuario: req.usuario, acao: 'registrou o número do WhatsApp na API da Meta', col: 'config', id: 'clinica', ip: req.ip }).catch(() => {});
+      return { ok: true };
+    } catch (e) { return reply.code(502).send({ erro: `A Meta recusou: ${texto(e.message, 300)}` }); }
+  });
+  app.get('/api/admin/robo/situacao', { preHandler: soAdmin, config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req, reply) => {
+    try {
+      const j = await wa.situacao();
+      return {
+        ok: true, numero: texto(j.display_phone_number, 30), nome: texto(j.verified_name, 80), nomeSituacao: texto(j.name_status, 40),
+        qualidade: texto(j.quality_rating, 20), plataforma: texto(j.platform_type, 30), verificacao: texto(j.code_verification_status, 30),
+      };
+    } catch (e) { return reply.code(502).send({ erro: `A Meta respondeu: ${texto(e.message, 300)}` }); }
+  });
+
   // ---------- lembrete da véspera (modelo aprovado pela Meta) ----------
   async function rodadaLembretes() {
     const r = conf();

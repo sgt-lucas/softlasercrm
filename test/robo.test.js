@@ -16,6 +16,7 @@ const fetchReal = globalThis.fetch;
 let enviados = []; // mensagens mandadas ao WhatsApp
 let pedidosIA = []; // corpos enviados à Anthropic
 let roteiro = []; // respostas da IA, em ordem
+let registros = []; // pedidos de registro do número na Meta
 
 function cookieDe(res) {
   const c = res.headers['set-cookie'];
@@ -61,6 +62,8 @@ before(async () => {
       enviados.push(corpo);
       return resp({ messages: [{ id: `wamid.out${enviados.length}` }] });
     }
+    if (u.startsWith('https://graph.facebook.com/') && u.endsWith('/register')) { registros.push(corpo); return corpo.pin === '000000' ? resp({ error: { message: 'PIN incorreto', code: 133005 } }, 400) : resp({ success: true }); }
+    if (u.startsWith('https://graph.facebook.com/') && u.includes('?fields=display_phone_number')) return resp({ display_phone_number: '+55 61 3333-4444', verified_name: 'Soft Laser Clinic', name_status: 'APPROVED', quality_rating: 'GREEN', platform_type: 'CLOUD_API', id: '111222333' });
     if (u === 'https://api.mercadopago.com/users/me') return resp({ id: 1, nickname: 'CLINICA' });
     if (u === 'https://api.mercadopago.com/checkout/preferences') return resp({ id: 'PREF1', init_point: 'https://mp.exemplo/pagar/PREF1' }, 201);
     return fetchReal(url, op);
@@ -311,6 +314,24 @@ test('lembrete da véspera: manda o modelo e o botão Confirmar confirma sem a I
   await receber('5561988882222', '', { type: 'button', text: undefined, button: { text: 'Confirmar', payload: 'ok' } });
   assert.equal(pedidosIA.length, 0);
   assert.equal((await dados(admin)).agendamentos.find((a) => a.id === 'agAmanha').status, 'confirmado');
+});
+
+test('registrar o número e conferir a conexão: só administração, PIN não fica guardado', async () => {
+  assert.equal((await req('POST', '/api/admin/robo/registrar', vendas, { pin: '123456' })).statusCode, 403);
+  assert.equal((await req('POST', '/api/admin/robo/registrar', admin, { pin: '12a' })).statusCode, 400);
+  registros = [];
+  const ok = await req('POST', '/api/admin/robo/registrar', admin, { pin: '482913' });
+  assert.equal(ok.statusCode, 200, ok.body);
+  assert.deepEqual(registros[0], { messaging_product: 'whatsapp', pin: '482913' });
+  const recusa = await req('POST', '/api/admin/robo/registrar', admin, { pin: '000000' });
+  assert.equal(recusa.statusCode, 502);
+  assert.match(recusa.json().erro, /PIN incorreto/);
+  const tudo = JSON.stringify((await req('GET', '/api/admin/robo', admin)).json()) + JSON.stringify(await dados(admin));
+  assert.ok(!tudo.includes('482913'), 'o PIN não é guardado');
+  const sit = (await req('GET', '/api/admin/robo/situacao', admin)).json();
+  assert.equal(sit.plataforma, 'CLOUD_API');
+  assert.equal(sit.nome, 'Soft Laser Clinic');
+  assert.equal((await req('GET', '/api/admin/robo/situacao', vendas)).statusCode, 403);
 });
 
 test('prompt do sistema traz as travas e as políticas configuradas', () => {
