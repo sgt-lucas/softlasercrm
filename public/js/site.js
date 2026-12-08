@@ -187,6 +187,7 @@
     ${(C.combos || []).length || promoPac.length ? `<section class="bloco promo-bloco" id="promocoes"><div class="secao">
       <div class="cabeca"><div><h2>Pacotes promocionais</h2><p>Preços especiais em pacotes e combinações de pacotes, por tempo limitado.</p></div>
         ${temGenero ? `<div class="chips" role="group" aria-label="Mostrar promoções para"><button type="button" data-gen="" aria-pressed="true">Todos</button><button type="button" data-gen="f" aria-pressed="false">Feminino</button><button type="button" data-gen="m" aria-pressed="false">Masculino</button></div>` : ""}</div>
+      <div class="areas-grade"><div>
       <div class="grade" id="gradePromo">${(C.combos || []).map((cb) => `
         <article class="cartao combo" data-nome="${esc(cb.nome.toLowerCase())}" data-gen="${generoCombo(cb)}">
           ${cb.selo ? `<span class="selo">${esc(cb.selo)}</span>` : ""}
@@ -200,22 +201,25 @@
         </article>`).join("")}${promoPac.map((p) => cartaoPac(p, true)).join("")}</div>
       <div class="vazio" id="semPromo" hidden>Nenhuma promoção para esse filtro.</div>
       <div class="mostrar-mais" id="maisPromo" hidden><button type="button" class="btn" data-txt="Ver todas as {n} promoções"></button></div>
+      </div><aside class="manequim" data-ctx="promo" hidden aria-label="Áreas escolhidas no corpo"></aside></div>
     </div></section>` : ""}
 
     ${normais.length ? `<section class="bloco" id="pacotes"><div class="secao">
       <div class="cabeca"><div><h2>Escolha seu pacote</h2><p>Para o laser funcionar bem são necessárias várias sessões. Nos pacotes cada sessão sai mais barata.</p>${PG() ? `<p class="faixa-promo"><b>${esc(textoProg())}</b> nos pacotes. O desconto entra sozinho no carrinho.</p>` : ""}<p class="nota-resultado">O número de sessões indicado é uma média. O resultado varia conforme o tipo de pele, a cor e a espessura dos pelos, fatores hormonais e a área tratada.</p></div>
         ${temGenero ? `<div class="chips" role="group" aria-label="Mostrar áreas"><button type="button" data-gen="" aria-pressed="true">Todos</button><button type="button" data-gen="f" aria-pressed="false">Feminino</button><button type="button" data-gen="m" aria-pressed="false">Masculino</button></div>` : ""}</div>
       ${normais.length > 12 ? `<div class="filtro"><input type="search" id="buscaPacote" placeholder="Buscar pacote (ex.: axilas, buço)" aria-label="Buscar pacote"></div>` : ""}
+      <div class="areas-grade"><div>
       <div class="grade" id="gradePacotes">${normais.map((p) => cartaoPac(p, false)).join("")}</div>
       <div class="vazio" id="semPacote" hidden>Nenhum pacote encontrado. Tente outro nome ou fale com a gente no WhatsApp.</div>
       <div class="mostrar-mais" id="maisPacotes" hidden><button type="button" class="btn" data-txt="Ver todos os {n} pacotes"></button></div>
+      </div><aside class="manequim" data-ctx="pacotes" hidden aria-label="Áreas escolhidas no corpo"></aside></div>
     </div></section>` : ""}
 
     <section class="bloco" id="areas"><div class="secao">
       <div class="cabeca"><div><h2>Sessão avulsa por área</h2>${menorPreco ? `<p class="apartir">A partir de <b>${BRL(menorPreco)}</b> por sessão</p>` : ""}<p>Quer experimentar ou fazer só uma sessão? Escolha as áreas. Se marcar várias, elas são feitas no mesmo horário.</p></div>
         <div class="chips" role="group" aria-label="Áreas para"><button type="button" data-gen-area="f" aria-pressed="true">Feminino</button><button type="button" data-gen-area="m" aria-pressed="false">Masculino</button></div></div>
       ${C.areas.length > 12 ? `<div class="filtro"><input type="search" id="buscaArea" placeholder="Buscar área (ex.: axilas)" aria-label="Buscar área"></div>` : ""}
-      <div class="areas-grade" id="areasGrade">
+      <div class="areas-grade">
         <div>
           <div class="lista-areas" id="listaAreas">${C.areas.map((a) => `
             <div class="area" data-id="${esc(a.id)}" data-nome="${esc(a.nome.toLowerCase())}" data-gen="${generoArea(a.nome)}"><div><b>${esc(nomeCurto(a.nome))}</b><small>cerca de ${a.duracao} min</small></div><span class="valor">${BRL(a.preco)}</span>
@@ -223,7 +227,7 @@
           <div class="vazio" id="semArea" hidden>Nenhuma área encontrada. Tente outro nome ou fale com a gente no WhatsApp.</div>
           <div class="mostrar-mais" id="maisAreas" hidden><button type="button" class="btn" data-txt="Ver todas as {n} áreas"></button></div>
         </div>
-        <aside class="manequim" id="manequim" hidden aria-label="Áreas escolhidas no corpo"></aside>
+        <aside class="manequim" data-ctx="areas" hidden aria-label="Áreas escolhidas no corpo"></aside>
       </div>
     </div></section>
 
@@ -297,25 +301,35 @@
       b.addEventListener("click", () => { genSel = b.dataset.gen; if (genSel) { areaGen = genSel; document.querySelectorAll("[data-gen-area]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.genArea === areaGen ? "true" : "false")); } document.querySelectorAll(".chips [data-gen]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.gen === genSel ? "true" : "false")); filtrarTudo(); });
     });
     document.querySelectorAll("[data-gen-area]").forEach((b) => b.addEventListener("click", () => { areaGen = b.dataset.genArea; document.querySelectorAll("[data-gen-area]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.genArea === areaGen ? "true" : "false")); filtrarTudo(); }));
-    // Manequim: aparece quando há área avulsa escolhida; as partes acendem e clicar no corpo marca ou desmarca.
+    // Manequim: aparece quando há área no carrinho (avulsa, pacote ou combo); nas áreas avulsas, clicar no corpo marca ou desmarca.
     const areasDaAba = () => C.areas.filter((a) => !generoArea(a.nome) || generoArea(a.nome) === areaGen);
-    let manGen = "";
-    function desenharManequim() {
-      const box = $("#manequim"); if (!box) return;
-      const lista = areasDaAba(); const sel = lista.filter((a) => noCarrinho("area", a.id));
-      box.hidden = !sel.length; $("#areasGrade").classList.toggle("com-manequim", sel.length > 0);
-      if (!sel.length) return;
-      if (manGen !== areaGen) { manGen = areaGen; box.innerHTML = `<div class="mq-corpos"><div class="mq-fig">${window.slManequim.svg(areaGen)}</div><div class="mq-rot" aria-hidden="true"><span>Frente</span><span>Costas</span></div></div><div class="mq-rosto" id="mqRosto" hidden><div class="mq-fig">${window.slManequim.svgRosto(areaGen)}</div><div class="mq-rot rosto" aria-hidden="true"><span>Rosto em detalhe</span></div></div><p class="mq-dica">Toque numa parte do corpo para marcar ou desmarcar.</p><ul class="mq-lista" id="mqLista" aria-live="polite"></ul>`; }
-      const acesas = new Set(sel.flatMap((a) => window.slManequim.partesDe(a.nome)));
-      const temRosto = [...acesas].some((i) => window.slManequim.ehRosto(i)); $("#mqRosto").hidden = !temRosto;
-      box.querySelectorAll(".parte").forEach((g) => {
-        const id = g.dataset.parte; const a = window.slManequim.areaDaParte(id, lista);
-        g.classList.toggle("on", acesas.has(id)); g.classList.toggle("livre", !a);
+    // Todas as áreas que estão no carrinho: avulsas, dos pacotes e dos combos.
+    const areasDoCarrinho = () => {
+      const ids = new Set();
+      carrinho.forEach((x) => {
+        if (x.tipo === "area") ids.add(x.id);
+        else if (x.tipo === "pacote") (pacotePorId(x.id)?.areas || []).forEach((i) => ids.add(i));
+        else if (x.tipo === "combo") (comboPorId(x.id)?.pacotes || []).forEach((p) => (pacotePorId(p.id)?.areas || []).forEach((i) => ids.add(i)));
       });
-      $("#mqLista").innerHTML = sel.map((a) => `<li>${esc(nomeCurto(a.nome))}</li>`).join("");
+      return [...ids].map(areaPorId).filter(Boolean);
+    };
+    function desenharManequim() {
+      const sel = areasDoCarrinho(); const MQ = window.slManequim;
+      document.querySelectorAll(".manequim").forEach((box) => {
+        const ctx = box.dataset.ctx; const inter = ctx === "areas"; const gen = inter ? areaGen : (genSel || areaGen);
+        box.hidden = !sel.length; box.closest(".areas-grade")?.classList.toggle("com-manequim", sel.length > 0);
+        box.classList.toggle("so-ver", !inter);
+        if (!sel.length) return;
+        if (box.dataset.gen !== gen) { box.dataset.gen = gen; box.innerHTML = `<div class="mq-corpos"><div class="mq-fig">${MQ.svg(gen)}</div><div class="mq-rot" aria-hidden="true"><span>Frente</span><span>Costas</span></div></div><div class="mq-rosto" hidden><div class="mq-fig">${MQ.svgRosto(gen)}</div><div class="mq-rot rosto" aria-hidden="true"><span>Rosto em detalhe</span></div></div><p class="mq-dica">${inter ? "Toque numa parte do corpo para marcar ou desmarcar." : "Áreas dos pacotes e combos no carrinho."}</p><ul class="mq-lista" aria-live="polite"></ul>`; }
+        const lista = inter ? areasDaAba() : [];
+        const acesas = new Set(sel.flatMap((a) => MQ.partesDe(a.nome)));
+        box.querySelector(".mq-rosto").hidden = ![...acesas].some((i) => MQ.ehRosto(i));
+        box.querySelectorAll(".parte").forEach((g) => { const id = g.dataset.parte; g.classList.toggle("on", acesas.has(id)); g.classList.toggle("livre", !inter || !MQ.areaDaParte(id, lista)); });
+        box.querySelector(".mq-lista").innerHTML = sel.map((a) => `<li>${esc(nomeCurto(a.nome))}</li>`).join("");
+      });
     }
-    $("#manequim")?.addEventListener("click", (e) => {
-      const g = e.target.closest(".parte"); if (!g) return;
+    document.addEventListener("click", (e) => {
+      const g = e.target.closest('.manequim[data-ctx="areas"] .parte'); if (!g) return;
       const a = window.slManequim.areaDaParte(g.dataset.parte, areasDaAba()); if (!a) return;
       alternar("area", a.id);
     });
