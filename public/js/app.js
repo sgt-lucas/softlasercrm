@@ -117,14 +117,26 @@ IV) Efetuar o pagamento do preço pontualmente e nas condições ajustadas.
 09.1. Sessões de cortesia devem ser reagendadas conforme a disponibilidade da agenda da SOFT LASER CLINIC.
 10. Este contrato é válido apenas para a cidade de Brasília/DF.
 11. A(o) Contratante obriga-se a pagar à SOFT LASER CLINIC o valor total ajustado, conforme as condições aqui estipuladas. Em caso de inadimplência, a Clínica poderá suspender o atendimento até a regularização.
+11.1. DA INADIMPLÊNCIA NO PAGAMENTO RECORRENTE. Quando o pagamento for feito por cobrança recorrente no cartão de crédito, considera-se em aberto a parcela que não for aprovada até a data do seu vencimento, inclusive por recusa da operadora, cartão vencido, cancelado, bloqueado ou sem limite disponível.
+11.2. Sobre a parcela paga com atraso incidirão multa de 2% (dois por cento) sobre o valor da parcela, juros de mora de 1% (um por cento) ao mês, calculados por dia de atraso, e atualização monetária pelo IPCA/IBGE.
+11.3. SUSPENSÃO DO ATENDIMENTO. Enquanto houver parcela em aberto, a SOFT LASER CLINIC poderá suspender o agendamento e a realização de novas sessões deste contrato, até a regularização do débito. Quitado ou renegociado o débito, o atendimento é retomado conforme a disponibilidade da agenda.
+11.4. NOTIFICAÇÃO PRÉVIA. Atingidas 04 (quatro) ou mais parcelas em aberto, consecutivas ou não, a SOFT LASER CLINIC notificará a(o) Contratante por escrito, por WhatsApp, e-mail ou carta com aviso de recebimento, nos contatos informados neste contrato. A notificação informará as parcelas em aberto, o valor atualizado e o prazo de 15 (quinze) dias corridos, contados do envio, para a(o) Contratante quitar ou renegociar o débito.
+11.5. RESCISÃO POR INADIMPLEMENTO. Não regularizado o débito no prazo da notificação, a SOFT LASER CLINIC poderá considerar este contrato rescindido de pleno direito, nos termos do art. 474 do Código Civil, mediante comunicação escrita à(ao) Contratante. Com a rescisão, cessam as cobranças das parcelas futuras e a cobrança recorrente no cartão.
+11.6. ACERTO DE CONTAS. Rescindido o contrato por qualquer das partes, será feito o acerto de contas da seguinte forma:
+I) cada sessão já realizada será considerada pelo valor proporcional deste contrato, isto é, o valor total contratado dividido pelo número de sessões contratadas;
+II) poderá ser retida multa compensatória de 10% (dez por cento) sobre o valor das sessões não realizadas;
+III) se o valor pago superar o valor das sessões realizadas somado à multa do item II, a diferença será devolvida à(ao) Contratante em até 30 (trinta) dias;
+IV) se o valor pago for menor, a diferença, com os acréscimos da cláusula 11.2, continuará devida e poderá ser cobrada pelos meios legais, inclusive com inscrição em cadastros de proteção ao crédito, sempre com comunicação prévia à(ao) Contratante.
+11.7. RECIPROCIDADE. A(o) Contratante também poderá rescindir este contrato a qualquer tempo, mediante solicitação por escrito, aplicando-se o mesmo acerto de contas da cláusula 11.6.
+11.8. A tolerância da SOFT LASER CLINIC quanto a atrasos não significa renúncia, novação ou alteração das condições deste contrato.
+11.9. A(o) Contratante obriga-se a manter atualizados telefone, e-mail e endereço. A notificação enviada aos contatos informados neste contrato, ou atualizados por escrito pela(o) Contratante, será considerada válida.
 12. A(o) Contratante autoriza a SOFT LASER CLINIC a realizar o tratamento estético contratado.
 13. O contrato é pessoal e intransferível. O tratamento não pode ser utilizado por terceiros nem para outras regiões do corpo.
 13.1. Excepcionalmente, mediante solicitação formal e presencial, o tratamento poderá ser cedido a terceiros para execução das sessões remanescentes.
-14. A(o) Contratante poderá rescindir este contrato somente por justa causa e caso não tenha realizado nenhuma sessão, no prazo de 07 (sete) dias após a assinatura. A solicitação deve ser feita presencialmente e por escrito na Clínica.
-14.a. Após a solicitação formal de rescisão, a SOFT LASER CLINIC restituirá os valores pagos no prazo de 30 (trinta) dias.
-14.1. Caso já tenha ocorrido uma ou mais sessões, a(o) Contratante deverá solicitar o cancelamento presencialmente e por escrito.
-14.2. A devolução dos valores será feita em até 30 (trinta) dias da data da solicitação.
-14.3. Não haverá devolução integral dos valores pagos, sendo descontadas as sessões já realizadas.
+14. A(o) Contratante poderá rescindir este contrato a qualquer tempo, mediante solicitação por escrito, presencialmente na Clínica ou pelo e-mail/WhatsApp oficial.
+14.1. Se a rescisão for pedida em até 07 (sete) dias da assinatura e nenhuma sessão tiver sido realizada, os valores pagos serão devolvidos integralmente.
+14.2. Nos demais casos, aplica-se o acerto de contas da cláusula 11.6.
+14.3. A devolução, quando houver, será feita em até 30 (trinta) dias da data da solicitação.
 15. A(o) Contratante declara-se ciente das seguintes advertências e cuidados:
 I) Não realizar procedimentos que arranquem os pelos pela raiz entre sessões.
 II) Pode ocorrer ardência e irritação na pele após o laser.
