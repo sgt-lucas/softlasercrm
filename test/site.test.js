@@ -316,3 +316,28 @@ test('site jurídico: canal da cliente cria protocolo, missão para a administra
   const arrep = await pub('POST', '/api/publico/site/solicitacao', { tipo: 'arrependimento', nome: 'Bia Adulta', email: 'bia@ex.com' });
   assert.equal((await dados('missoes')).find((x) => x.titulo.includes(arrep.json().protocolo)).prioridade, 'urgente');
 });
+
+// ---------- Acessibilidade (LBI art. 63, WCAG 2.1 AA, eMAG) ----------
+test('acessibilidade: página, atalhos, símbolo e Libras só nas páginas públicas e só se ligado', async () => {
+  await req('PUT', '/api/dados/config/clinica', admin, CONFIG);
+  const pag = await app.inject({ method: 'GET', url: '/acessibilidade' });
+  assert.equal(pag.statusCode, 200);
+  assert.match(pag.body, /acessibilidade\.js/); assert.match(pag.body, /acessibilidade\.css/);
+  assert.match(pag.body, /href="#conteudo"/); assert.match(pag.body, /href="#menuPrincipal"/); assert.match(pag.body, /href="#rodape"/);
+  assert.match((await app.inject({ method: 'GET', url: '/sitemap.xml' })).body, /\/acessibilidade/);
+  assert.equal((await pub('GET', '/api/publico/site')).json().vlibras, true);
+  // Libras ligado: o VLibras entra na política de segurança só das páginas públicas.
+  const csp = (u) => String((u.headers || u)['content-security-policy']);
+  for (const u of ['/', '/acessibilidade', '/termos']) {
+    const c = csp(await app.inject({ method: 'GET', url: u }));
+    assert.match(c, /script-src[^;]*https:\/\/vlibras\.gov\.br/, u); assert.match(c, /frame-src[^;]*https:\/\/vlibras\.gov\.br/, u);
+  }
+  for (const u of ['/sistema', '/entrar', '/api/saude']) {
+    assert.doesNotMatch(csp(await app.inject({ method: 'GET', url: u })), /vlibras/, `${u} mantém a política original`);
+  }
+  // Desligado em Configurações > Site: nada de VLibras na política.
+  await req('PUT', '/api/dados/config/clinica', admin, { ...CONFIG, site: { ...CONFIG.site, vlibras: false } });
+  assert.equal((await pub('GET', '/api/publico/site')).json().vlibras, false);
+  assert.doesNotMatch(csp(await app.inject({ method: 'GET', url: '/' })), /vlibras|jsdelivr/);
+  await req('PUT', '/api/dados/config/clinica', admin, CONFIG);
+});
