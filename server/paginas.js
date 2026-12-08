@@ -42,7 +42,7 @@ export default async function rotasPaginas(app, ctx) {
   const versao = (arq) => { try { return crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, 'public', arq))).digest('hex').slice(0, 10); } catch { return INICIO; } };
   // fontes.css vai direto no HTML (é pequeno): o navegador já sabe quais fontes baixar sem esperar outro arquivo.
   const fontesCss = (() => { try { return fs.readFileSync(path.join(ROOT, 'public', 'css', 'fontes.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, ''); } catch { return ''; } })();
-  const modeloV = ['css/site.css', 'css/acessibilidade.css', 'js/site.js', 'js/acessibilidade.js'].reduce((h, arq) => h.replace(`"/${arq}"`, `"/${arq}?v=${versao(arq)}"`), modelo)
+  const modeloV = ['css/site.css', 'css/acessibilidade.css', 'js/site.js', 'js/manequim.js', 'js/acessibilidade.js'].reduce((h, arq) => h.replace(`"/${arq}"`, `"/${arq}?v=${versao(arq)}"`), modelo)
     .replace('<link rel="stylesheet" href="/css/fontes.css">', fontesCss ? `<style>${fontesCss}</style>` : '<link rel="stylesheet" href="/css/fontes.css">');
   // Fontes usadas no topo da página: baixadas logo no início para o texto não "pular" quando elas chegam.
   const PRELOAD_FONTES = ['montserrat', 'inter']
