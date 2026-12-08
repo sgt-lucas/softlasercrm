@@ -38,7 +38,7 @@ export const SITE_PADRAO = {
   descontoSessoesFeitas: 'proporcional', // proporcional ao preço pago no pacote | avulso (preço da sessão avulsa)
   prazoReembolsoDias: 10,
   // Medição (só carregam depois que a visitante aceita no aviso de cookies).
-  metaPixelId: '', googleAnalyticsId: '',
+  metaPixelId: '', googleAnalyticsId: '', gtmId: 'GTM-K7GV6JCH', // gtmId: Google Tag Manager (contêiner da clínica)
   // Google e buscas (SEO). Bairro em branco: o site tira do endereço (ex.: "Sobradinho").
   bairro: '', cep: '', areasAtendidas: '',
   perfilGoogle: '', // link do Perfil da Empresa no Google (Maps)
@@ -222,7 +222,7 @@ export default async function rotasSite(app, ctx) {
         prazoReembolsoDias: Math.max(1, +s.prazoReembolsoDias || 10), versao: VERSAO_POLITICAS, idadeMinima: IDADE_MINIMA,
         tiposPedido: TIPOS_PEDIDO_DIREITO, emailAutomatico: !!store.config().email?.remetente,
       },
-      medicao: { metaPixelId: /^\d{5,20}$/.test(String(s.metaPixelId || '').trim()) ? String(s.metaPixelId).trim() : '', googleAnalyticsId: /^G-[A-Z0-9]{4,15}$/i.test(String(s.googleAnalyticsId || '').trim()) ? String(s.googleAnalyticsId).trim().toUpperCase() : '' },
+      medicao: { metaPixelId: /^\d{5,20}$/.test(String(s.metaPixelId || '').trim()) ? String(s.metaPixelId).trim() : '', googleAnalyticsId: /^G-[A-Z0-9]{4,15}$/i.test(String(s.googleAnalyticsId || '').trim()) ? String(s.googleAnalyticsId).trim().toUpperCase() : '', gtmId: /^GTM-[A-Z0-9]{4,12}$/i.test(String(s.gtmId || '').trim()) ? String(s.gtmId).trim().toUpperCase() : '' },
       horarios: [1, 2, 3, 4, 5, 6, 0].map((i) => ({ dia: i, aberto: !!H[i].aberto, ini: H[i].ini, fim: H[i].fim })),
       areas: areasVisiveis().map((a) => ({ id: a.id, nome: a.nome, preco: +a.preco, duracao: +a.duracao || 15 })),
       pacotes: pacotesVisiveis().map((m) => {
