@@ -132,7 +132,7 @@
     else { carrinho.push({ tipo, id }); aviso("Adicionado ao carrinho"); medir("AddToCart", { currency: "BRL" }); }
     if (!temPacote()) forma = "vista";
     if (cupom) { const c = cupom.codigo; conferirCupom(carrinho.length ? c : "").then(() => { if (!$("#gaveta").hidden) desenharGaveta(); }); }
-    guardar(); atualizarCarrinho(); marcarBotoes();
+    guardar(); atualizarCarrinho(); marcarBotoes(); window.desenharManequim?.();
   }
   function marcarBotoes() {
     document.querySelectorAll("[data-add]").forEach((b) => {
@@ -152,14 +152,29 @@
     const hoje = new Date().getDay();
     const maxParc = C.pacotes.some((p) => p.maxParcelas > 1) ? Math.max(...C.pacotes.map((p) => p.maxParcelas)) : 0;
     const genero = (n) => (/femin/i.test(n) ? "f" : /mascul/i.test(n) ? "m" : "");
+    // As áreas avulsas não trazem gênero no nome: só ficam de fora da aba oposta as que são só de um gênero pela anatomia.
+    const generoArea = (nome) => { const n = window.slManequim.norm(nome); return /seios|areola|grandes labios|feminin/.test(n) ? "f" : /testiculos|penis|barba|bigode|cavanhaque|costeletas|torax|masculin/.test(n) ? "m" : ""; };
     const temGenero = C.pacotes.some((p) => genero(p.nome) === "f") && C.pacotes.some((p) => genero(p.nome) === "m");
+    const semPromo = (n) => String(n).replace(/^\s*(plano\s+\d+\s+sess(õ|o)es\s*-\s*)?promocional\s*(\||-)\s*/i, "").trim() || n;
+    const cartaoPac = (p, promo) => `
+        <article class="cartao" data-nome="${esc(p.nome.toLowerCase())}" data-gen="${genero(p.nome)}">
+          <h3>${esc(promo ? semPromo(nomeCurto(p.nome)) : nomeCurto(p.nome))}</h3>
+          <div class="info">${p.sessoes} ${p.sessoes === 1 ? "sessão" : "sessões"}${genero(p.nome) === "m" ? " · masculino" : ""}</div>
+          ${p.economia > 0 ? `<div class="etiquetas"><span class="etq economia">Economia de ${BRL(p.economia)}</span></div>` : ""}
+          <div class="rod"><div><div class="preco">${BRL(p.precoVista)} <small>à vista</small></div>
+          ${p.maxParcelas > 1 ? `<div class="parcela">ou ${p.maxParcelas}x de ${BRL(p.precoPrazo / p.maxParcelas)}${p.precoPrazo > p.precoVista ? ` (total ${BRL(p.precoPrazo)})` : " sem juros"}</div>` : ""}</div>
+          <button type="button" class="mais" data-add="pacote" data-id="${esc(p.id)}" data-rotulo="${esc(p.nome)}"></button></div>
+        </article>`;
+    const promoPac = C.pacotes.filter((p) => p.promocional);
+    const normais = C.pacotes.filter((p) => !p.promocional);
+    const generoCombo = (cb) => { const g = new Set(cb.pacotes.map((p) => genero(p.nome))); return g.size === 1 ? [...g][0] : ""; };
     $("#conteudo").innerHTML = `
     <section class="hero"><div class="secao"><div class="hero-caixa">
       <div class="texto">
         <h1>Menos lâmina. Menos cera. <span>Mais tempo pra você.</span></h1>
         <p class="sub">${esc(C.frase)}</p>
         <div class="acoes">
-          <a class="btn primario" href="#${C.pacotes.length ? "pacotes" : "areas"}">Escolher minhas áreas</a>
+          <a class="btn primario" href="#${normais.length ? "pacotes" : promoPac.length || (C.combos || []).length ? "promocoes" : "areas"}">Escolher minhas áreas</a>
           ${online() ? `<a class="btn claro" href="#cliente">Já sou cliente: agendar</a>` : c.whatsapp ? `<a class="btn claro" href="${esc(zapLink("Olá! Vim pelo site e tenho uma dúvida."))}" target="_blank" rel="noopener">Tirar dúvidas</a>` : ""}
         </div>
       </div>
@@ -169,10 +184,11 @@
       </div>
     </div></div></section>
 
-    ${(C.combos || []).length ? `<section class="bloco promo-bloco" id="promocoes"><div class="secao">
-      <div class="cabeca"><div><h2>Pacotes promocionais</h2><p>Combinações de pacotes com preço especial, por tempo limitado.</p></div></div>
-      <div class="grade">${C.combos.map((cb) => `
-        <article class="cartao combo">
+    ${(C.combos || []).length || promoPac.length ? `<section class="bloco promo-bloco" id="promocoes"><div class="secao">
+      <div class="cabeca"><div><h2>Pacotes promocionais</h2><p>Preços especiais em pacotes e combinações de pacotes, por tempo limitado.</p></div>
+        ${temGenero ? `<div class="chips" role="group" aria-label="Mostrar promoções para"><button type="button" data-gen="" aria-pressed="true">Todos</button><button type="button" data-gen="f" aria-pressed="false">Feminino</button><button type="button" data-gen="m" aria-pressed="false">Masculino</button></div>` : ""}</div>
+      <div class="grade" id="gradePromo">${(C.combos || []).map((cb) => `
+        <article class="cartao combo" data-nome="${esc(cb.nome.toLowerCase())}" data-gen="${generoCombo(cb)}">
           ${cb.selo ? `<span class="selo">${esc(cb.selo)}</span>` : ""}
           <h3>${esc(cb.nome)}</h3>
           ${cb.descricao ? `<p class="info">${esc(cb.descricao)}</p>` : ""}
@@ -181,34 +197,34 @@
           <div class="rod"><div><div class="preco">${BRL(cb.precoVista)} <small>à vista</small></div>
           ${cb.maxParcelas > 1 ? `<div class="parcela">ou ${cb.maxParcelas}x de ${BRL(cb.precoPrazo / cb.maxParcelas)}${cb.precoPrazo > cb.precoVista ? ` (total ${BRL(cb.precoPrazo)})` : " sem juros"}</div>` : ""}</div>
           <button type="button" class="mais" data-add="combo" data-id="${esc(cb.id)}" data-rotulo="${esc(cb.nome)}"></button></div>
-        </article>`).join("")}</div>
+        </article>`).join("")}${promoPac.map((p) => cartaoPac(p, true)).join("")}</div>
+      <div class="vazio" id="semPromo" hidden>Nenhuma promoção para esse filtro.</div>
+      <div class="mostrar-mais" id="maisPromo" hidden><button type="button" class="btn" data-txt="Ver todas as {n} promoções"></button></div>
     </div></section>` : ""}
 
-    ${C.pacotes.length ? `<section class="bloco" id="pacotes"><div class="secao">
+    ${normais.length ? `<section class="bloco" id="pacotes"><div class="secao">
       <div class="cabeca"><div><h2>Escolha seu pacote</h2><p>Para o laser funcionar bem são necessárias várias sessões. Nos pacotes cada sessão sai mais barata.</p>${PG() ? `<p class="faixa-promo"><b>${esc(textoProg())}</b> nos pacotes. O desconto entra sozinho no carrinho.</p>` : ""}<p class="nota-resultado">O número de sessões indicado é uma média. O resultado varia conforme o tipo de pele, a cor e a espessura dos pelos, fatores hormonais e a área tratada.</p></div>
         ${temGenero ? `<div class="chips" role="group" aria-label="Mostrar áreas"><button type="button" data-gen="" aria-pressed="true">Todos</button><button type="button" data-gen="f" aria-pressed="false">Feminino</button><button type="button" data-gen="m" aria-pressed="false">Masculino</button></div>` : ""}</div>
-      ${C.pacotes.length > 12 ? `<div class="filtro"><input type="search" id="buscaPacote" placeholder="Buscar pacote (ex.: axilas, buço)" aria-label="Buscar pacote"></div>` : ""}
-      <div class="grade" id="gradePacotes">${C.pacotes.map((p) => `
-        <article class="cartao" data-nome="${esc(p.nome.toLowerCase())}" data-gen="${genero(p.nome)}">
-          <h3>${esc(nomeCurto(p.nome))}</h3>
-          <div class="info">${p.sessoes} ${p.sessoes === 1 ? "sessão" : "sessões"}${genero(p.nome) === "m" ? " · masculino" : ""}</div>
-          ${p.economia > 0 ? `<div class="etiquetas"><span class="etq economia">Economia de ${BRL(p.economia)}</span></div>` : ""}
-          <div class="rod"><div><div class="preco">${BRL(p.precoVista)} <small>à vista</small></div>
-          ${p.maxParcelas > 1 ? `<div class="parcela">ou ${p.maxParcelas}x de ${BRL(p.precoPrazo / p.maxParcelas)}${p.precoPrazo > p.precoVista ? ` (total ${BRL(p.precoPrazo)})` : " sem juros"}</div>` : ""}</div>
-          <button type="button" class="mais" data-add="pacote" data-id="${esc(p.id)}" data-rotulo="${esc(p.nome)}"></button></div>
-        </article>`).join("")}</div>
+      ${normais.length > 12 ? `<div class="filtro"><input type="search" id="buscaPacote" placeholder="Buscar pacote (ex.: axilas, buço)" aria-label="Buscar pacote"></div>` : ""}
+      <div class="grade" id="gradePacotes">${normais.map((p) => cartaoPac(p, false)).join("")}</div>
       <div class="vazio" id="semPacote" hidden>Nenhum pacote encontrado. Tente outro nome ou fale com a gente no WhatsApp.</div>
       <div class="mostrar-mais" id="maisPacotes" hidden><button type="button" class="btn" data-txt="Ver todos os {n} pacotes"></button></div>
     </div></section>` : ""}
 
     <section class="bloco" id="areas"><div class="secao">
-      <div class="cabeca"><div><h2>Sessão avulsa por área</h2>${menorPreco ? `<p class="apartir">A partir de <b>${BRL(menorPreco)}</b> por sessão</p>` : ""}<p>Quer experimentar ou fazer só uma sessão? Escolha as áreas. Se marcar várias, elas são feitas no mesmo horário.</p></div></div>
+      <div class="cabeca"><div><h2>Sessão avulsa por área</h2>${menorPreco ? `<p class="apartir">A partir de <b>${BRL(menorPreco)}</b> por sessão</p>` : ""}<p>Quer experimentar ou fazer só uma sessão? Escolha as áreas. Se marcar várias, elas são feitas no mesmo horário.</p></div>
+        <div class="chips" role="group" aria-label="Áreas para"><button type="button" data-gen-area="f" aria-pressed="true">Feminino</button><button type="button" data-gen-area="m" aria-pressed="false">Masculino</button></div></div>
       ${C.areas.length > 12 ? `<div class="filtro"><input type="search" id="buscaArea" placeholder="Buscar área (ex.: axilas)" aria-label="Buscar área"></div>` : ""}
-      <div class="lista-areas" id="listaAreas">${C.areas.map((a) => `
-        <div class="area" data-nome="${esc(a.nome.toLowerCase())}" data-gen="${genero(a.nome)}"><div><b>${esc(nomeCurto(a.nome))}</b><small>cerca de ${a.duracao} min${genero(a.nome) === "m" ? " · masculino" : ""}</small></div><span class="valor">${BRL(a.preco)}</span>
-        <button type="button" class="mais" data-add="area" data-id="${esc(a.id)}" data-rotulo="${esc(a.nome)}, sessão avulsa"></button></div>`).join("") || `<div class="vazio">Em breve.</div>`}</div>
-      <div class="vazio" id="semArea" hidden>Nenhuma área encontrada. Tente outro nome ou fale com a gente no WhatsApp.</div>
-      <div class="mostrar-mais" id="maisAreas" hidden><button type="button" class="btn" data-txt="Ver todas as {n} áreas"></button></div>
+      <div class="areas-grade" id="areasGrade">
+        <div>
+          <div class="lista-areas" id="listaAreas">${C.areas.map((a) => `
+            <div class="area" data-id="${esc(a.id)}" data-nome="${esc(a.nome.toLowerCase())}" data-gen="${generoArea(a.nome)}"><div><b>${esc(nomeCurto(a.nome))}</b><small>cerca de ${a.duracao} min</small></div><span class="valor">${BRL(a.preco)}</span>
+            <button type="button" class="mais" data-add="area" data-id="${esc(a.id)}" data-rotulo="${esc(a.nome)}, sessão avulsa"></button></div>`).join("") || `<div class="vazio">Em breve.</div>`}</div>
+          <div class="vazio" id="semArea" hidden>Nenhuma área encontrada. Tente outro nome ou fale com a gente no WhatsApp.</div>
+          <div class="mostrar-mais" id="maisAreas" hidden><button type="button" class="btn" data-txt="Ver todas as {n} áreas"></button></div>
+        </div>
+        <aside class="manequim" id="manequim" hidden aria-label="Áreas escolhidas no corpo"></aside>
+      </div>
     </div></section>
 
     <section class="bloco" id="como"><div class="secao"><div class="passos-cli">
@@ -262,25 +278,50 @@
       </div>
     </div></section>`;
     // Pacotes e áreas: filtro por gênero (vale para as duas listas) e busca; sem busca, mostra os 12 primeiros e "Ver todos".
-    let genSel = temGenero ? "f" : ""; const abertas = new Set();
+    let genSel = temGenero ? "f" : ""; let areaGen = "f"; const abertas = new Set();
     const filtrar = (grade, item, busca, mais, sem) => {
       const g = $(grade); if (!g) return;
       const q = ($(busca)?.value || "").trim().toLowerCase(); let n = 0;
       g.querySelectorAll(item).forEach((el) => {
-        const ok = (!genSel || !el.dataset.gen || el.dataset.gen === genSel) && (!q || el.dataset.nome.includes(q));
+        const gs = grade === "#listaAreas" ? areaGen : genSel; const ok = (!gs || !el.dataset.gen || el.dataset.gen === gs) && (!q || el.dataset.nome.includes(q));
         if (ok) n++;
         el.hidden = !(ok && (abertas.has(grade) || q || n <= 12));
       });
       if ($(sem)) $(sem).hidden = n > 0;
       if ($(mais)) { $(mais).hidden = abertas.has(grade) || !!q || n <= 12; const bt = $(mais).querySelector("button"); if (bt) bt.textContent = bt.dataset.txt.replace("{n}", n); }
     };
-    const LISTAS = [["#gradePacotes", ".cartao", "#buscaPacote", "#maisPacotes", "#semPacote"], ["#listaAreas", ".area", "#buscaArea", "#maisAreas", "#semArea"]];
-    const filtrarTudo = () => LISTAS.forEach((l) => filtrar(...l));
+    const LISTAS = [["#gradePromo", ".cartao", "#buscaPromo", "#maisPromo", "#semPromo"], ["#gradePacotes", ".cartao", "#buscaPacote", "#maisPacotes", "#semPacote"], ["#listaAreas", ".area", "#buscaArea", "#maisAreas", "#semArea"]];
+    const filtrarTudo = () => { LISTAS.forEach((l) => filtrar(...l)); desenharManequim(); };
     document.querySelectorAll(".chips [data-gen]").forEach((b) => {
       b.setAttribute("aria-pressed", b.dataset.gen === genSel ? "true" : "false");
-      b.addEventListener("click", () => { genSel = b.dataset.gen; document.querySelectorAll(".chips [data-gen]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.gen === genSel ? "true" : "false")); filtrarTudo(); });
+      b.addEventListener("click", () => { genSel = b.dataset.gen; if (genSel) { areaGen = genSel; document.querySelectorAll("[data-gen-area]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.genArea === areaGen ? "true" : "false")); } document.querySelectorAll(".chips [data-gen]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.gen === genSel ? "true" : "false")); filtrarTudo(); });
     });
+    document.querySelectorAll("[data-gen-area]").forEach((b) => b.addEventListener("click", () => { areaGen = b.dataset.genArea; document.querySelectorAll("[data-gen-area]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.genArea === areaGen ? "true" : "false")); filtrarTudo(); }));
+    // Manequim: aparece quando há área avulsa escolhida; as partes acendem e clicar no corpo marca ou desmarca.
+    const areasDaAba = () => C.areas.filter((a) => !generoArea(a.nome) || generoArea(a.nome) === areaGen);
+    let manGen = "";
+    function desenharManequim() {
+      const box = $("#manequim"); if (!box) return;
+      const lista = areasDaAba(); const sel = lista.filter((a) => noCarrinho("area", a.id));
+      box.hidden = !sel.length; $("#areasGrade").classList.toggle("com-manequim", sel.length > 0);
+      if (!sel.length) return;
+      if (manGen !== areaGen) { manGen = areaGen; box.innerHTML = `<div class="mq-corpos"><div class="mq-fig">${window.slManequim.svg(areaGen)}</div><div class="mq-rot" aria-hidden="true"><span>Frente</span><span>Costas</span></div></div><div class="mq-rosto" id="mqRosto" hidden><div class="mq-fig">${window.slManequim.svgRosto(areaGen)}</div><div class="mq-rot rosto" aria-hidden="true"><span>Rosto em detalhe</span></div></div><p class="mq-dica">Toque numa parte do corpo para marcar ou desmarcar.</p><ul class="mq-lista" id="mqLista" aria-live="polite"></ul>`; }
+      const acesas = new Set(sel.flatMap((a) => window.slManequim.partesDe(a.nome)));
+      const temRosto = [...acesas].some((i) => window.slManequim.ehRosto(i)); $("#mqRosto").hidden = !temRosto;
+      box.querySelectorAll(".parte").forEach((g) => {
+        const id = g.dataset.parte; const a = window.slManequim.areaDaParte(id, lista);
+        g.classList.toggle("on", acesas.has(id)); g.classList.toggle("livre", !a);
+      });
+      $("#mqLista").innerHTML = sel.map((a) => `<li>${esc(nomeCurto(a.nome))}</li>`).join("");
+    }
+    $("#manequim")?.addEventListener("click", (e) => {
+      const g = e.target.closest(".parte"); if (!g) return;
+      const a = window.slManequim.areaDaParte(g.dataset.parte, areasDaAba()); if (!a) return;
+      alternar("area", a.id);
+    });
+    window.desenharManequim = desenharManequim;
     LISTAS.forEach(([grade, , busca, mais]) => { $(busca)?.addEventListener("input", filtrarTudo); $(`${mais} button`)?.addEventListener("click", () => { abertas.add(grade); filtrarTudo(); }); });
+    document.querySelector("[data-so-promo]")?.toggleAttribute("hidden", !document.getElementById("promocoes"));
     filtrarTudo();
     marcarBotoes();
     if (online()) clienteEntrar();
