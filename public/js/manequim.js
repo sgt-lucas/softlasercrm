@@ -19,6 +19,10 @@
   const ep = (c, dx, cy, rx, ry) => e(c - dx, cy, rx, ry) + e(c + dx, cy, rx, ry);
   const fc = (c, y1, y2, w) => `<rect x="${c - w}" y="${y1}" width="${w * 2}" height="${y2 - y1}" rx="${w}"/>`;
   const pp = (c, pts) => [-1, 1].map((k) => `<path d="${suave(pts.map(([x, y]) => [c + k * x, y]))}"/>`).join("");
+  // Caminhos do rosto (largura 160): R = uma peça; RP = peça e a espelhada.
+  const espelha = (d) => d.replace(/[MLCQ]([^MLCQZ]*)/g, (m, nums) => m[0] + nums.trim().split(/[\s,]+/).map((v, i) => (i % 2 === 0 ? 160 - +v : v)).join(" "));
+  const R = (d) => `<path d="${d}"/>`;
+  const RP = (d) => R(d) + R(espelha(d));
   // Marcadores (anel em volta, também área de toque) das partes pequenas: [dx, y, raio], espelhados quando "par".
   const halo = (c, lista, par) => lista.map(([dx, y, r]) => (par ? [-dx, dx] : [dx]).map((d) => `<circle class="halo" cx="${c + d}" cy="${y}" r="${r}"/>`).join("")).join("");
 
@@ -58,20 +62,20 @@
     { id: "cotovelo", ve: "fc", tipo: "par", re: /cotovelos|bracos inteiros/, pr: [/cotovelos/], nome: "Cotovelos", pt: (m) => { const a = m.T + 3; return [[a + 7, 153], [a + 20, 153], [a + 22, 167], [a + 9, 167]]; }, h: (m) => [[m.T + 17, 160, 12]] },
     { id: "antebraco", ve: "fc", tipo: "par", re: /antebraco|bracos inteiros/, pr: [/antebraco/, /bracos inteiros/], nome: "Antebraços", pt: (m) => { const a = m.T + 3; return [[a + 9, 170], [a + 22, 170], [a + 28, 222], [a + 16, 222]]; } },
     { id: "maos", ve: "fc", tipo: "par", re: /maos e dedos/, pr: [/maos/], nome: "Mãos", pt: (m) => { const a = m.T + 3; return [[a + 16, 225], [a + 28, 225], [a + 31, 252], [a + 20, 255]]; }, h: (m) => [[m.T + 28, 240, 13]] },
-    // Rosto em detalhe (desenho maior, só aparece quando há área do rosto escolhida)
-    { id: "r-cabeca", ve: "r", tipo: "el", re: /^cabeca/, pr: [/^cabeca/], nome: "Cabeça", el: () => `<path d="${suave([[30, 80], [26, 40], [52, 14], [80, 10], [108, 14], [134, 40], [130, 80], [112, 52], [80, 46], [48, 52]])}"/>` },
-    { id: "r-rosto", ve: "r", tipo: "el", re: /rosto inteiro/, pr: [/rosto inteiro/], nome: "Rosto", el: () => e(80, 112, 50, 66) },
-    { id: "r-orelhas", ve: "r", tipo: "el", re: /orelha/, pr: [/orelha/], nome: "Orelhas", el: () => ep(80, 55, 108, 7, 14) },
-    { id: "r-costeletas", ve: "r", tipo: "el", re: /costeletas/, pr: [/costeletas/], nome: "Costeletas", el: () => ep(80, 43, 88, 6, 16) },
-    { id: "r-testa", ve: "r", tipo: "el", re: /testa/, pr: [/testa/], nome: "Testa", el: () => e(80, 62, 34, 12) },
-    { id: "r-glabela", ve: "r", tipo: "el", re: /glabela/, pr: [/glabela/], nome: "Entre as sobrancelhas", el: () => e(80, 80, 8, 5) },
-    { id: "r-nariz", ve: "r", tipo: "el", re: /nariz/, pr: [/nariz/], nome: "Nariz", el: () => e(80, 101, 8, 16) },
-    { id: "r-faces", ve: "r", tipo: "el", re: /faces laterais/, pr: [/faces laterais/], nome: "Faces laterais", el: () => ep(80, 31, 114, 13, 18) },
-    { id: "r-maxilar", ve: "r", tipo: "el", re: /maxilar/, pr: [/maxilar/], nome: "Maxilar", el: () => pp(80, [[46, 118], [36, 118], [22, 150], [10, 166], [14, 172], [34, 156], [44, 136]]) },
-    { id: "r-bigode", ve: "r", tipo: "el", re: /bigode|buco/, pr: [/bigode/, /buco/], nome: "Bigode e buço", el: () => e(80, 127, 16, 5) },
-    { id: "r-cavanhaque", ve: "r", tipo: "el", re: /cavanhaque/, pr: [/cavanhaque/], nome: "Cavanhaque", el: () => e(80, 141, 8, 7) },
-    { id: "r-mento", ve: "r", tipo: "el", re: /mento/, pr: [/mento/], nome: "Queixo", el: () => e(80, 154, 17, 8) },
-    { id: "r-faixa", ve: "r", tipo: "el", re: /faixa de barba/, pr: [/faixa de barba/], nome: "Faixa de barba", el: () => e(80, 172, 24, 6) },
+    // Rosto em detalhe: mapa do rosto (desenho maior, só aparece quando há área do rosto escolhida)
+    { id: "r-cabeca", ve: "r", tipo: "el", re: /^cabeca/, pr: [/^cabeca/], nome: "Cabeça", el: () => R("M28 70 C24 30 48 10 80 10 C112 10 136 30 132 70 C124 52 106 42 80 42 C54 42 36 52 28 70 Z") },
+    { id: "r-rosto", ve: "r", tipo: "el", re: /rosto inteiro/, pr: [/rosto inteiro/], nome: "Rosto", el: () => R("M80 40 C112 40 131 56 131 88 C131 122 122 150 104 168 C96 177 88 183 80 183 C72 183 64 177 56 168 C38 150 29 122 29 88 C29 56 48 40 80 40 Z") },
+    { id: "r-orelhas", ve: "r", tipo: "el", re: /orelha/, pr: [/orelha/], nome: "Orelhas", el: () => RP("M29 84 C16 80 12 100 17 114 C20 122 28 120 29 112 Z") },
+    { id: "r-costeletas", ve: "r", tipo: "el", re: /costeletas/, pr: [/costeletas/], nome: "Costeletas", el: () => RP("M30 62 C36 64 41 70 43 78 L43 108 C37 104 33 100 31 94 C28 84 28 72 30 62 Z") },
+    { id: "r-testa", ve: "r", tipo: "el", re: /testa/, pr: [/testa/], nome: "Testa", el: () => R("M36 56 C50 46 110 46 124 56 C128 62 129 68 129 72 C108 66 52 66 31 72 C31 68 32 62 36 56 Z") },
+    { id: "r-glabela", ve: "r", tipo: "el", re: /glabela/, pr: [/glabela/], nome: "Entre as sobrancelhas", el: () => R("M72 72 C76 66 84 66 88 72 C90 80 86 86 80 88 C74 86 70 80 72 72 Z") },
+    { id: "r-nariz", ve: "r", tipo: "el", re: /nariz/, pr: [/nariz/], nome: "Nariz", el: () => R("M76 92 L84 92 C88 104 92 114 92 120 C86 127 74 127 68 120 C68 114 72 104 76 92 Z") },
+    { id: "r-faces", ve: "r", tipo: "el", re: /faces laterais/, pr: [/faces laterais/], nome: "Faces laterais", el: () => RP("M45 98 C52 94 62 98 67 106 L67 128 C58 132 48 126 43 114 C42 108 43 102 45 98 Z") },
+    { id: "r-maxilar", ve: "r", tipo: "el", re: /maxilar/, pr: [/maxilar/], nome: "Maxilar", el: () => RP("M31 112 C34 132 44 152 57 167 L64 160 C53 146 46 130 44 116 Z") },
+    { id: "r-bigode", ve: "r", tipo: "el", re: /bigode|buco/, pr: [/bigode/, /buco/], nome: "Bigode e buço", el: () => R("M62 130 C72 125 88 125 98 130 C96 138 64 138 62 130 Z") },
+    { id: "r-cavanhaque", ve: "r", tipo: "el", re: /cavanhaque/, pr: [/cavanhaque/], nome: "Cavanhaque", el: () => R("M72 150 C76 146 84 146 88 150 C88 156 84 160 80 160 C76 160 72 156 72 150 Z") },
+    { id: "r-mento", ve: "r", tipo: "el", re: /mento/, pr: [/mento/], nome: "Queixo", el: () => R("M63 162 C72 166 88 166 97 162 C95 174 88 181 80 181 C72 181 65 174 63 162 Z") },
+    { id: "r-faixa", ve: "r", tipo: "el", re: /faixa de barba/, pr: [/faixa de barba/], nome: "Faixa de barba", el: () => R("M54 184 C66 194 94 194 106 184 L102 198 C92 203 68 203 58 198 Z") },
   ];
   // Algumas áreas cobrem várias partes (Rosto inteiro acende o rosto todo, Pernas inteiras as pernas todas...).
   const COBRE = [
@@ -114,7 +118,7 @@
     return `<svg class="mq-svg" viewBox="0 0 370 400" aria-hidden="true" focusable="false">${vista(g, "f", 0)}${vista(g, "c", 190)}</svg>`;
   }
   function svgRosto(g) {
-    return `<svg class="mq-svg mq-rosto-svg" viewBox="0 0 160 190" aria-hidden="true" focusable="false">${vista(g, "r", 0)}</svg>`;
+    return `<svg class="mq-svg mq-rosto-svg" viewBox="0 0 160 206" aria-hidden="true" focusable="false">${vista(g, "r", 0)}<g class="mq-deco"><path d="M54 94 Q62 88 70 94 Q62 98 54 94Z"/><path d="M90 94 Q98 88 106 94 Q98 98 90 94Z"/><path d="M54 80 Q62 75 72 79"/><path d="M88 79 Q98 75 106 80"/><path d="M68 143 Q80 149 92 143"/></g></svg>`;
   }
 
   // Quais partes acendem para um nome de área, e qual área uma parte representa.
