@@ -305,8 +305,9 @@
       const lista = areasDaAba(); const sel = lista.filter((a) => noCarrinho("area", a.id));
       box.hidden = !sel.length; $("#areasGrade").classList.toggle("com-manequim", sel.length > 0);
       if (!sel.length) return;
-      if (manGen !== areaGen) { manGen = areaGen; box.innerHTML = `<div class="mq-corpos"><div class="mq-fig">${window.slManequim.svg(areaGen)}</div><div class="mq-rot" aria-hidden="true"><span>Frente</span><span>Costas</span></div></div><p class="mq-dica">Toque numa parte do corpo para marcar ou desmarcar.</p><ul class="mq-lista" id="mqLista" aria-live="polite"></ul>`; }
+      if (manGen !== areaGen) { manGen = areaGen; box.innerHTML = `<div class="mq-corpos"><div class="mq-fig">${window.slManequim.svg(areaGen)}</div><div class="mq-rot" aria-hidden="true"><span>Frente</span><span>Costas</span></div></div><div class="mq-rosto" id="mqRosto" hidden><div class="mq-fig">${window.slManequim.svgRosto(areaGen)}</div><div class="mq-rot rosto" aria-hidden="true"><span>Rosto em detalhe</span></div></div><p class="mq-dica">Toque numa parte do corpo para marcar ou desmarcar.</p><ul class="mq-lista" id="mqLista" aria-live="polite"></ul>`; }
       const acesas = new Set(sel.flatMap((a) => window.slManequim.partesDe(a.nome)));
+      const temRosto = [...acesas].some((i) => window.slManequim.ehRosto(i)); $("#mqRosto").hidden = !temRosto;
       box.querySelectorAll(".parte").forEach((g) => {
         const id = g.dataset.parte; const a = window.slManequim.areaDaParte(id, lista);
         g.classList.toggle("on", acesas.has(id)); g.classList.toggle("livre", !a);
