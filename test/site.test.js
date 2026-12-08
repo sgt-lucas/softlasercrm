@@ -341,3 +341,21 @@ test('acessibilidade: página, atalhos, símbolo e Libras só nas páginas públ
   assert.doesNotMatch(csp(await app.inject({ method: 'GET', url: '/' })), /vlibras|jsdelivr/);
   await req('PUT', '/api/dados/config/clinica', admin, CONFIG);
 });
+
+test('páginas de conteúdo: FAQ, como funciona, Sobradinho, llms.txt e robots', async () => {
+  for (const u of ['/perguntas-frequentes', '/como-funciona-depilacao-a-laser', '/depilacao-a-laser-sobradinho']) {
+    const r = await pub('GET', u);
+    assert.equal(r.statusCode, 200, u);
+    assert.match(r.body, /<h1>/); assert.match(r.body, /data-conteudo="1"/);
+    assert.match(r.body, new RegExp(`rel="canonical" href="https://softlaser.exemplo.com.br${u}"`));
+    assert.doesNotMatch(r.body, /antes e depois|definitiv[oa]|sem dor/i);
+  }
+  const faq = await pub('GET', '/perguntas-frequentes');
+  assert.match(faq.body, /"@type":"FAQPage"/);
+  const llms = await pub('GET', '/llms.txt');
+  assert.equal(llms.statusCode, 200); assert.match(llms.body, /perguntas-frequentes/);
+  const rb = await pub('GET', '/robots.txt');
+  assert.match(rb.body, /User-agent: GPTBot\nAllow: \//); assert.match(rb.body, /User-agent: ClaudeBot/);
+  const sm = await pub('GET', '/sitemap.xml');
+  assert.match(sm.body, /perguntas-frequentes/);
+});

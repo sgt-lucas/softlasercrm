@@ -792,6 +792,7 @@
     $("#rodape").innerHTML = `<div class="secao">
       <div><img class="logo-rodape" src="/marca/logo-dourado.webp" alt="${esc(C.clinica)}" width="228" height="64" loading="lazy"><p>${esc(C.frase)}</p></div>
       <nav aria-label="Páginas do site"><h3>Site</h3><ul><li><a href="/#pacotes">Pacotes</a></li><li><a href="/#areas">Sessão avulsa</a></li><li><a href="/#cliente">Já sou cliente</a></li><li><a href="/#duvidas">Dúvidas frequentes</a></li><li><a href="/entrar" rel="nofollow">Área da equipe</a></li></ul></nav>
+      <nav aria-label="Guias"><h3>Guias</h3><ul><li><a href="/como-funciona-depilacao-a-laser">Como funciona</a></li><li><a href="/perguntas-frequentes">Perguntas frequentes</a></li><li><a href="/depilacao-a-laser-sobradinho">Como chegar</a></li></ul></nav>
       <nav aria-label="Políticas"><h3>Políticas</h3><ul><li><a href="/termos">Termos de uso e compra</a></li><li><a href="/cancelamento">Cancelamento e reembolso</a></li><li><a href="/privacidade">Privacidade (LGPD)</a></li><li><a href="/cookies">Cookies</a></li><li><a href="/acessibilidade">Acessibilidade</a></li><li><button type="button" class="link" data-prefs-cookies>Preferências de cookies</button></li><li><a href="/privacidade#direitos">Pedidos sobre seus dados</a></li></ul></nav>
       <div><h3>Contato</h3><ul>${c.whatsapp ? `<li><a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">WhatsApp ${esc(c.whatsapp)}</a></li>` : ""}${c.telefone ? `<li><a href="tel:${esc(soDig(c.telefone))}">${esc(c.telefone)}</a></li>` : ""}${c.email ? `<li><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></li>` : ""}${c.instagram ? `<li><a href="https://instagram.com/${esc(c.instagram.replace(/^@/, ""))}" target="_blank" rel="noopener">Instagram</a></li>` : ""}${C.google?.perfil ? `<li><a href="${esc(C.google.perfil)}" target="_blank" rel="noopener">Google</a></li>` : ""}</ul></div>
       <div class="legal"><p>${legal}</p>${L.responsavelTecnico ? `<p>Responsável técnico: ${esc(L.responsavelTecnico)}</p>` : ""}<p>Imagens ilustrativas${L.creditoImagens ? `: ${esc(L.creditoImagens)}` : ""}. Resultados variam de pessoa para pessoa. © ${new Date().getFullYear()} ${esc(c.razaoSocial || C.clinica)}. Todos os direitos reservados.</p></div>
@@ -856,6 +857,7 @@
     if (C.contato.whatsapp) { const z = $("#zap"); z.href = zapLink("Olá! Vim pelo site."); z.hidden = false; }
     rodape(); atualizarCarrinho(); avisoCookies(); iniciarMedicao();
     window.sl11y?.mostrarLibras(C.vlibras !== false);
+    if (document.body.dataset.conteudo) return; // páginas de conteúdo já vêm prontas do servidor
     const caminho = location.pathname;
     if (caminho.startsWith("/pedido/")) return paginaPedido(caminho.split("/").pop());
     const legais = { "/termos": "termos", "/privacidade": "privacidade", "/cancelamento": "cancelamento", "/cookies": "cookies", "/acessibilidade": "acessibilidade" };
