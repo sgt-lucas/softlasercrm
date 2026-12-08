@@ -11,6 +11,23 @@ const RASTREIO = {
   img: ['https://www.facebook.com', 'https://www.google-analytics.com', 'https://www.googletagmanager.com'],
   connect: ['https://www.facebook.com', 'https://connect.facebook.net', 'https://*.google-analytics.com', 'https://*.analytics.google.com', 'https://www.googletagmanager.com'],
 };
+
+// Tradutor de Libras (VLibras, Governo Federal). Só as páginas públicas do site recebem estes endereços extras,
+// e só se "Tradutor de Libras" estiver ligado em Configurações > Site. O sistema da equipe, o login e a assinatura
+// do contrato continuam com a política de segurança original. O plugin só é baixado quando a visitante pede.
+// O vlibras.gov.br entrega os arquivos pelo cdn.jsdelivr.net (redireciona), por isso os dois endereços.
+const LIBRAS = ['https://vlibras.gov.br', 'https://cdn.jsdelivr.net'];
+const PAGINAS_COM_LIBRAS = new Set(['/', '/termos', '/privacidade', '/cancelamento', '/cookies', '/acessibilidade']);
+export function cspComLibras(csp) {
+  let c = csp;
+  const add = (dir, hosts) => {
+    const re = new RegExp(`(^|;)\\s*${dir}\\s+([^;]*)`);
+    c = re.test(c) ? c.replace(re, (m, ini, v) => `${ini}${dir} ${v} ${hosts.join(' ')}`) : `${c};${dir} ${["'self'", ...hosts].join(' ')}`;
+  };
+  for (const dir of ['script-src', 'img-src', 'font-src', 'connect-src']) add(dir, LIBRAS);
+  add('frame-src', ['https://vlibras.gov.br']);
+  return c;
+}
 import rateLimit from '@fastify/rate-limit';
 import estatico from '@fastify/static';
 import { ROOT } from './config.js';
@@ -142,6 +159,14 @@ export async function criarApp(cfg) {
     strictTransportSecurity: cfg.cookieSecure ? { maxAge: 31536000, includeSubDomains: true, preload: true } : false,
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     crossOriginEmbedderPolicy: false,
+  });
+  // Libras: amplia a política de segurança só nas páginas públicas (veja cspComLibras).
+  app.addHook('onSend', async (req, reply, payload) => {
+    const url = req.url.split('?')[0];
+    if (!PAGINAS_COM_LIBRAS.has(url) || store.config().site?.vlibras === false) return payload;
+    const atual = reply.getHeader('content-security-policy');
+    if (typeof atual === 'string') reply.header('content-security-policy', cspComLibras(atual));
+    return payload;
   });
   // Recursos do aparelho que o site não usa ficam bloqueados.
   app.addHook('onRequest', async (req, reply) => {

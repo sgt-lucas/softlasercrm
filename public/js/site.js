@@ -285,6 +285,7 @@
   function atualizarCarrinho() {
     const q = carrinho.length; const b = $("#qtdCarrinho");
     b.textContent = q; b.hidden = !q;
+    $("#abrirCarrinho")?.setAttribute("aria-label", q ? `Carrinho ${q} ${q === 1 ? "item" : "itens"}, abrir` : "Carrinho, abrir");
     if (!$("#gaveta").hidden) desenharGaveta();
   }
   function desenharGaveta() {
@@ -356,7 +357,7 @@
         </div>
         <div class="duas">
           <div class="campo"><label for="cCpf">CPF</label><input id="cCpf" name="cpf" inputmode="numeric" placeholder="000.000.000-00" required aria-describedby="hCpf" value="${esc(d.cpf || "")}"><small class="dica" id="hCpf">Para a nota fiscal e para achar o seu cadastro.</small></div>
-          <div class="campo"><label for="cNasc">Data de nascimento</label><input id="cNasc" name="nasc" type="date" required aria-describedby="hNasc" value="${esc(d.nasc || "")}"><small class="dica" id="hNasc">Compra só para maiores de ${C.legal.idadeMinima} anos.</small></div>
+          <div class="campo"><label for="cNasc">Data de nascimento</label><input id="cNasc" name="nasc" type="date" autocomplete="bday" required aria-describedby="hNasc" value="${esc(d.nasc || "")}"><small class="dica" id="hNasc">Compra só para maiores de ${C.legal.idadeMinima} anos.</small></div>
         </div>
         <p class="parcela">Pedimos só o necessário: nome, WhatsApp e e-mail para o cadastro, a confirmação da compra e o agendamento; CPF para a nota fiscal. Veja a <a href="/privacidade" target="_blank">política de privacidade<span class="sr"> (abre em nova aba)</span></a>.</p>
         <div id="eDados" class="msg erro" role="alert" hidden></div>
@@ -655,6 +656,7 @@
         <li><b>Brevo:</b> envio de e-mails de confirmação e recibos;</li>
         <li><b>Meta (WhatsApp, Instagram e Facebook):</b> mensagens pelo WhatsApp; se você chegou por um anúncio, informamos à Meta que houve uma compra, com e-mail e telefone cifrados${m.metaPixelId ? "; e o Meta Pixel, se você aceitar os cookies de medição" : ""};</li>
         <li><b>Anthropic:</b> inteligência artificial usada, quando ligada, para ajudar a responder mensagens do WhatsApp e para a equipe consultar as informações da clínica. Pelos termos dela, os dados enviados não são usados para treinar a inteligência artificial;</li>
+        <li><b>VLibras (Governo Federal):</b> tradutor de Libras. Só é carregado se você ligar no botão Acessibilidade; nesse caso o seu navegador se conecta ao vlibras.gov.br e o texto que você mandar traduzir é enviado a esse serviço. Nada é enviado antes do seu pedido;</li>
         ${m.googleAnalyticsId ? "<li><b>Google:</b> Google Analytics, se você aceitar os cookies de medição;</li>" : ""}
         <li><b>Receita Federal e órgãos públicos:</b> emissão de nota fiscal e quando a lei exigir.</li></ul>
       <p>Alguns desses serviços guardam dados em servidores fora do Brasil (por exemplo, nos Estados Unidos e na União Europeia). Nesses casos usamos empresas que oferecem garantias de proteção compatíveis com a LGPD (art. 33).</p>
@@ -674,6 +676,42 @@
       ${versao}${voltar}</article>`;
   }
 
+  function paginaAcessibilidade() {
+    const { versao, contato } = dadosLegais();
+    return `<article class="pagina">
+      <h1>Declaração de acessibilidade</h1>
+      <p>A ${esc(C.clinica)} quer que todas as pessoas, com ou sem deficiência, consigam conhecer a clínica, escolher um pacote, comprar e agendar pelo site. Esta página conta o que já existe, como usar e como pedir ajuda.</p>
+      <h2>Em que nos baseamos</h2>
+      <ul>
+        <li>Lei Brasileira de Inclusão (Lei nº 13.146/2015), art. 63, que exige sites acessíveis, com o símbolo de acessibilidade em destaque (o botão <b>Acessibilidade</b> no topo de todas as páginas);</li>
+        <li>WCAG 2.1, nível AA, o padrão internacional de acessibilidade na internet;</li>
+        <li>eMAG 3.1 (Modelo de Acessibilidade em Governo Eletrônico), a referência do Governo Federal, e o programa Acessibilidade Digital do gov.br.</li>
+      </ul>
+      <h2>O que o site oferece</h2>
+      <ul>
+        <li><b>Botão Acessibilidade</b> no topo: aumenta o texto (até 175%), liga o alto contraste, aumenta o espaçamento do texto, destaca links, troca a fonte por uma de leitura fácil e pausa animações. Suas escolhas ficam só no seu aparelho;</li>
+        <li><b>Tradutor de Libras (VLibras)</b>, do Governo Federal, quando ligado pela clínica. Só é carregado se você pedir no painel;</li>
+        <li><b>Atalhos de teclado</b>: <kbd>Alt</kbd>+<kbd>1</kbd> conteúdo, <kbd>Alt</kbd>+<kbd>2</kbd> menu, <kbd>Alt</kbd>+<kbd>3</kbd> pacotes e busca, <kbd>Alt</kbd>+<kbd>4</kbd> rodapé e <kbd>Alt</kbd>+<kbd>5</kbd> painel de acessibilidade. No Firefox, use <kbd>Alt</kbd>+<kbd>Shift</kbd>+número; no Mac, <kbd>Control</kbd>+<kbd>Option</kbd>+número;</li>
+        <li><b>Links para pular blocos</b> no início da página, que aparecem ao apertar <kbd>Tab</kbd>;</li>
+        <li>Uso completo só com o teclado, inclusive carrinho, compra e agendamento, com marcação visível do item em foco;</li>
+        <li>Textos alternativos nas imagens com informação, rótulos em todos os campos de formulário, mensagens de erro lidas por leitores de tela e títulos organizados por nível;</li>
+        <li>Cores com contraste mínimo de 4,5:1 para textos e 3:1 para bordas de campos e botões, e respeito às configurações do aparelho para mais contraste e menos movimento;</li>
+        <li>Página que se adapta ao celular e ao zoom de até 200%, sem perder conteúdo.</li>
+      </ul>
+      <h2>Como foi verificado</h2>
+      <p>Em ${esc(dataBR("2026-12-08"))}, fizemos testes automáticos de acessibilidade (axe-core) nas páginas do site, em computador e celular, e testes manuais de navegação só com o teclado e com zoom. Ainda não houve avaliação por pessoas com deficiência nem auditoria externa. Se você encontrar uma barreira, conte para nós: é assim que o site melhora.</p>
+      <h2>Limitações conhecidas</h2>
+      <ul>
+        <li>O pagamento é feito no ambiente da instituição de pagamento, que tem a própria acessibilidade e não depende de nós. Se não conseguir pagar por lá, fale com a clínica: concluímos a compra com você por outro meio;</li>
+        <li>O tradutor VLibras é um serviço de terceiros (Governo Federal) e traduz melhor textos curtos e simples;</li>
+        <li>As páginas internas da equipe (login e sistema) e os documentos de contrato seguem as mesmas regras, mas ainda não foram avaliados com a mesma profundidade.</li>
+      </ul>
+      <h2>Encontrou uma barreira ou precisa de outro formato?</h2>
+      <p>Fale com a gente por ${contato}. Conte qual página, o que você tentou fazer e qual aparelho ou leitor de tela usa. Respondemos em até 5 dias úteis e, se preciso, atendemos pelo canal que for melhor para você, inclusive por chamada de vídeo com intérprete de Libras combinada com antecedência.</p>
+      <p><button type="button" class="btn" data-abrir-acess>Abrir o painel de acessibilidade</button></p>
+      ${versao}${voltar}</article>`;
+  }
+
   function paginaCookies() {
     const { versao } = dadosLegais(); const m = C.medicao || {};
     const e = lerEscolha();
@@ -687,6 +725,7 @@
         <tr><td>sl_dados</td><td>Guarda os dados do formulário de compra enquanto você navega, para não precisar digitar de novo</td><td>Até fechar a aba ou concluir a compra</td></tr>
         <tr><td>sl_ultimo_pedido</td><td>Mostra a situação do seu último pedido</td><td>Até limpar o navegador</td></tr>
         <tr><td>sl_cookies</td><td>Lembra a sua escolha neste aviso</td><td>Até limpar o navegador</td></tr>
+        <tr><td>sl_acess</td><td>Lembra as suas escolhas do botão Acessibilidade (tamanho do texto, contraste etc.)</td><td>Até limpar o navegador</td></tr>
         <tr><td>sl_sessao</td><td>Login da equipe da clínica (só na área da equipe)</td><td>Até 7 dias</td></tr>
       </tbody></table></div>
       <h2>Medição (só com o seu “Aceitar”)</h2>
@@ -738,7 +777,7 @@
   }
 
   function paginaTexto(tipo) {
-    const P = { termos: ["Termos de uso e compra", paginaTermos], privacidade: ["Política de privacidade", paginaPrivacidade], cancelamento: ["Cancelamento e reembolso", paginaCancelamento], cookies: ["Política de cookies", paginaCookies] }[tipo];
+    const P = { termos: ["Termos de uso e compra", paginaTermos], privacidade: ["Política de privacidade", paginaPrivacidade], cancelamento: ["Cancelamento e reembolso", paginaCancelamento], cookies: ["Política de cookies", paginaCookies], acessibilidade: ["Declaração de acessibilidade", paginaAcessibilidade] }[tipo];
     document.title = `${P[0]} · ${C.clinica}`;
     $("#conteudo").innerHTML = P[1]();
     document.querySelectorAll("[data-form-pedido] input[name=cpf]").forEach(mascaraCpf);
@@ -753,7 +792,7 @@
     $("#rodape").innerHTML = `<div class="secao">
       <div><img class="logo-rodape" src="/marca/logo-dourado.webp" alt="${esc(C.clinica)}" width="228" height="64" loading="lazy"><p>${esc(C.frase)}</p></div>
       <nav aria-label="Páginas do site"><h3>Site</h3><ul><li><a href="/#pacotes">Pacotes</a></li><li><a href="/#areas">Sessão avulsa</a></li><li><a href="/#cliente">Já sou cliente</a></li><li><a href="/#duvidas">Dúvidas frequentes</a></li><li><a href="/entrar" rel="nofollow">Área da equipe</a></li></ul></nav>
-      <nav aria-label="Políticas"><h3>Políticas</h3><ul><li><a href="/termos">Termos de uso e compra</a></li><li><a href="/cancelamento">Cancelamento e reembolso</a></li><li><a href="/privacidade">Privacidade (LGPD)</a></li><li><a href="/cookies">Cookies</a></li><li><button type="button" class="link" data-prefs-cookies>Preferências de cookies</button></li><li><a href="/privacidade#direitos">Pedidos sobre seus dados</a></li></ul></nav>
+      <nav aria-label="Políticas"><h3>Políticas</h3><ul><li><a href="/termos">Termos de uso e compra</a></li><li><a href="/cancelamento">Cancelamento e reembolso</a></li><li><a href="/privacidade">Privacidade (LGPD)</a></li><li><a href="/cookies">Cookies</a></li><li><a href="/acessibilidade">Acessibilidade</a></li><li><button type="button" class="link" data-prefs-cookies>Preferências de cookies</button></li><li><a href="/privacidade#direitos">Pedidos sobre seus dados</a></li></ul></nav>
       <div><h3>Contato</h3><ul>${c.whatsapp ? `<li><a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">WhatsApp ${esc(c.whatsapp)}</a></li>` : ""}${c.telefone ? `<li><a href="tel:${esc(soDig(c.telefone))}">${esc(c.telefone)}</a></li>` : ""}${c.email ? `<li><a href="mailto:${esc(c.email)}">${esc(c.email)}</a></li>` : ""}${c.instagram ? `<li><a href="https://instagram.com/${esc(c.instagram.replace(/^@/, ""))}" target="_blank" rel="noopener">Instagram</a></li>` : ""}${C.google?.perfil ? `<li><a href="${esc(C.google.perfil)}" target="_blank" rel="noopener">Google</a></li>` : ""}</ul></div>
       <div class="legal"><p>${legal}</p>${L.responsavelTecnico ? `<p>Responsável técnico: ${esc(L.responsavelTecnico)}</p>` : ""}<p>Imagens ilustrativas${L.creditoImagens ? `: ${esc(L.creditoImagens)}` : ""}. Resultados variam de pessoa para pessoa. © ${new Date().getFullYear()} ${esc(c.razaoSocial || C.clinica)}. Todos os direitos reservados.</p></div>
     </div>`;
@@ -785,6 +824,7 @@
     if (t.closest("#fecharJanela")) { fecharJanela(); return; }
     const ck = t.closest("[data-cookies]"); if (ck) { guardarEscolha(ck.dataset.cookies === "sim"); if (location.pathname === "/cookies") paginaTexto("cookies"); return; }
     if (t.closest("[data-prefs-cookies]")) { avisoCookies(true); }
+    if (t.closest("[data-abrir-acess]")) { window.sl11y?.abrir(); }
   });
   document.addEventListener("submit", async (e) => {
     if (e.target.id !== "formCupom") return;
@@ -815,9 +855,10 @@
     document.querySelectorAll("[data-nome]").forEach((el) => { el.textContent = C.clinica; });
     if (C.contato.whatsapp) { const z = $("#zap"); z.href = zapLink("Olá! Vim pelo site."); z.hidden = false; }
     rodape(); atualizarCarrinho(); avisoCookies(); iniciarMedicao();
+    window.sl11y?.mostrarLibras(C.vlibras !== false);
     const caminho = location.pathname;
     if (caminho.startsWith("/pedido/")) return paginaPedido(caminho.split("/").pop());
-    const legais = { "/termos": "termos", "/privacidade": "privacidade", "/cancelamento": "cancelamento", "/cookies": "cookies" };
+    const legais = { "/termos": "termos", "/privacidade": "privacidade", "/cancelamento": "cancelamento", "/cookies": "cookies", "/acessibilidade": "acessibilidade" };
     if (legais[caminho]) return paginaTexto(legais[caminho]);
     if (caminho !== "/") {
       $("#conteudo").innerHTML = `<div class="pagina"><div class="status-pedido"><h1>Página não encontrada</h1><p>O endereço pode ter mudado ou ter sido digitado errado.</p><div class="acoes-janela"><a class="btn primario" href="/">Ir para o início</a><a class="btn" href="/#pacotes">Ver pacotes</a></div></div></div>`;

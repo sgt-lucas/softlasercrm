@@ -1,0 +1,89 @@
+/* Acessibilidade do site: atalhos para pular blocos, painel, alto contraste e ajustes de leitura. */
+
+/* Links para pular blocos (eMAG): aparecem quando recebem o foco pelo teclado. */
+.pular-links{position:absolute;left:0;top:0;z-index:100}
+.pular-links a{position:absolute;left:-9999px;top:8px;background:#14213F;color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;text-decoration:none;white-space:nowrap;border:2px solid #fff;box-shadow:0 0 0 3px #14213F}
+.pular-links a:focus{left:8px}
+.pular-links kbd,.pa-atalhos kbd,.pa-dica kbd{font:inherit;font-size:.78em;font-weight:700;border:1px solid currentColor;border-radius:5px;padding:0 6px;margin-left:6px}
+.pa-atalhos kbd,.pa-dica kbd{margin-left:0}
+
+/* Botão com o símbolo de acessibilidade, em destaque no topo (Lei Brasileira de Inclusão, art. 63, §1º). */
+.btn-acess{display:flex;align-items:center;gap:8px;font:inherit;font-weight:600;font-size:.92rem;border:2px solid var(--navy);background:#fff;color:var(--navy);border-radius:999px;padding:8px 16px 8px 10px;cursor:pointer;min-height:44px;flex:none}
+.btn-acess svg{width:28px;height:28px;flex:none}
+.btn-acess:hover,.btn-acess[aria-expanded="true"]{background:var(--navy);color:#fff}
+.topo .faixa .menu{margin-right:0}
+@media (max-width:960px){.btn-acess{margin-left:auto}.btn-acess+.btn-carrinho{margin-left:0}}
+@media (max-width:640px){.btn-acess span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.btn-acess{padding:6px;width:44px;justify-content:center}}
+
+/* Painel */
+.painel-acess{position:fixed;top:76px;right:16px;z-index:60;width:min(380px,calc(100vw - 24px));max-height:calc(100vh - 92px);display:flex;flex-direction:column;background:#fff;color:#14213F;border-radius:20px;box-shadow:0 20px 60px rgba(20,33,63,.28),0 0 0 1px #EDE2D9}
+.painel-acess[hidden]{display:none}
+.pa-topo{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px 10px}
+.pa-topo h2{font-size:1.25rem;letter-spacing:-.02em}
+.pa-topo h2:focus{outline:none}
+.pa-topo .fechar{width:44px;height:44px;flex:none}
+.pa-corpo{overflow:auto;padding:0 18px 18px;display:grid;gap:18px}
+.pa-corpo h3{font-family:var(--f-body);font-size:.85rem;font-weight:700;letter-spacing:.02em;text-transform:none;color:#5F6478;margin-bottom:8px;line-height:1.3}
+.pa-fonte{display:flex;align-items:center;gap:10px}
+.pa-fonte output{flex:1;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.pa-btn{font:inherit;font-weight:800;font-size:1.1rem;min-width:56px;min-height:48px;border-radius:14px;border:2px solid var(--navy);background:#fff;color:var(--navy);cursor:pointer}
+.pa-btn:hover:not(:disabled){background:var(--navy);color:#fff}
+.pa-btn:disabled{opacity:.45;cursor:not-allowed}
+.pa-lista{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.pa-opcao{position:relative;display:grid;gap:2px;width:100%;text-align:left;font:inherit;background:#F6EFE9;color:var(--navy);border:2px solid transparent;border-radius:14px;padding:10px 64px 10px 14px;min-height:48px;cursor:pointer}
+.pa-opcao:hover{border-color:var(--navy)}
+.pa-nome{font-weight:700}
+.pa-dica{font-size:.84rem;color:#5F6478;line-height:1.4}
+.pa-chave{position:absolute;right:14px;top:50%;translate:0 -50%;width:40px;height:24px;border-radius:999px;background:#C9CCD8;border:2px solid #5F6478}
+.pa-chave::after{content:"";position:absolute;top:1px;left:1px;width:18px;height:18px;border-radius:50%;background:#fff;border:2px solid #5F6478;transition:translate .15s}
+.pa-opcao[aria-pressed="true"]{border-color:var(--navy);background:#fff}
+.pa-opcao[aria-pressed="true"] .pa-chave{background:var(--navy);border-color:var(--navy)}
+.pa-opcao[aria-pressed="true"] .pa-chave::after{translate:16px 0;border-color:var(--navy)}
+.pa-atalhos{display:grid;gap:6px;margin:0}
+.pa-atalhos div{display:flex;gap:10px;align-items:baseline}
+.pa-atalhos dt{flex:none;min-width:92px;font-weight:600}
+.pa-atalhos dd{margin:0;color:#3A3F55;font-size:.92rem}
+.pa-rodape{display:flex;flex-wrap:wrap;gap:10px}
+.pa-rodape .btn{min-height:44px}
+@media (max-width:640px){.painel-acess{top:auto;bottom:0;right:0;left:0;width:auto;border-radius:20px 20px 0 0;max-height:88vh}}
+
+/* Texto maior: o site usa rem, então basta mudar a base. */
+html.a11y-escala{font-size:calc(100% * var(--a11y-escala,1))}
+html.a11y-escala body{font-size:1rem}
+
+/* Espaçamento do texto (WCAG 1.4.12) */
+html.a11y-espaco body,html.a11y-espaco p,html.a11y-espaco li,html.a11y-espaco dd,html.a11y-espaco td,html.a11y-espaco label,html.a11y-espaco input,html.a11y-espaco button,html.a11y-espaco summary{line-height:1.8!important;letter-spacing:.12em!important;word-spacing:.16em!important}
+html.a11y-espaco h1,html.a11y-espaco h2,html.a11y-espaco h3{line-height:1.3!important;letter-spacing:.04em!important;word-spacing:.16em!important}
+html.a11y-espaco p{margin-bottom:.6em}
+
+/* Links destacados */
+html.a11y-links a{text-decoration:underline!important;text-decoration-thickness:2px!important;text-underline-offset:4px!important;font-weight:700}
+
+/* Fonte de leitura fácil */
+html.a11y-legivel,html.a11y-legivel *{font-family:Verdana,Tahoma,"Segoe UI",Arial,sans-serif!important}
+
+/* Sem animações */
+html.a11y-parar *,html.a11y-parar *::before,html.a11y-parar *::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+
+/* Alto contraste: fundo preto, texto branco, links amarelos, botões em amarelo (padrão do gov.br). */
+html.a11y-contraste{color-scheme:dark}
+html.a11y-contraste body,html.a11y-contraste body *:not(img):not(svg):not(path):not(circle):not(video){background-color:#000!important;color:#fff!important;border-color:#fff!important;box-shadow:none!important;text-shadow:none!important}
+html.a11y-contraste a,html.a11y-contraste a *,html.a11y-contraste .link{color:#FFE600!important;text-decoration:underline!important}
+html.a11y-contraste a:hover,html.a11y-contraste .link:hover{color:#fff!important}
+html.a11y-contraste .btn.primario,html.a11y-contraste .btn.dourado,html.a11y-contraste .btn-carrinho,html.a11y-contraste .mais,html.a11y-contraste button.btn.primario *{background-color:#FFE600!important;color:#000!important;border:2px solid #FFE600!important}
+html.a11y-contraste .btn,html.a11y-contraste .btn-acess,html.a11y-contraste .chips button,html.a11y-contraste .fechar,html.a11y-contraste .pa-btn,html.a11y-contraste .pa-opcao,html.a11y-contraste input,html.a11y-contraste select,html.a11y-contraste textarea,html.a11y-contraste .cartao,html.a11y-contraste .area,html.a11y-contraste .duvidas details,html.a11y-contraste .painel-acess,html.a11y-contraste .gaveta-painel,html.a11y-contraste .janela-caixa,html.a11y-contraste .aviso-cookies,html.a11y-contraste .tag,html.a11y-contraste .menu{border:2px solid #fff!important}
+html.a11y-contraste .btn-carrinho b,html.a11y-contraste .btn-carrinho b *{background-color:#000!important;color:#FFE600!important}
+html.a11y-contraste .chips button[aria-pressed="true"],html.a11y-contraste .pa-opcao[aria-pressed="true"],html.a11y-contraste .pacote-cli[aria-pressed="true"],html.a11y-contraste .cal-grade button[aria-pressed="true"],html.a11y-contraste .horas button[aria-pressed="true"]{background-color:#FFE600!important;color:#000!important;border-color:#FFE600!important}
+html.a11y-contraste .chips button[aria-pressed="true"] *,html.a11y-contraste .pa-opcao[aria-pressed="true"] .pa-nome,html.a11y-contraste .pa-opcao[aria-pressed="true"] .pa-dica{color:#000!important;background-color:transparent!important}
+html.a11y-contraste .pa-chave,html.a11y-contraste .pa-chave::after{border:2px solid #fff!important}
+html.a11y-contraste .pa-opcao[aria-pressed="true"] .pa-chave{background-color:#FFE600!important}
+html.a11y-contraste .zap{background-color:#000!important;border:3px solid #FFE600!important;color:#FFE600!important}
+html.a11y-contraste .msg.erro,html.a11y-contraste .msg.ok{border:2px solid #fff!important}
+html.a11y-contraste .pular-links a{background-color:#FFE600!important;color:#000!important}
+html.a11y-contraste :focus-visible{outline:4px solid #FFE600!important;outline-offset:3px!important}
+html.a11y-contraste img{filter:grayscale(1) contrast(1.15)}
+html.a11y-contraste .marca img,html.a11y-contraste .logo-rodape{filter:brightness(0) invert(1)}
+html.a11y-contraste .hero .foto{filter:grayscale(1) contrast(1.15)}
+html.a11y-contraste .btn-carrinho span,html.a11y-contraste .btn.primario *{background-color:transparent!important;color:#000!important}
+
+@media (forced-colors:active){.pa-chave,.pa-chave::after{forced-color-adjust:none}}

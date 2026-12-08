@@ -26,6 +26,7 @@ export const SITE_PADRAO = {
   areasOcultas: [], pacotesOcultos: [],
   antecedenciaHoras: 12, diasAgenda: 30, reservaMinutos: 30, intervaloMinDias: 25, passoMinutos: 30,
   agendamentoOnline: false, // desligado: a cliente agenda pelo WhatsApp
+  vlibras: true, // tradutor de Libras (VLibras, Governo Federal) no painel de acessibilidade; só carrega se a visitante pedir
   avulsaAPartirDe: 39.9, // "Sessão avulsa a partir de R$ 39,90" no site (pedido da gerência, 07/12/2026); 0 = menor preço das áreas
   // Dados legais (rodapé, termos e política de privacidade). Só o Lucas tem: ficam editáveis em Configurações > Site.
   responsavelTecnico: '', // ex.: "Dra. Fulana de Tal, Biomédica, CRBM-DF 0000"
@@ -58,7 +59,7 @@ export function codigoVerificacao(v) {
 }
 // Versão das políticas do site (termos, privacidade, cancelamento, cookies). Mude ao alterar os textos:
 // cada compra e cada consentimento guardam a versão que a cliente aceitou.
-export const VERSAO_POLITICAS = '2026-12-05';
+export const VERSAO_POLITICAS = '2026-12-08';
 export const IDADE_MINIMA = 18;
 export const TIPOS_PEDIDO_DIREITO = {
   arrependimento: 'Desistir da compra (até 7 dias)',
@@ -239,6 +240,7 @@ export default async function rotasSite(app, ctx) {
       avulsaAPartirDe: +s.avulsaAPartirDe > 0 ? +s.avulsaAPartirDe : (areasVisiveis().length ? Math.min(...areasVisiveis().map((a) => +a.preco)) : 0),
       pagamentoOnline: !!(await segredos.ler('mp_token')),
       agendamentoOnline: s.agendamentoOnline === true,
+      vlibras: s.vlibras !== false,
       cupons: s.ativo !== false && !!(await ctx.cupons?.temAtivo()),
       diasAgenda: +s.diasAgenda || 30,
       reservaMinutos: +s.reservaMinutos || 30,

@@ -17,6 +17,7 @@ const PAGINAS = {
   '/termos': { titulo: (n) => `Termos de uso e compra · ${n}`, desc: 'Regras de uso do site, compra, agendamento, remarcação e resultados das sessões compradas pelo site.' },
   '/cancelamento': { titulo: (n) => `Cancelamento e reembolso · ${n}`, desc: 'Direito de arrependimento em 7 dias, cancelamento de pacotes, prazos e formas de reembolso.' },
   '/privacidade': { titulo: (n) => `Política de privacidade · ${n}`, desc: 'Como a clínica trata os seus dados pessoais, conforme a LGPD, e como exercer os seus direitos.' },
+  '/acessibilidade': { titulo: (n) => `Declaração de acessibilidade · ${n}`, desc: 'Recursos de acessibilidade do site (alto contraste, tamanho do texto, atalhos, Libras), padrões seguidos e como pedir ajuda.' },
   '/cookies': { titulo: (n) => `Política de cookies · ${n}`, desc: 'Quais cookies o site usa e como mudar as suas preferências.' },
 };
 // Áreas que não devem aparecer no Google (recebem o cabeçalho X-Robots-Tag: noindex).
@@ -39,7 +40,7 @@ export default async function rotasPaginas(app, ctx) {
   const versao = (arq) => { try { return crypto.createHash('sha1').update(fs.readFileSync(path.join(ROOT, 'public', arq))).digest('hex').slice(0, 10); } catch { return INICIO; } };
   // fontes.css vai direto no HTML (é pequeno): o navegador já sabe quais fontes baixar sem esperar outro arquivo.
   const fontesCss = (() => { try { return fs.readFileSync(path.join(ROOT, 'public', 'css', 'fontes.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, ''); } catch { return ''; } })();
-  const modeloV = ['css/site.css', 'js/site.js'].reduce((h, arq) => h.replace(`"/${arq}"`, `"/${arq}?v=${versao(arq)}"`), modelo)
+  const modeloV = ['css/site.css', 'css/acessibilidade.css', 'js/site.js', 'js/acessibilidade.js'].reduce((h, arq) => h.replace(`"/${arq}"`, `"/${arq}?v=${versao(arq)}"`), modelo)
     .replace('<link rel="stylesheet" href="/css/fontes.css">', fontesCss ? `<style>${fontesCss}</style>` : '<link rel="stylesheet" href="/css/fontes.css">');
   // Fontes usadas no topo da página: baixadas logo no início para o texto não "pular" quando elas chegam.
   const PRELOAD_FONTES = ['montserrat', 'inter']
@@ -164,6 +165,7 @@ export default async function rotasPaginas(app, ctx) {
   app.get('/privacidade', (req, reply) => pagina(req, reply, '/privacidade'));
   app.get('/cancelamento', (req, reply) => pagina(req, reply, '/cancelamento'));
   app.get('/cookies', (req, reply) => pagina(req, reply, '/cookies'));
+  app.get('/acessibilidade', (req, reply) => pagina(req, reply, '/acessibilidade'));
   app.get('/pedido/:token', (req, reply) => pagina(req, reply, '/pedido'));
 
   app.get('/robots.txt', (req, reply) => reply.type('text/plain; charset=utf-8').send(
