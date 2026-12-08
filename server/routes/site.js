@@ -16,6 +16,7 @@ import { urlBase } from './integracoes.js';
 import { livresNoDia, agoraLocal, somarDias, horariosClinica, ABERTO, OCUPA } from '../agenda.js';
 import { montarMissao } from './missoes.js';
 import { criarTrava, ERRO_GENERICO } from '../cupons.js';
+import { situacao as situacaoInad } from '../inadimplencia.js';
 
 export const SITE_PADRAO = {
   ativo: true,
@@ -682,6 +683,13 @@ export default async function rotasSite(app, ctx) {
     return umPorVez(async () => {
       const p = await store.obter('pacotes', pacoteId);
       if (!p || p.clienteId !== clienteId || p.status === 'cancelado') return { erro: 'Pacote não encontrado.', codigo: 404 };
+      // Contrato suspenso por inadimplência no cartão recorrente (cláusula 11.3): só a clínica agenda.
+      if (p.vendaId) {
+        const v = await store.obter('vendas', p.vendaId);
+        if (v && situacaoInad({ id: p.vendaId, ...v }, await listarPor('pagamentos', 'vendaId', p.vendaId), agoraLocal().data, store.config()).suspensa) {
+          return { erro: 'Para marcar esta sessão, fale com a clínica pelo WhatsApp.', codigo: 409 };
+        }
+      }
       const { pacotes } = await resumoCliente(clienteId);
       const info = pacotes.find((x) => x.id === pacoteId);
       if (!info || info.disponiveis <= 0) return { erro: 'Todas as sessões deste pacote já estão marcadas ou feitas.', codigo: 409 };

@@ -150,6 +150,12 @@ export function protegerEscrita(col, novo, antigo, papel, config, parcial) {
     }
     if (!parcial && antigo) for (const k of CAMPOS_SAUDE) if (k in antigo) out[k] = antigo[k];
   }
+  // Notificações e rescisão por inadimplência são prova: só as rotas de /api/vendas/:id/inadimplencia gravam
+  // (a administração pode corrigir). Sem isso, alguém da equipe poderia inventar uma notificação com prazo vencido.
+  if (col === 'vendas' && papel !== 'admin') {
+    for (const k of Object.keys(out)) if (k.split('.')[0] === 'inadimplencia') delete out[k];
+    if (!parcial && antigo && 'inadimplencia' in antigo) out.inadimplencia = antigo.inadimplencia;
+  }
   return out;
 }
 
