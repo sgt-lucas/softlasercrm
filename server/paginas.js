@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ROOT } from './config.js';
 import crypto from 'node:crypto';
+import { PAGINAS_CONTEUDO, llmsTxt } from './conteudo.js';
 import { SITE_PADRAO, VERSAO_POLITICAS, bairroDoSite, codigoVerificacao } from './routes/site.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -24,6 +25,7 @@ const PAGINAS = {
 export const NAO_INDEXAR = ['/sistema', '/entrar', '/assinar/', '/resumo/', '/pedido/', '/api/'];
 // Destas, o robots.txt bloqueia só a API e os links com código (o Google precisa abrir /sistema e /entrar
 // para ler o "noindex"; se o robots.txt bloquear, ele pode listar o endereço sem descrição).
+for (const [k, v] of Object.entries(PAGINAS_CONTEUDO)) PAGINAS[k] = v;
 const BLOQUEAR_ROBOS = ['/api/', '/assinar/', '/resumo/', '/pedido/'];
 const DIAS_LD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DIAS_PT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
@@ -149,6 +151,7 @@ export default async function rotasPaginas(app, ctx) {
       inicio ? '<link rel="preload" as="image" href="/marca/foto-pernas.webp" media="(min-width: 861px)" fetchpriority="high">' : '',
       inicio ? '<link rel="preload" as="image" href="/marca/foto-pernas-600.webp" media="(max-width: 860px)" fetchpriority="high">' : '',
       inicio && d ? `<script type="application/ld+json">${jsonSeguro(dadosEstruturados(url, d, s, nome, desc))}</script>` : '',
+      PAGINAS_CONTEUDO[caminho]?.estruturado ? `<script type="application/ld+json">${jsonSeguro({ '@context': 'https://schema.org', ...PAGINAS_CONTEUDO[caminho].estruturado() })}</script>` : '',
     ].filter(Boolean).join('\n');
     let html = modeloV
       .replace(/<title>[\s\S]*?<\/title>\n/, '')
@@ -156,6 +159,8 @@ export default async function rotasPaginas(app, ctx) {
       .replace(/<meta property="og:image"[^>]*>\n/, '')
       .replace('<!--CABECALHO-->', cab);
     if (d) html = html.replace('<script src="/js/site.js', `<script type="application/json" id="dadosSite">${jsonSeguro(d)}</script>\n<script src="/js/site.js`);
+    const cont = PAGINAS_CONTEUDO[caminho];
+    if (cont && d) html = html.replace('<body>', '<body data-conteudo="1">').replace('<div class="carregando">Carregando…</div>', cont.corpo(d));
     if (inicio && d && d.ativo) html = html.replace('<div class="carregando">Carregando…</div>', conteudoInicial(d));
     return reply.code(status).type('text/html; charset=utf-8').send(html);
   }
@@ -166,10 +171,16 @@ export default async function rotasPaginas(app, ctx) {
   app.get('/cancelamento', (req, reply) => pagina(req, reply, '/cancelamento'));
   app.get('/cookies', (req, reply) => pagina(req, reply, '/cookies'));
   app.get('/acessibilidade', (req, reply) => pagina(req, reply, '/acessibilidade'));
+  for (const k of Object.keys(PAGINAS_CONTEUDO)) app.get(k, (req, reply) => pagina(req, reply, k));
+  app.get('/llms.txt', async (req, reply) => {
+    let d = null; try { d = await ctx.site?.dadosPublicos?.(); } catch { d = null; }
+    if (!d) return reply.code(404).type('text/plain').send('');
+    return reply.type('text/plain; charset=utf-8').send(llmsTxt(d, base(req)));
+  });
   app.get('/pedido/:token', (req, reply) => pagina(req, reply, '/pedido'));
 
   app.get('/robots.txt', (req, reply) => reply.type('text/plain; charset=utf-8').send(
-    `User-agent: *\nAllow: /\n${BLOQUEAR_ROBOS.map((p) => `Disallow: ${p}`).join('\n')}\n\nSitemap: ${base(req)}/sitemap.xml\n`,
+    `User-agent: *\nAllow: /\n${BLOQUEAR_ROBOS.map((p) => `Disallow: ${p}`).join('\n')}\n\n# Robôs de busca e de IA liberados de propósito: o site quer ser lido e citado com os dados certos.\n${['Googlebot', 'Bingbot', 'GPTBot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'Claude-SearchBot', 'PerplexityBot', 'Google-Extended', 'Applebot'].map((b) => `User-agent: ${b}\nAllow: /\n${BLOQUEAR_ROBOS.map((p) => `Disallow: ${p}`).join('\n')}\n`).join('\n')}\nSitemap: ${base(req)}/sitemap.xml\n`,
   ));
 
   app.get('/sitemap.xml', (req, reply) => {
