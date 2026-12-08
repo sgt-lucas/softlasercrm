@@ -657,7 +657,7 @@ function viewPromocoes() {
     <p class="muted" style="margin:0 0 10px">${pg.ativo && pg.pct > 0 ? `No site aparece: <b>“Leve ${pg.minPacotes} ou mais pacotes de ${pg.minSessoes} sessões e ganhe ${pctTxt(pg.pct)} de desconto”</b>. O desconto entra sozinho no carrinho, nos pacotes da tabela (os pacotes promocionais já têm preço especial).` : "Quando ligado, o site mostra o desconto para quem compra mais de um pacote de 10 sessões e aplica sozinho no carrinho."}</p>
     ${r.podeGerir ? `<button class="btn" data-act="promoProg">${pg.ativo ? "Alterar" : "Ligar desconto progressivo"}</button>` : ""}</div>
   <div class="card" style="margin-bottom:14px"><div class="card-head"><h2>Pacotes promocionais</h2><span>${ls.length}</span></div>
-    <div class="row" style="margin-bottom:10px"><p class="muted grow" style="margin:0">Combos com mais de um pacote para datas especiais (Black Friday, fim de ano, Dia das Mães…). Aparecem no topo dos pacotes do site só dentro do período.</p>
+    <div class="row" style="margin-bottom:10px"><p class="muted grow" style="margin:0">Pacotes com preço especial, de um ou mais pacotes da tabela (combos), para datas especiais (Black Friday, fim de ano, Dia das Mães…). Aparecem na seção “Promoções” do site só dentro do período. Para deixar um pacote da tabela sempre em promoção, marque “Pacote promocional” em Configurações > Catálogo.</p>
       <input type="search" id="promoQ" placeholder="Buscar promoção" value="${esc(S.promoQ || "")}" style="max-width:200px">${r.podeGerir ? `<button class="btn primary" data-act="promoNovo">Novo pacote promocional</button>` : ""}</div>
     ${vis.length ? `<div class="tbl-wrap"><table><thead><tr><th>Promoção</th><th>Pacotes</th><th class="num">Preço</th><th>Período</th><th>Situação</th></tr></thead><tbody>
       ${vis.map((c) => { const [st, cls] = situacaoCombo(c);
@@ -695,7 +695,7 @@ function comboModal(c) {
       ${fld("cb_selo", "Selo (opcional)", `<input type="text" id="cb_selo" name="selo" value="${esc(c.selo || "")}" maxlength="30" placeholder="ex.: Black Friday">`)}
     </div>
     ${fld("cb_desc", "Frase curta (opcional)", `<input type="text" id="cb_desc" name="descricao" value="${esc(c.descricao || "")}" maxlength="200" placeholder="ex.: Axilas + virilha com o melhor preço do ano">`)}
-    <div class="field"><span class="flabel">Pacotes do combo * (pelo menos 2)</span><input type="search" id="cb_busca" placeholder="Buscar pacote" style="margin-bottom:6px">
+    <div class="field"><span class="flabel">Pacotes da promoção * (1 pacote com preço especial, ou 2 ou mais formando um combo)</span><input type="search" id="cb_busca" placeholder="Buscar pacote" style="margin-bottom:6px">
       <div class="cb-lista" style="max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px">${mods.map((m) => `<label class="cb-it" data-nome="${esc((m.nome || "").toLowerCase())}" style="display:flex;gap:8px;align-items:center;padding:3px 0"><input type="checkbox" name="itens" value="${esc(m.id)}" ${(c.itens || []).includes(m.id) ? "checked" : ""}> <span class="grow">${esc(m.nome)}</span><small class="muted">${BRL(m.precoVista)}</small></label>`).join("") || `<span class="muted">Cadastre os pacotes em Configurações → Catálogo.</span>`}</div></div>
     <div class="fgrid">
       ${fld("cb_v", "Preço à vista (R$) *", `<input type="number" id="cb_v" name="precoVista" value="${esc(c.precoVista ?? "")}" min="1" step="0.01" required>`)}

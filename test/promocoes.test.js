@@ -60,7 +60,8 @@ test('cálculo do progressivo e validação', () => {
   const r = aplicarProgressivo(prog, [...itens, { tipo: 'pacote', sessoes: 10, valor: 600 }]);
   assert.equal(r.desconto, 150); assert.equal(r.itens[0].valor, 810); assert.equal(r.itens[0].valorTabela, 900); assert.equal(r.itens[1].valor, 350);
   assert.ok(limparProgressivo({ ativo: true, pct: 80 }).erro);
-  assert.ok(limparCombo({ nome: 'Combo', itens: ['pm1'], precoVista: 100 }, CONFIG.pacotesModelo).erro, 'combo com 1 pacote');
+  assert.ok(!limparCombo({ nome: 'Combo', itens: ['pm1'], precoVista: 100 }, CONFIG.pacotesModelo).erro, 'promoção com 1 pacote é aceita');
+  assert.ok(limparCombo({ nome: 'Combo', itens: [], precoVista: 100 }, CONFIG.pacotesModelo).erro, 'promoção sem pacote');
 });
 
 test('catálogo público: "a partir de 39,90", vitalício fora do site, progressivo e combo só quando ligados', async () => {

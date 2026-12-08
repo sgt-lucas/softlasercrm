@@ -39,7 +39,7 @@ export function limparCombo(b = {}, pacotesTabela = []) {
   if (nome.length < 3) return { erro: 'Dê um nome ao pacote promocional (ex.: Combo Black Friday).' };
   const ids = new Set(pacotesTabela.map((m) => m.id));
   const itens = [...new Set((Array.isArray(b.itens) ? b.itens : []).map(String))].filter((id) => ids.has(id)).slice(0, 10);
-  if (itens.length < 2) return { erro: 'Escolha pelo menos 2 pacotes da tabela para o combo.' };
+  if (itens.length < 1) return { erro: 'Escolha pelo menos 1 pacote da tabela para a promoção.' };
   const precoVista = dinheiro(b.precoVista);
   if (!(precoVista >= 1)) return { erro: 'Informe o preço à vista do combo.' };
   const precoPrazo = dinheiro(b.precoPrazo) || precoVista;
