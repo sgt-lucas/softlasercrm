@@ -23,23 +23,32 @@ test('atualizado: 2% de multa + 1% ao mês por dia de atraso', () => {
   assert.equal(atualizado(200, '2026-01-10', '2026-01-25'), 205); // 15 dias: 4 + 1
 });
 
+const CT = { contrato: { status: 'assinado', texto: '... 11.5. RESCISÃO POR INADIMPLEMENTO. Não regularizado ...' } };
 const pg = (id, venc, extra = {}) => ({ id, vendaId: 'v1', valor: 100, status: 'pendente', vencimento: venc, formaPrevista: 'recorrente', ...extra });
 
 test('situacao: só conta parcelas do recorrente, vencidas e em aberto; suspende a partir de 4', () => {
-  const v = { id: 'v1' };
+  const v = { id: 'v1', ...CT };
   const pags = [pg('a', mes(-4)), pg('b', mes(-3)), pg('c', mes(-2)), pg('d', dia(5)), pg('e', mes(-1), { formaPrevista: 'pix' }), pg('f', mes(-5), { status: 'pago' })];
   let s = situacao(v, pags, hoje);
   assert.equal(s.qtd, 3); assert.equal(s.suspensa, false);
   s = situacao(v, [...pags, pg('g', mes(-1))], hoje);
   assert.equal(s.qtd, 4); assert.equal(s.suspensa, true); assert.equal(s.valor, 400);
   assert.equal(s.podeRescindir, false, 'sem notificação não rescinde');
-  assert.equal(situacao({ id: 'v1', status: 'cancelada' }, [...pags, pg('g', mes(-1))], hoje).suspensa, false);
+  assert.equal(situacao({ id: 'v1', status: 'cancelada', ...CT }, [...pags, pg('g', mes(-1))], hoje).suspensa, false);
   assert.equal(situacao(v, [...pags, pg('g', mes(-1))], hoje, { inadParcelas: 5 }).suspensa, false);
+});
+
+test('situacao: não retroativa: contrato antigo, migrado ou sem assinatura nunca é suspenso', () => {
+  const pags = [pg('a', mes(-4)), pg('b', mes(-3)), pg('c', mes(-2)), pg('g', mes(-1))];
+  assert.equal(situacao({ id: 'v1', contrato: { status: 'assinado', texto: 'contrato antigo sem a cláusula' } }, pags, hoje).suspensa, false);
+  assert.equal(situacao({ id: 'v1', contrato: { status: 'pendente' } }, pags, hoje).suspensa, false);
+  assert.equal(situacao({ id: 'v1', contrato: { status: 'assinado', migrado: true } }, pags, hoje).suspensa, false);
+  assert.equal(situacao({ id: 'v1', ...CT }, pags, hoje).suspensa, true);
 });
 
 test('situacao: rescisão só depois do prazo de uma notificação desta inadimplência', () => {
   const pags = [pg('a', mes(-4)), pg('b', mes(-3)), pg('c', mes(-2)), pg('g', mes(-1))];
-  const com = (em, prazoAte) => ({ id: 'v1', inadimplencia: { notificacoes: [{ em: `${em}T12:00:00Z`, prazoAte }] } });
+  const com = (em, prazoAte) => ({ id: 'v1', ...CT, inadimplencia: { notificacoes: [{ em: `${em}T12:00:00Z`, prazoAte }] } });
   assert.equal(situacao(com(dia(-3), dia(12)), pags, hoje).podeRescindir, false, 'dentro do prazo');
   assert.equal(situacao(com(dia(-20), dia(-5)), pags, hoje).podeRescindir, true, 'prazo vencido');
   assert.equal(situacao(com(mes(-6), mes(-5)), pags, hoje).notificacao, null, 'notificação antiga, de antes desta inadimplência, não vale');
@@ -97,7 +106,7 @@ before(async () => {
   }
   assert.equal((await req('PUT', '/api/admin/mercadopago', admin, { token: TOKEN })).statusCode, 200);
   await req('PUT', '/api/dados/clientes/c1', admin, { nome: 'Joana Silva', tel: '61999990000', cpf: '529.982.247-25', nasc: '1990-05-01' });
-  await req('PUT', '/api/dados/vendas/v1', admin, { clienteId: 'c1', total: 1000, canal: 'mercadopago', recorrente: { id: 'pre-9', status: 'authorized' } });
+  await req('PUT', '/api/dados/vendas/v1', admin, { clienteId: 'c1', total: 1000, canal: 'mercadopago', recorrente: { id: 'pre-9', status: 'authorized' }, ...CT });
   await req('PUT', '/api/dados/pacotes/k1', admin, { clienteId: 'c1', vendaId: 'v1', nome: 'Axilas', valor: 1000, sessoes: 10, areas: [] });
   await req('PUT', '/api/dados/agendamentos/a1', admin, { clienteId: 'c1', pacoteId: 'k1', data: mes(-5), hora: '10:00', status: 'realizado' });
   await req('PUT', '/api/dados/agendamentos/a2', admin, { clienteId: 'c1', pacoteId: 'k1', data: dia(10), hora: '10:00', status: 'agendado' });
@@ -179,6 +188,14 @@ test('rescindir: cancela recorrência, parcelas, pacote e sessões futuras e ger
   const cob = await get('pagamentos', r.json().rescisao.cobrancaId);
   assert.equal(cob.valor, 90); assert.equal(cob.status, 'pendente'); assert.equal(cob.acertoRescisao, true);
   assert.equal((await req('POST', '/api/vendas/v1/inadimplencia/rescindir', gerente, {})).statusCode, 409, 'não rescinde duas vezes');
+});
+
+test('notificar: venda com contrato antigo (sem a cláusula) é recusada', async () => {
+  await req('PUT', '/api/dados/vendas/v4', admin, { clienteId: 'c1', total: 400, contrato: { status: 'assinado', texto: 'modelo antigo' } });
+  for (let i = 1; i <= 4; i++) await req('PUT', `/api/dados/pagamentos/q${i}`, admin, { clienteId: 'c1', vendaId: 'v4', valor: 100, status: 'pendente', vencimento: mes(-i), formaPrevista: 'recorrente' });
+  const r = await req('POST', '/api/vendas/v4/inadimplencia/notificar', admin, {});
+  assert.equal(r.statusCode, 409);
+  assert.match(r.json().erro, /só vale para contratos novos/);
 });
 
 test('prévia: mostra a situação e o acerto; perfil sem cobranças não vê', async () => {

@@ -154,6 +154,90 @@ X) Seguir sempre as recomendações da Clínica após a aplicação do laser.
 19. Fica eleito o Foro Central da Comarca de Brasília-DF para resolução de qualquer questão oriunda deste contrato nº {numero}.
 
 Brasília, {dataExtenso}.`;
+/* Modelo padrão até 08/12/2026 (sem as cláusulas 11.1 a 11.9). Usado só para exibir/imprimir contratos já assinados
+   que não guardaram o próprio texto (ex.: migrados): o contrato novo nunca é aplicado a eles. */
+const CONTRATO_ANTERIOR=`CONTRATO DE PRESTAÇÃO DE SERVIÇOS – SOFT LASER CLINIC
+Contrato nº {numero}
+
+CONTRATANTE:
+NOME: {cliente}
+CPF/RNE: {cpf}
+Data Nascimento: {nascimento}
+Sexo: {sexo}
+Residente à {endereco}
+Telefone Celular: {celular}
+Telefone Fixo: {telFixo}
+E-mail: {email}
+
+CONTRATADO
+Razão Social: {razaoSocial}
+CNPJ: {cnpj}
+Endereço: {enderecoClinica}, doravante denominada Soft Laser Clinic.
+Telefone: {telefoneClinica}
+
+As partes qualificadas acima, de comum acordo, têm entre si certo e ajustado o presente contrato de prestação de serviços de depilação a laser, que será regido pelas cláusulas e condições adiante descritas: A SOFT LASER CLINIC é empresa especializada em depilação a laser, atuante no segmento da estética e beleza, que conta com uma equipe qualificada, formada por profissionais experientes na realização de procedimentos estéticos de depilação à laser com a utilização de modernos equipamentos.
+
+Informações Básicas:
+I) o número de sessões pode variar de pessoa para pessoa;
+II) Distúrbio hormonal, fatores genéticos, cor da pele, cor do pelo, espessura do pelo, podem influenciar no número de sessões, bem como na eliminação parcial ou completa dos pelos para a região contratada.
+III) esse tratamento é ineficaz para pelos brancos, ruivos, loiros e/ou muito finos.
+
+Contrato nº: {numero} Data: {data}, DO TRATAMENTO CONTRATADO.
+
+Código da Venda: {numero}
+Data do Contrato: {data}
+
+Itens da Venda (descrição — quantidade)
+{itens}
+
+Status da Venda: {statusVenda}
+Número de Parcelas: {numParcelas}
+Forma de pagamento principal (vencimento — forma de pagamento — valor)
+{parcelas}
+
+01. O presente contrato tem por OBJETO a prestação de serviços de depilação a laser pela SOFT LASER CLINIC diretamente a(o) Contratante.
+02. A(o) Contratante obriga-se a:
+I) Agendar as sessões previamente.
+II) Comparecer às sessões no horário agendado.
+III) Respeitar o intervalo entre uma sessão e outra, que ocorrerão entre 45 a 60 dias, de acordo com a área escolhida no tratamento, devendo o prazo ser ajustado e validado pelo profissional da unidade.
+IV) Efetuar o pagamento do preço pontualmente e nas condições ajustadas.
+03. A SOFT LASER CLINIC compromete-se a prestar o serviço contratado pela(o) Contratante com profissionalismo, dedicação e respeito.
+03.1. Ao término das 10 sessões (tratamento), a SOFT LASER CLINIC, após análise, poderá realizar mais 03 sessões com o objetivo de melhorar o resultado, na forma de retoque, com o conhecimento e autorização do Cliente dos valores que serão acrescidos a cada nova sessão.
+03.2. As sessões aqui contratadas NÃO podem ser trocadas ou aplicadas em região do corpo diversa daquela inicialmente contratada, nem cedidas a terceiros.
+04. No caso da(o) Contratante possuir voucher impresso concedendo sessões gratuitas, fica a SOFT LASER CLINIC comprometida a realizar o total de sessões de forma totalmente gratuita.
+05. A SOFT LASER CLINIC obriga-se a executar o número de sessões contratadas pela(o) Contratante.
+06. A depilação a laser será realizada em sessões periódicas, com intervalos definidos pelo profissional responsável, entre 45 e 60 dias, conforme a área a ser tratada.
+07. As sessões devem ser agendadas pela(o) Contratante pessoalmente, por WhatsApp ou telefone, conforme a disponibilidade da agenda da SOFT LASER CLINIC.
+08. Caso a(o) Contratante não possa comparecer a qualquer sessão agendada, deverá comunicar a SOFT LASER CLINIC com no mínimo 24 (vinte e quatro) horas de antecedência.
+09. A falta injustificada da(o) Contratante será computada como parte do tratamento. A reposição só poderá ocorrer mediante pagamento avulso, conforme tabela vigente.
+09.1. Sessões de cortesia devem ser reagendadas conforme a disponibilidade da agenda da SOFT LASER CLINIC.
+10. Este contrato é válido apenas para a cidade de Brasília/DF.
+11. A(o) Contratante obriga-se a pagar à SOFT LASER CLINIC o valor total ajustado, conforme as condições aqui estipuladas. Em caso de inadimplência, a Clínica poderá suspender o atendimento até a regularização.
+12. A(o) Contratante autoriza a SOFT LASER CLINIC a realizar o tratamento estético contratado.
+13. O contrato é pessoal e intransferível. O tratamento não pode ser utilizado por terceiros nem para outras regiões do corpo.
+13.1. Excepcionalmente, mediante solicitação formal e presencial, o tratamento poderá ser cedido a terceiros para execução das sessões remanescentes.
+14. A(o) Contratante poderá rescindir este contrato somente por justa causa e caso não tenha realizado nenhuma sessão, no prazo de 07 (sete) dias após a assinatura. A solicitação deve ser feita presencialmente e por escrito na Clínica.
+14.a. Após a solicitação formal de rescisão, a SOFT LASER CLINIC restituirá os valores pagos no prazo de 30 (trinta) dias.
+14.1. Caso já tenha ocorrido uma ou mais sessões, a(o) Contratante deverá solicitar o cancelamento presencialmente e por escrito.
+14.2. A devolução dos valores será feita em até 30 (trinta) dias da data da solicitação.
+14.3. Não haverá devolução integral dos valores pagos, sendo descontadas as sessões já realizadas.
+15. A(o) Contratante declara-se ciente das seguintes advertências e cuidados:
+I) Não realizar procedimentos que arranquem os pelos pela raiz entre sessões.
+II) Pode ocorrer ardência e irritação na pele após o laser.
+III) Suspender o uso de ácidos na região 07 dias antes e depois de cada sessão.
+IV) Evitar bronzeamento durante todo o tratamento.
+V) Após o laser, aguardar 07 dias para se bronzear; após o bronzeamento, aguardar 30 dias para nova sessão.
+VI) Utilizar protetor solar FPS 30 diariamente.
+VII) Pode surgir crosta escura, principalmente em peles bronzeadas, que tende a desaparecer.
+VIII) Manchas temporárias podem surgir, mas tendem a desaparecer.
+IX) O laser não deve ser aplicado em caso de gravidez — a(o) Contratante deve informar.
+X) Seguir sempre as recomendações da Clínica após a aplicação do laser.
+16. A(o) Contratante obriga-se a informar sobre o uso de qualquer medicamento antes do início do tratamento.
+17. A(o) Contratante declara expressamente que leu e entendeu todas as cláusulas deste contrato, bem como as advertências e cuidados, assumindo total responsabilidade por eventual descumprimento.
+18. Declara ainda que não omitiu informações sobre seu histórico clínico e autoriza a realização dos procedimentos contratados por profissional indicado pela SOFT LASER CLINIC.
+19. Fica eleito o Foro Central da Comarca de Brasília-DF para resolução de qualquer questão oriunda deste contrato nº {numero}.
+
+Brasília, {dataExtenso}.`;
 const TERMO_PADRAO=`TERMO DE CIÊNCIA SOFT LASER CLINIC
 Contrato nº {numero}
 
@@ -266,9 +350,11 @@ const inadSet=()=>memo("inadSet",[S.pags,today()],()=>{const t=today();return ne
    O servidor confere as mesmas regras (server/inadimplencia.js) ao notificar, rescindir e no agendamento pelo site/robô. */
 function inadRegras(){const c=S.config||{};const n=(v,d,a,b)=>{const x=Number(v);return v!==""&&v!=null&&Number.isFinite(x)&&x>=a&&x<=b?x:d};return{parcelas:Math.round(n(c.inadParcelas,4,1,24)),prazoDias:Math.round(n(c.inadPrazoDias,15,1,90)),multaPct:n(c.inadMultaPct,10,0,50)}}
 const ehRec=p=>(p.formaPrevista||p.forma)==="recorrente";
+/* Não retroativa: só vendas cujo contrato assinado traz a cláusula de rescisão por inadimplemento. */
+const temClausulaInad=v=>v?.contrato?.status==="assinado"&&/RESCIS[ÃA]O POR INADIMPLEMENTO/i.test(String(v.contrato.texto||""));
 const inadVendas=()=>memo("inadVendas",[S.pags,S.vendas,S.config,today()],()=>{const t=today();const r=inadRegras();const m=new Map();
   S.pags.forEach(p=>{if(p.vendaId&&p.status==="pendente"&&p.vencimento&&p.vencimento<t&&ehRec(p)){const x=m.get(p.vendaId)||{vendaId:p.vendaId,clienteId:p.clienteId,parcelas:[],valor:0};x.parcelas.push(p);x.valor+=(+p.valor||0);m.set(p.vendaId,x)}});
-  const out=new Map();m.forEach((x,id)=>{const v=venda(id);if(!v||v.status==="cancelada"||x.parcelas.length<r.parcelas)return;x.parcelas.sort((a,b)=>a.vencimento.localeCompare(b.vencimento));
+  const out=new Map();m.forEach((x,id)=>{const v=venda(id);if(!v||v.status==="cancelada"||!temClausulaInad(v)||x.parcelas.length<r.parcelas)return;x.parcelas.sort((a,b)=>a.vencimento.localeCompare(b.vencimento));
     const ns=v.inadimplencia?.notificacoes||[];const u=ns[ns.length-1];const nt=u&&String(u.em).slice(0,10)>=x.parcelas[0].vencimento?u:null;
     out.set(id,{...x,clienteId:v.clienteId||x.clienteId,valor:Math.round(x.valor*100)/100,qtd:x.parcelas.length,notificacao:nt,prazoVencido:!!nt&&t>nt.prazoAte})});return out});
 const vendaSuspensa=id=>id?inadVendas().get(id)||null:null;
@@ -340,7 +426,7 @@ function camposContrato(p){const isV=!!p.itens;const v=isV?(venda(p.id)||p):p;co
     valor:BRL(isV?v.total:v.valor),pagamento:pag,validade:fmtDate(v.validade),data:fmtDate(dataC),
     dataExtenso:parseYmd(today()).toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"})}}
 const preencher=(tpl,map)=>String(tpl).replace(/\{(\w+)\}/g,(m,k)=>k in map?String(map[k]):m);
-function contratoTexto(p){return preencher(S.config.contratoModelo||CONTRATO_PADRAO,camposContrato(p))}
+function contratoTexto(p){const ja=p?.contrato?.status==="assinado";return preencher(S.config.contratoModelo||(ja?CONTRATO_ANTERIOR:CONTRATO_PADRAO),camposContrato(p))}
 function termoTexto(p){return preencher(S.config.termoModelo||TERMO_PADRAO,camposContrato(p))}
 const contas=()=>S.config.contas||[];
 const conta=id=>contas().find(c=>c.id===id);
@@ -1298,7 +1384,7 @@ V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacote
     <div class="card"><div class="card-head"><h2>Modelo do termo de ciência</h2><button class="btn sm ghost" data-act="ctReset" data-k="termoModelo">Restaurar texto padrão</button></div>
       <p style="margin:0 0 8px;color:var(--muted)">Assinado junto com o contrato, com a mesma assinatura. Aceita os mesmos campos do contrato.</p>
       <textarea id="cfgTm" data-cfg="termoModelo" style="min-height:200px;font-size:.85rem">${esc(d.termoModelo||TERMO_PADRAO)}</textarea></div>
-    <div class="card"><h2 style="margin-bottom:8px">Inadimplência no cartão recorrente</h2><p style="margin:0 0 10px;color:var(--muted);max-width:75ch">Venda no recorrente com este número de parcelas vencidas fica <b>suspensa</b> (não agenda pela equipe, site nem robô) e entra na lista de Contas a receber. A rescisão é sempre manual: só depois de notificar a cliente e de passar o prazo. Use os mesmos números da cláusula 11 do contrato, revisada pelo advogado.</p>
+    <div class="card"><h2 style="margin-bottom:8px">Inadimplência no cartão recorrente</h2><p style="margin:0 0 10px;color:var(--muted);max-width:75ch">Venda no recorrente com este número de parcelas vencidas fica <b>suspensa</b> (não agenda pela equipe, site nem robô) e entra na lista de Contas a receber. A rescisão é sempre manual: só depois de notificar a cliente e de passar o prazo. Use os mesmos números da cláusula 11 do contrato, revisada pelo advogado.</p>${d.contratoModelo&&!/RESCIS[ÃA]O POR INADIMPLEMENTO/i.test(d.contratoModelo)?`<div class="note warn" style="margin-bottom:10px">O modelo de contrato acima foi personalizado e não tem as cláusulas 11.1 a 11.9. Sem elas, os contratos novos não entram na suspensão nem na rescisão por inadimplência. Para usar o texto novo, clique em <b>Restaurar texto padrão</b> no modelo de contrato e salve.</div>`:""}
       <div class="fgrid">${fld("cfgInP","Parcelas vencidas para suspender",`<input type="number" id="cfgInP" data-cfg="inadParcelas" min="1" max="24" step="1" value="${esc(d.inadParcelas??4)}">`)}${fld("cfgInD","Prazo da notificação (dias)",`<input type="number" id="cfgInD" data-cfg="inadPrazoDias" min="1" max="90" step="1" value="${esc(d.inadPrazoDias??15)}">`)}${fld("cfgInM","Multa compensatória na rescisão (%)",`<input type="number" id="cfgInM" data-cfg="inadMultaPct" min="0" max="50" step="0.5" value="${esc(d.inadMultaPct??10)}">`)}</div></div>
     <div class="card"><h2 style="margin-bottom:8px">Privacidade dos dados</h2><p style="margin:0;color:var(--muted);max-width:70ch">Os dados das clientes (incluindo anamnese, que é dado de saúde pela LGPD) ficam no banco deste app. Cada pessoa entra com login e senha próprios, e o servidor só entrega a cada função o que ela pode ver (por exemplo, o perfil de vendas não recebe os dados de saúde). Toda alteração fica registrada na aba Segurança.</p></div>`}
   else if(tab==="equipe"){

@@ -30,6 +30,11 @@ export function atualizado(valor, vencimento, hoje) {
   return arred(v * (1 + MULTA_MORA) + v * JUROS_MES * (dias / 30));
 }
 
+// A cláusula não é retroativa: só vale para a venda cujo contrato ASSINADO traz o texto da rescisão
+// por inadimplemento (cláusulas 11.4 e 11.5). Contratos assinados antes, migrados ou ainda sem assinatura ficam de fora.
+export const CLAUSULA_RE = /RESCIS[ÃA]O POR INADIMPLEMENTO/i;
+export const temClausula = (venda) => venda?.contrato?.status === 'assinado' && CLAUSULA_RE.test(String(venda.contrato.texto || ''));
+
 // Situação de uma venda: parcelas recorrentes vencidas, se está suspensa, última notificação e se já pode rescindir.
 export function situacao(venda, pagamentos, hoje, config = {}) {
   const r = regras(config);
@@ -38,7 +43,8 @@ export function situacao(venda, pagamentos, hoje, config = {}) {
     .sort((a, b) => a.vencimento.localeCompare(b.vencimento));
   const valor = arred(vencidas.reduce((s, p) => s + (Number(p.valor) || 0), 0));
   const valorAtualizado = arred(vencidas.reduce((s, p) => s + atualizado(p.valor, p.vencimento, hoje), 0));
-  const ativa = !!venda && venda.status !== 'cancelada';
+  const clausula = temClausula(venda);
+  const ativa = !!venda && venda.status !== 'cancelada' && clausula;
   const suspensa = ativa && vencidas.length >= r.parcelas;
   const notifs = venda?.inadimplencia?.notificacoes || [];
   const ultima = notifs[notifs.length - 1] || null;
@@ -46,7 +52,7 @@ export function situacao(venda, pagamentos, hoje, config = {}) {
   const valida = ultima && vencidas.length && String(ultima.em).slice(0, 10) >= vencidas[0].vencimento ? ultima : null;
   const prazoVencido = !!valida && hoje > valida.prazoAte;
   return {
-    regras: r, vencidas, qtd: vencidas.length, valor, valorAtualizado, suspensa,
+    regras: r, clausula, vencidas, qtd: vencidas.length, valor, valorAtualizado, suspensa,
     notificacao: valida, prazoVencido, podeRescindir: suspensa && prazoVencido,
   };
 }

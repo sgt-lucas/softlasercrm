@@ -48,6 +48,7 @@ export default async function rotasInadimplencia(app, ctx) {
     if (!x) return reply.code(404).send({ erro: 'Venda não encontrada.' });
     const { venda, sit } = x;
     if (venda.status === 'cancelada') return reply.code(409).send({ erro: 'Esta venda já está cancelada.' });
+    if (!sit.clausula) return reply.code(409).send({ erro: 'O contrato desta venda foi assinado sem a cláusula de inadimplência (11.4 e 11.5). Ela só vale para contratos novos: cobre pelo caminho comum.' });
     if (!sit.suspensa) return reply.code(409).send({ erro: `A notificação é para contratos com ${sit.regras.parcelas} ou mais parcelas do cartão recorrente vencidas. Esta venda tem ${sit.qtd}.` });
     const cliente = (venda.clienteId && await store.obter('clientes', venda.clienteId)) || {};
     const config = store.config();
@@ -93,6 +94,7 @@ export default async function rotasInadimplencia(app, ctx) {
     if (!x) return reply.code(404).send({ erro: 'Venda não encontrada.' });
     const { venda, pagamentos, sit } = x;
     if (venda.status === 'cancelada') return reply.code(409).send({ erro: 'Esta venda já está cancelada.' });
+    if (!sit.clausula) return reply.code(409).send({ erro: 'O contrato desta venda foi assinado sem a cláusula de inadimplência (11.4 e 11.5): não cabe esta rescisão.' });
     if (!sit.suspensa) return reply.code(409).send({ erro: `A venda não tem mais ${sit.regras.parcelas} parcelas vencidas no recorrente: não cabe rescisão por inadimplência.` });
     if (!sit.notificacao) return reply.code(409).send({ erro: 'Antes de rescindir é preciso notificar a cliente (cláusula 11.4).' });
     if (!sit.prazoVencido) return reply.code(409).send({ erro: `O prazo da notificação vai até ${sit.notificacao.prazoAte.split('-').reverse().join('/')}. A rescisão só pode ser feita depois dessa data.` });
