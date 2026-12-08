@@ -359,3 +359,11 @@ test('páginas de conteúdo: FAQ, como funciona, Sobradinho, llms.txt e robots',
   const sm = await pub('GET', '/sitemap.xml');
   assert.match(sm.body, /perguntas-frequentes/);
 });
+
+test('Google Tag Manager: o ID da clínica vai para o site (carrega só com aceite nos cookies)', async () => {
+  const r = await pub('GET', '/api/publico/site');
+  assert.equal(r.json().medicao.gtmId, 'GTM-K7GV6JCH');
+  await req('PUT', '/api/dados/config/clinica', admin, { ...CONFIG, site: { ...CONFIG.site, gtmId: 'inválido<script>' } });
+  assert.equal((await pub('GET', '/api/publico/site')).json().medicao.gtmId, '');
+  await req('PUT', '/api/dados/config/clinica', admin, CONFIG);
+});

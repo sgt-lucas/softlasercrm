@@ -33,7 +33,7 @@
   function avisoCookies(forcar) {
     const el = $("#avisoCookies"); if (!el) return;
     if (!forcar && lerEscolha()) return;
-    el.innerHTML = `<div class="secao"><p><b>Cookies e privacidade.</b> Usamos só o armazenamento essencial para o carrinho e a compra funcionarem. Com a sua permissão, usamos também cookies de medição para saber de onde vêm as visitas${C?.medicao?.metaPixelId || C?.medicao?.googleAnalyticsId ? " e melhorar nossos anúncios (Meta e Google)" : ""}. <a href="/cookies">Saiba mais</a>.</p>
+    el.innerHTML = `<div class="secao"><p><b>Cookies e privacidade.</b> Usamos só o armazenamento essencial para o carrinho e a compra funcionarem. Com a sua permissão, usamos também cookies de medição para saber de onde vêm as visitas${C?.medicao?.metaPixelId || C?.medicao?.googleAnalyticsId || C?.medicao?.gtmId ? " e melhorar nossos anúncios (Meta e Google)" : ""}. <a href="/cookies">Saiba mais</a>.</p>
       <div class="acoes-cookies"><button type="button" class="btn pequeno" data-cookies="nao">Só os essenciais</button><button type="button" class="btn pequeno primario" data-cookies="sim">Aceitar</button></div></div>`;
     el.hidden = false;
     if (forcar) setTimeout(() => el.querySelector("button")?.focus(), 30);
@@ -49,6 +49,12 @@
       if (!window._fbq) window._fbq = f; f.push = f; f.loaded = true; f.version = "2.0"; f.queue = [];
       carregarScript("https://connect.facebook.net/en_US/fbevents.js");
       window.fbq("init", m.metaPixelId); window.fbq("track", "PageView");
+    }
+    if (m.gtmId) {
+      // Google Tag Manager (snippet oficial): só entra depois do "Aceitar" nos cookies.
+      window.dataLayer = window.dataLayer || [];
+      window.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
+      carregarScript(`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(m.gtmId)}`);
     }
     if (m.googleAnalyticsId) {
       window.dataLayer = window.dataLayer || [];
@@ -733,8 +739,9 @@
         <tr><td>sl_utm</td><td>Anota a campanha ou anúncio de onde você veio, para sabermos quais divulgações funcionam</td><td>Até fechar a aba</td></tr>
         ${m.metaPixelId ? `<tr><td>_fbp (Meta Pixel)</td><td>Mede visitas e compras vindas de anúncios do Instagram e Facebook</td><td>3 meses</td></tr>` : ""}
         ${m.googleAnalyticsId ? `<tr><td>_ga, _ga_* (Google Analytics)</td><td>Conta visitas e páginas vistas, com IP anonimizado</td><td>Até 2 anos</td></tr>` : ""}
+        ${m.gtmId ? `<tr><td>Google Tag Manager</td><td>Gerencia as etiquetas de medição de visitas e de anúncios do Google; os cookies que ele criar são de medição</td><td>Conforme cada etiqueta (até 2 anos)</td></tr>` : ""}
       </tbody></table></div>
-      ${m.metaPixelId || m.googleAnalyticsId ? "" : "<p>Hoje o site não usa Meta Pixel nem Google Analytics. Se passar a usar, eles só vão funcionar para quem aceitar.</p>"}
+      ${m.metaPixelId || m.googleAnalyticsId || m.gtmId ? "" : "<p>Hoje o site não usa Meta Pixel nem Google Analytics. Se passar a usar, eles só vão funcionar para quem aceitar.</p>"}
       <p>Você também pode apagar os cookies nas configurações do seu navegador.</p>
       ${versao}${voltar}</article>`;
   }
