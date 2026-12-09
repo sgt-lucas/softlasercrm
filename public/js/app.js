@@ -1627,7 +1627,7 @@ function leadsFiltrados(){const q=S.comQ.trim().toLowerCase();const lim=S.ldPer=
 V.comercial=function(){const t=today();const per=S.comPer;const mes=mesAtual();
   const leadsMes=S.leads.filter(l=>(l.criadoEm||"").startsWith(mes));const convMes=S.leads.filter(l=>(l.convertidoEm||"").startsWith(mes));
   const vend=vendasDe("mes");const tot=vend.reduce((s,p)=>s+(+p.valor||0),0);
-  if(S.comTab==="vendas")S.comTab="funil";const tabs=[["funil","Funil de leads"],["lista","Lista de leads"],["orcamentos","Orçamentos"],["indicadores","Indicadores"],...(XT&&XT.viewPromocoes?[["cupons","Promoções do site"]]:[])];
+  if(S.comTab==="vendas")S.comTab="funil";const tabs=[["funil","Funil de leads"],["lista","Lista de leads"],["orcamentos","Orçamentos"],["indicadores","Indicadores"],...(XT&&XT.viewPromocoes?[["cupons","Promoções e cupons"]]:[])];
   let body="";
   if(S.comTab==="cupons"&&XT&&XT.viewPromocoes){body=XT.viewPromocoes();}
   else if(S.comTab==="funil"){const q=S.comQ.trim().toLowerCase();
