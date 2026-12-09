@@ -367,3 +367,21 @@ test('Google Tag Manager: o ID da clínica vai para o site (carrega só com acei
   assert.equal((await pub('GET', '/api/publico/site')).json().medicao.gtmId, '');
   await req('PUT', '/api/dados/config/clinica', admin, CONFIG);
 });
+
+test('métricas do site: contador sem dados pessoais e painel só para quem tem permissão', async () => {
+  const UA = { 'user-agent': 'Mozilla/5.0 (iPhone)' };
+  const marca = (b, h = UA) => app.inject({ method: 'POST', url: '/api/publico/site/metrica', payload: b, headers: h });
+  assert.equal((await marca({ evento: 'acesso', origem: 'instagram' })).statusCode, 204);
+  assert.equal((await marca({ evento: 'acesso', origem: 'instagram' })).statusCode, 204);
+  assert.equal((await marca({ evento: 'carrinho', origem: 'texto-livre-<script>' })).statusCode, 204); // origem fora da lista vira "outros"
+  assert.equal((await marca({ evento: 'invalido' })).statusCode, 400);
+  assert.equal((await marca({ evento: 'acesso', origem: 'google' }, { 'user-agent': 'Googlebot/2.1' })).statusCode, 204); // robô não conta
+  const r = (await req('GET', '/api/metricas-site', admin)).json();
+  assert.equal(r.totais.acesso, 2);
+  assert.equal(r.totais.carrinho, 1);
+  assert.equal(r.origens.find((o) => o.origem === 'instagram').acesso, 2);
+  assert.equal(r.origens.find((o) => o.origem === 'outros').carrinho, 1);
+  assert.equal(JSON.stringify(r).includes('script'), false);
+  assert.equal((await pub('GET', '/api/metricas-site')).statusCode, 401, 'sem login não vê o painel');
+  assert.equal((await req('GET', '/api/metricas-site?de=2020-01-01&ate=2026-12-31', admin)).statusCode, 400, 'período longo demais');
+});

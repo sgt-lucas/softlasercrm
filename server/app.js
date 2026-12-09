@@ -45,6 +45,7 @@ import rotasMercadoPago from './routes/mercadopago.js';
 import rotasInadimplencia from './routes/inadimplencia.js';
 import rotasNotas from './routes/notas.js';
 import rotasSite from './routes/site.js';
+import rotasMetricas from './routes/metricas.js';
 import rotasFotos from './routes/fotos.js';
 import rotasArquivos from './routes/arquivos.js';
 import rotasContratosArquivos from './routes/contratosArquivos.js';
@@ -228,6 +229,7 @@ export async function criarApp(cfg) {
   await app.register(async (sub) => rotasCupons(sub, ctx));
   await app.register(async (sub) => rotasPromocoes(sub, ctx));
   await app.register(async (sub) => rotasSite(sub, ctx));
+  await app.register(async (sub) => rotasMetricas(sub, ctx));
   app.decorate('rodadaPedidosSite', () => ctx.site.rodada());
   app.decorate('resumoCliente', (id) => ctx.site.resumoCliente(id));
   await app.register(async (sub) => rotasNotas(sub, ctx));

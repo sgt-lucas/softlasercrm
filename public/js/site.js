@@ -64,8 +64,31 @@
     }
   }
   // Evento de medição (só se a visitante aceitou e o script está ligado).
+  // Contador próprio: só manda o nome do evento e a origem (Instagram, Google, direto…). Sem cookie, sem IP e sem identificar ninguém.
+  const origemAnon = () => {
+    try {
+      const q = new URLSearchParams(location.search); const s = (q.get("utm_source") || "").toLowerCase();
+      if (q.get("gclid")) return "google_ads";
+      if (/instagram|^ig$/.test(s)) return "instagram"; if (/facebook|^fb$/.test(s)) return "facebook"; if (/google/.test(s)) return "google";
+      if (s) return "outros";
+      if (q.get("fbclid")) return "facebook";
+      const r = document.referrer ? new URL(document.referrer) : null;
+      if (!r || r.hostname === location.hostname) return "direto";
+      if (/instagram\./.test(r.hostname) || r.hostname === "l.instagram.com") return "instagram";
+      if (/(^|\.)(facebook|fb)\.com$/.test(r.hostname) || r.hostname === "lm.facebook.com") return "facebook";
+      if (/(^|\.)google\./.test(r.hostname)) return "google";
+      return "outros";
+    } catch (e) { return "outros"; }
+  };
+  const ORIGEM_SESSAO = origemAnon();
+  function contar(evento) {
+    try { fetch("/api/publico/site/metrica", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ evento, origem: ORIGEM_SESSAO }), keepalive: true, credentials: "omit" }).catch(() => {}); } catch (e) { /* ignore */ }
+  }
   function medir(evento, dados) {
+    if (evento === "AddToCart") contar("carrinho"); else if (evento === "InitiateCheckout") contar("checkout");
     if (!consentiu()) return;
+    // Com só o Google Tag Manager (sem gtag), manda o evento para o dataLayer, onde a etiqueta do GTM o lê.
+    try { if (window.dataLayer && !window.gtag) window.dataLayer.push({ event: evento === "InitiateCheckout" ? "begin_checkout" : evento === "AddToCart" ? "add_to_cart" : evento, ...(dados || {}) }); } catch (e) { /* ignore */ }
     try { if (window.fbq) window.fbq("track", evento, dados || {}); } catch (e) { /* ignore */ }
     try { if (window.gtag) window.gtag("event", evento === "InitiateCheckout" ? "begin_checkout" : evento === "AddToCart" ? "add_to_cart" : evento, dados || {}); } catch (e) { /* ignore */ }
   }
@@ -706,6 +729,7 @@
         <tr><td>Avaliação de saúde e prontuário, para atender com segurança</td><td>Tutela da saúde e obrigação legal (art. 11, II, “a” e “f”)</td></tr>
         <tr><td>Segurança, prevenção a fraudes e registros de acesso</td><td>Legítimo interesse e Marco Civil da Internet (art. 7º, IX; Lei 12.965/2014)</td></tr>
         <tr><td>Novidades e promoções por WhatsApp e e-mail</td><td>Consentimento (art. 7º, I), que você pode retirar quando quiser</td></tr>
+        <tr><td>Contagem de acessos, carrinhos e compras iniciadas, sem dados pessoais</td><td>Legítimo interesse, dados anonimizados (art. 7º, IX; art. 12)</td></tr>
         <tr><td>Medição de visitas e anúncios${m.metaPixelId || m.googleAnalyticsId ? " (Meta e Google)" : ""}</td><td>Consentimento no aviso de cookies (art. 7º, I)</td></tr>
         <tr><td>Fotos de antes e depois</td><td>Consentimento específico e por escrito (art. 11, I)</td></tr>
       </tbody></table></div>
@@ -789,6 +813,8 @@
         <tr><td>sl_acess</td><td>Lembra as suas escolhas do botão Acessibilidade (tamanho do texto, contraste etc.)</td><td>Até limpar o navegador</td></tr>
         <tr><td>sl_sessao</td><td>Login da equipe da clínica (só na área da equipe)</td><td>Até 7 dias</td></tr>
       </tbody></table></div>
+      <h2>Contagem de acessos (sem cookie)</h2>
+      <p>O site conta, por dia, quantas vezes foi acessado, quantas vezes algo foi colocado no carrinho e quantas compras foram iniciadas, e de qual tipo de origem veio o acesso (Instagram, Google, direto etc.). Essa contagem não usa cookie, não guarda IP, não identifica ninguém e só serve para saber se o site está funcionando. Por isso ela acontece mesmo se você escolher “Só os essenciais”.</p>
       <h2>Medição (só com o seu “Aceitar”)</h2>
       <div class="tabela-legal" role="region" aria-label="Cookies de medição" tabindex="0"><table><thead><tr><th scope="col">Nome</th><th scope="col">Para que serve</th><th scope="col">Duração</th></tr></thead><tbody>
         <tr><td>sl_utm</td><td>Anota a campanha ou anúncio de onde você veio, para sabermos quais divulgações funcionam</td><td>Até fechar a aba</td></tr>
@@ -918,6 +944,7 @@
     document.querySelectorAll("[data-nome]").forEach((el) => { el.textContent = C.clinica; });
     if (C.contato.whatsapp) { const z = $("#zap"); z.href = zapLink("Olá! Vim pelo site."); z.hidden = false; }
     rodape(); atualizarCarrinho(); avisoCookies(); iniciarMedicao();
+    if (!location.pathname.startsWith("/pedido/")) contar("acesso");
     window.sl11y?.mostrarLibras(C.vlibras !== false);
     if (document.body.dataset.conteudo) return; // páginas de conteúdo já vêm prontas do servidor
     const caminho = location.pathname;
