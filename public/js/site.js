@@ -33,7 +33,7 @@
   function avisoCookies(forcar) {
     const el = $("#avisoCookies"); if (!el) return;
     if (!forcar && lerEscolha()) return;
-    el.innerHTML = `<div class="secao"><p><b>Cookies e privacidade.</b> Usamos só o armazenamento essencial para o carrinho e a compra funcionarem. Com a sua permissão, usamos também cookies de medição para saber de onde vêm as visitas${C?.medicao?.metaPixelId || C?.medicao?.googleAnalyticsId || C?.medicao?.gtmId ? " e melhorar nossos anúncios (Meta e Google)" : ""}. <a href="/cookies">Saiba mais</a>.</p>
+    el.innerHTML = `<div class="secao"><p><b>Cookies e privacidade.</b> Usamos só o armazenamento essencial para o carrinho e a compra funcionarem. Com a sua permissão, usamos também cookies de medição para saber de onde vêm as visitas${(() => { const q = [C?.medicao?.metaPixelId && "Meta", (C?.medicao?.googleAnalyticsId || C?.medicao?.gtmId) && "Google"].filter(Boolean); return q.length ? ` e melhorar nossos anúncios (${q.join(" e ")})` : ""; })()}. <a href="/cookies">Saiba mais</a>.</p>
       <div class="acoes-cookies"><button type="button" class="btn pequeno" data-cookies="nao">Só os essenciais</button><button type="button" class="btn pequeno primario" data-cookies="sim">Aceitar</button></div></div>`;
     el.hidden = false;
     if (forcar) setTimeout(() => el.querySelector("button")?.focus(), 30);
