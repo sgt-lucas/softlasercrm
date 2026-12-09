@@ -7,7 +7,7 @@ const DIAS_PT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'S
 
 export const FAQ = [
   ['A depilação a laser dói?', 'A sensação varia de pessoa para pessoa e de área para área. Muitas clientes descrevem um calor ou um leve estalo na pele. Áreas mais sensíveis costumam incomodar mais. Se você sente desconforto, avise a profissional durante a sessão.'],
-  ['Quantas sessões são necessárias?', 'Depende do tipo de pele, da cor e da espessura dos pelos, de fatores hormonais e da área tratada. Por isso os pacotes da clínica têm 10 sessões por área, e o resultado não é garantido: o laser reduz os pelos de forma progressiva e algumas pessoas precisam de sessões extras ou de manutenção.'],
+  ['Quantas sessões são necessárias?', 'Depende do tipo de pele, da cor e da espessura dos pelos, de fatores hormonais e da área tratada. Por isso a clínica oferece pacotes de 5 e de 10 sessões por área, e o resultado não é garantido: o laser reduz os pelos de forma progressiva e algumas pessoas precisam de sessões extras ou de manutenção.'],
   ['Qual o intervalo entre as sessões?', 'O intervalo é indicado pela profissional e costuma ser de algumas semanas, porque os pelos nascem em fases e o laser atua nos que estão em fase de crescimento. Respeitar o intervalo combinado faz diferença no tratamento.'],
   ['Como me preparar para a sessão?', 'Raspe a área com lâmina ou aparelho no dia anterior ou no mesmo dia, sem usar cera, pinça ou creme depilatório entre as sessões, porque eles retiram o pelo pela raiz. Venha com a pele limpa, sem cremes, perfumes ou desodorante na área, e evite a exposição ao sol e o bronzeamento antes da sessão.'],
   ['Posso tomar sol antes ou depois da sessão?', 'A pele bronzeada ou queimada aumenta o risco de irritação e manchas. A profissional informa quanto tempo evitar o sol e como usar protetor solar nos dias seguintes. Em caso de dúvida, fale com a equipe antes de marcar.'],
@@ -15,7 +15,7 @@ export const FAQ = [
   ['Funciona em pelos claros ou finos?', 'O laser age na pigmentação do pelo. Pelos muito claros, brancos ou muito finos podem responder menos. A avaliação diz se a área é indicada no seu caso.'],
   ['Menores de idade podem fazer?', 'Podem ser atendidos na clínica com autorização e presença da mãe, do pai ou responsável legal. A compra pelo site é só para maiores de idade.'],
   ['Quais são os preços?', 'Os preços de cada área e de cada pacote ficam na página inicial do site, com o valor à vista e o parcelado. Não há preço escondido: o resumo do pedido aparece antes do pagamento.'],
-  ['Como pagar?', 'Com Pix ou cartão, direto no site, em ambiente seguro. A clínica não guarda os dados do seu cartão. A nota fiscal é emitida em seu nome.'],
+  ['Como pagar?', 'Com Pix ou cartão, direto no site, em ambiente seguro. A clínica não guarda os dados do seu cartão. Se preferir ajuda para pagar, a equipe finaliza a compra com você pelo WhatsApp. A nota fiscal é emitida em seu nome.'],
   ['Como agendar a sessão?', 'Pelo WhatsApp da clínica ou, para quem já é cliente, pelo próprio site em "Já sou cliente". Para remarcar sem perder a sessão, avise com antecedência, conforme os termos de uso.'],
   ['E se eu me arrepender da compra?', 'Você pode desistir em até 7 dias com devolução integral e cancelar o pacote depois, recebendo o valor das sessões não realizadas. As regras completas estão na política de cancelamento e reembolso.'],
 ];

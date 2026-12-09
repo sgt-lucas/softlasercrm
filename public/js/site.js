@@ -93,8 +93,9 @@
     try { if (window.gtag) window.gtag("event", evento === "InitiateCheckout" ? "begin_checkout" : evento === "AddToCart" ? "add_to_cart" : evento, dados || {}); } catch (e) { /* ignore */ }
   }
   const ICONE_MAIS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
-  // "Áreas Femininas - Axilas (10 Sessões)" vira "Axilas" (o gênero e as sessões aparecem embaixo do nome).
-  const nomeCurto = (n) => String(n).replace(/^\s*áreas\s+(femininas|masculinas)\s*-\s*/i, "").replace(/\s*\(\s*\d+\s*sess(ões|oes|ão|ao)\s*\)\s*$/i, "").replace(/\s*-\s*(masculino|feminino)\b/i, "").trim() || n;
+  // Nome padrão "Axilas · Feminino · 10 sessões · Promoção" (e o antigo "Áreas Femininas - Axilas (10 Sessões)")
+  // vira "Axilas": o gênero e as sessões aparecem embaixo do nome.
+  const nomeCurto = (n) => (String(n).includes(" · ") ? String(n).split(" · ")[0].trim() : null) || String(n).replace(/^\s*áreas\s+(femininas|masculinas)\s*-\s*/i, "").replace(/\s*\(\s*\d+\s*sess(ões|oes|ão|ao)\s*\)\s*$/i, "").replace(/\s*-\s*(masculino|feminino)\b/i, "").trim() || n;
   const ICONE_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
   async function api(metodo, url, corpo) {
@@ -176,7 +177,7 @@
     const maxParc = C.pacotes.some((p) => p.maxParcelas > 1) ? Math.max(...C.pacotes.map((p) => p.maxParcelas)) : 0;
     const genero = (n) => (/femin/i.test(n) ? "f" : /mascul/i.test(n) ? "m" : "");
     // As áreas avulsas não trazem gênero no nome: só ficam de fora da aba oposta as que são só de um gênero pela anatomia.
-    const generoArea = (nome) => { const n = window.slManequim.norm(nome); return /seios|areola|grandes labios|feminin/.test(n) ? "f" : /testiculos|penis|barba|bigode|cavanhaque|costeletas|torax|masculin/.test(n) ? "m" : ""; };
+    const generoArea = (nome) => { const n = window.slManequim.norm(nome); return /seios|areola|grandes labios|^buco|feminin/.test(n) ? "f" : /testiculos|penis|barba|bigode|cavanhaque|costeletas|torax|masculin/.test(n) ? "m" : ""; };
     const temGenero = C.pacotes.some((p) => genero(p.nome) === "f") && C.pacotes.some((p) => genero(p.nome) === "m");
     const semPromo = (n) => String(n).replace(/^\s*(plano\s+\d+\s+sess(õ|o)es\s*-\s*)?promocional\s*(\||-)\s*/i, "").trim() || n;
     // Preço do cartão: com parcelamento, a parcela vem em destaque (mesma conta do carrinho e da cobrança:
@@ -505,19 +506,57 @@
       <p class="parcela">Compras pelo site podem ser canceladas em até 7 dias com devolução integral (Código de Defesa do Consumidor, art. 49).</p>
       <div id="ePag" class="msg erro" role="alert" hidden></div>
       <div class="acoes-janela"><button type="button" class="btn" id="voltar2">Voltar</button><button type="button" class="btn dourado" id="pagar">Ir para o pagamento</button></div>
-      <p class="parcela" style="text-align:center">Você será levada ao ambiente seguro de pagamento (Pix ou cartão).</p>`;
+      <p class="parcela" style="text-align:center">${forma === "parcelado" ? "Na próxima tela você paga no cartão de crédito, em ambiente seguro." : "Na próxima tela você paga com Pix ou cartão, em ambiente seguro."}</p>`;
     $("#voltar2").onclick = online() ? passoHorario : passoDados;
     $("#pagar").onclick = async (e) => {
       const b = e.currentTarget; const el = $("#ePag"); el.hidden = true;
       if (!$("#aceite").checked) { el.textContent = "Marque que aceita os termos para continuar."; el.hidden = false; return; }
+      passoConfirmar($("#marketing").checked);
+    };
+  }
+
+  // Antes de sair para o pagamento: quem preferir ajuda fala com a equipe
+  // pelo WhatsApp, com a mensagem pronta (itens, forma e total). Quem continuar segue para o pagamento.
+  function mensagemAjuda() {
+    const ls = linhas(); const d = compra.dados;
+    return [
+      "Olá! Estava comprando pelo site e prefiro ajuda da equipe para finalizar o pagamento.",
+      "",
+      ...ls.map((x) => `• ${x.nome}: ${BRL(x.valor)}`),
+      ...(descProg() ? [`• Desconto progressivo: − ${BRL(descProg())}`] : []),
+      ...(cupom ? [`• Cupom ${cupom.codigo}: − ${BRL(cupom.desconto)}`] : []),
+      `Total: ${BRL(totalFinal())} (${forma === "parcelado" ? `cartão em até ${maxParcelas()}x` : "Pix ou cartão 1x"})`,
+      "",
+      `Meu nome: ${d.nome}`,
+    ].join("\n");
+  }
+
+  function passoConfirmar(marketing) {
+    $("#janelaTitulo").textContent = "Tudo certo para pagar?";
+    const zap = zapLink(mensagemAjuda());
+    $("#janelaCorpo").innerHTML = `
+      <p>Na próxima tela você paga em ambiente seguro, de uma instituição de pagamento autorizada pelo Banco Central${forma === "parcelado" ? `, no cartão de crédito em até ${maxParcelas()}x` : ", com Pix ou cartão"}. Total: <b>${BRL(totalFinal())}</b>.</p>
+      ${zap ? `<div class="msg promo"><p style="margin:0"><b>Prefere ajuda para pagar?</b> Nossa equipe finaliza a compra com você pelo WhatsApp. A mensagem já vai pronta com o que você escolheu.</p></div>` : ""}
+      <div id="ePag" class="msg erro" role="alert" hidden></div>
+      <div class="acoes-janela">
+        <button type="button" class="btn" id="voltar3">Voltar</button>
+        ${zap ? `<a class="btn claro" id="ajudaZap" href="${esc(zap)}" target="_blank" rel="noopener">Falar no WhatsApp<span class="sr"> (abre em nova aba)</span></a>` : ""}
+        <button type="button" class="btn dourado" id="pagar">Continuar para o pagamento</button>
+      </div>`;
+    $("#voltar3").onclick = passoRevisao;
+    if ($("#ajudaZap")) $("#ajudaZap").onclick = () => { contar("ajuda"); medir("Contact", { content_name: "ajuda para pagar" }); };
+    $("#pagar").focus();
+    $("#pagar").onclick = async (e) => {
+      const b = e.currentTarget; const el = $("#ePag"); el.hidden = true;
+      const d = compra.dados;
       b.disabled = true; b.textContent = "Abrindo o pagamento…";
       try {
-        const r = await api("POST", "/api/publico/site/pedido", { ...d, itens: carrinho, forma, cupom: cupom ? cupom.codigo : "", horario: compra.horario, aceite: true, marketing: $("#marketing").checked, utm: lerUtm() });
+        const r = await api("POST", "/api/publico/site/pedido", { ...d, itens: carrinho, forma, cupom: cupom ? cupom.codigo : "", horario: compra.horario, aceite: true, marketing, utm: lerUtm() });
         try { localStorage.setItem("sl_ultimo_pedido", r.token); sessionStorage.removeItem("sl_dados"); } catch { /* ignore */ }
         carrinho = []; cupom = null; guardar();
         location.href = r.url;
       } catch (err) {
-        el.textContent = err.message; el.hidden = false; b.disabled = false; b.textContent = "Ir para o pagamento";
+        el.textContent = err.message; el.hidden = false; b.disabled = false; b.textContent = "Continuar para o pagamento";
         if (/horário/.test(err.message)) { compra.horario = null; setTimeout(passoHorario, 1800); }
         if (/Atualize/.test(err.message)) await carregar();
         if (/[Cc]upom/.test(err.message)) { cupom = null; cupomErro = err.message; }
@@ -685,7 +724,7 @@
       <h1>Termos de uso e compra</h1>
       <p>Estes termos valem para o uso deste site e para as compras feitas nele, oferecidas por ${ident}. Ao comprar, você declara que leu e aceita estes termos, a <a href="/cancelamento">política de cancelamento e reembolso</a> e a <a href="/privacidade">política de privacidade</a>.</p>
       <h2>1. Uso do site</h2><p>O site mostra informações sobre a clínica, os preços das sessões e permite comprar sessões avulsas e pacotes. As fotos são ilustrativas e não representam resultado de tratamento. Não é permitido usar o site para fins ilegais, tentar acessar áreas restritas ou copiar o conteúdo (textos, marca e imagens) sem autorização.</p>
-      <h2>2. O que você compra</h2><p>Sessões de depilação a laser, avulsas ou em pacotes, nas áreas e quantidades descritas no pedido. Os preços à vista e parcelados (com o valor total a prazo) aparecem antes do pagamento e valem os do momento da compra. Antes de pagar você vê o resumo do pedido; depois da aprovação, recebe a confirmação por e-mail. A nota fiscal é emitida em seu nome.</p>
+      <h2>2. O que você compra</h2><p>Sessões de depilação a laser, avulsas ou em pacotes, nas áreas e quantidades descritas no pedido. Os preços à vista e parcelados (com o valor total a prazo) aparecem antes do pagamento e valem os do momento da compra. Antes de pagar você vê o resumo do pedido; depois da aprovação, a confirmação aparece na tela${L.emailAutomatico ? " e chega por e-mail" : " e a instituição de pagamento envia o comprovante para o seu e-mail"}. A nota fiscal é emitida em seu nome.</p>
       <h2>3. Pagamento</h2><p>O pagamento é processado por uma instituição de pagamento autorizada pelo Banco Central, com Pix ou cartão. A clínica não recebe nem guarda os dados do seu cartão.</p>
       <h2>4. Idade mínima</h2><p>A compra pelo site é só para maiores de ${L.idadeMinima} anos. Menores de idade podem ser atendidos na clínica com autorização e presença da mãe, do pai ou responsável legal.</p>
       <h2>5. Avaliação e segurança</h2><p>Antes da primeira sessão a profissional faz uma avaliação (anamnese) para confirmar se o procedimento é indicado para você. Informe com sinceridade seu histórico de saúde, medicamentos, gravidez e exposição ao sol. Se houver contraindicação, a sessão não é feita e você escolhe entre crédito ou reembolso integral do que não foi usado.</p>
@@ -738,19 +777,19 @@
         <tr><td>Segurança, prevenção a fraudes e registros de acesso</td><td>Legítimo interesse e Marco Civil da Internet (art. 7º, IX; Lei 12.965/2014)</td></tr>
         <tr><td>Novidades e promoções por WhatsApp e e-mail</td><td>Consentimento (art. 7º, I), que você pode retirar quando quiser</td></tr>
         <tr><td>Contagem de acessos, carrinhos e compras iniciadas, sem dados pessoais</td><td>Legítimo interesse, dados anonimizados (art. 7º, IX; art. 12)</td></tr>
-        <tr><td>Medição de visitas e anúncios${m.metaPixelId || m.googleAnalyticsId ? " (Meta e Google)" : ""}</td><td>Consentimento no aviso de cookies (art. 7º, I)</td></tr>
+        <tr><td>Medição de visitas e anúncios${[m.metaPixelId && "Meta", (m.googleAnalyticsId || m.gtmId) && "Google"].filter(Boolean).length ? ` (${[m.metaPixelId && "Meta", (m.googleAnalyticsId || m.gtmId) && "Google"].filter(Boolean).join(" e ")})` : ""}</td><td>Consentimento no aviso de cookies (art. 7º, I)</td></tr>
         <tr><td>Fotos de antes e depois</td><td>Consentimento específico e por escrito (art. 11, I)</td></tr>
       </tbody></table></div>
       <p><b>Inteligência artificial:</b> a clínica usa assistentes de inteligência artificial com regras fixas. O assistente do WhatsApp se apresenta como automático, só consulta a agenda e as cobranças da própria pessoa que está escrevendo e passa para a equipe questões de saúde, reclamações e negociações. As análises internas de vendas e finanças usam só números totais, sem nome, CPF ou telefone. Prontuário e avaliação de saúde não são enviados à inteligência artificial. Fotos de clientes só são divulgadas com autorização por escrito, e imagens criadas por inteligência artificial nunca são apresentadas como cliente ou resultado real.</p>
       <p>Não vendemos dados. Não usamos dados de saúde para publicidade. Não tomamos decisões sobre você só com base em tratamento automatizado; se usarmos atendimento automático no WhatsApp, você pode pedir para falar com uma pessoa a qualquer momento.</p>
       <h2>Com quem compartilhamos</h2><p>Só com empresas que nos ajudam a prestar o serviço, e só com o necessário:</p><ul>
         <li><b>Instituição de pagamento autorizada pelo Banco Central:</b> processa os pagamentos (Pix e cartão);</li>
-        <li><b>Render:</b> hospedagem do site e do sistema da clínica;</li>
-        <li><b>Brevo:</b> envio de e-mails de confirmação e recibos;</li>
+        <li><b>Hostinger:</b> servidor do site e do sistema da clínica, no Brasil;</li>
+        ${L.emailAutomatico ? "<li><b>Brevo:</b> envio de e-mails de confirmação e recibos;</li>" : ""}
         <li><b>Meta (WhatsApp, Instagram e Facebook):</b> mensagens pelo WhatsApp; se você chegou por um anúncio, informamos à Meta que houve uma compra, com e-mail e telefone cifrados${m.metaPixelId ? "; e o Meta Pixel, se você aceitar os cookies de medição" : ""};</li>
         <li><b>Anthropic:</b> inteligência artificial usada, quando ligada, para ajudar a responder mensagens do WhatsApp e para a equipe consultar as informações da clínica. Pelos termos dela, os dados enviados não são usados para treinar a inteligência artificial;</li>
         <li><b>VLibras (Governo Federal):</b> tradutor de Libras. Só é carregado se você ligar no botão Acessibilidade; nesse caso o seu navegador se conecta ao vlibras.gov.br e o texto que você mandar traduzir é enviado a esse serviço. Nada é enviado antes do seu pedido;</li>
-        ${m.googleAnalyticsId ? "<li><b>Google:</b> Google Analytics, se você aceitar os cookies de medição;</li>" : ""}
+        ${m.googleAnalyticsId || m.gtmId ? "<li><b>Google:</b> Google Tag Manager e Google Analytics, só se você aceitar os cookies de medição;</li>" : ""}
         <li><b>Receita Federal e órgãos públicos:</b> emissão de nota fiscal e quando a lei exigir.</li></ul>
       <p>Alguns desses serviços guardam dados em servidores fora do Brasil (por exemplo, nos Estados Unidos e na União Europeia). Nesses casos usamos empresas que oferecem garantias de proteção compatíveis com a LGPD (art. 33).</p>
       <h2>Por quanto tempo guardamos</h2><ul>

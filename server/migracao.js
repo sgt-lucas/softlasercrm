@@ -418,7 +418,8 @@ function registrarClienteNoIndice(base, id, c) {
 }
 
 function acharAreas(cfg, ...textos) {
-  const areas = cfg.areas || [];
+  // Cada nome antigo da área conta como mais um nome dela (catálogo padronizado em 09/12/2026).
+  const areas = (cfg.areas || []).flatMap((a) => [a, ...(a.nomesAntigos || []).map((nome) => ({ ...a, nome }))]);
   const t = norm(textos.join(' '));
   if (!t) return [];
   // Áreas com nome maior primeiro: "Meia perna" antes de "Perna".
@@ -437,12 +438,13 @@ function acharAreas(cfg, ...textos) {
       if (n.length >= 4 && resto.includes(n)) { achadas.push(a.id); resto = resto.split(n).join('#'); }
     }
   }
-  return achadas;
+  return [...new Set(achadas)];
 }
 // Modelo de pacote do catálogo com o mesmo nome do item vendido.
 function acharModelo(cfg, nome) {
   const n = norm(nome);
-  return n ? (cfg.pacotesModelo || []).find((m) => norm(m.nome) === n) : null;
+  // Também pelo nome antigo (os nomes do catálogo foram padronizados em 09/12/2026).
+  return n ? (cfg.pacotesModelo || []).find((m) => norm(m.nome) === n || (m.nomesAntigos || []).some((x) => norm(x) === n)) : null;
 }
 function acharMembro(cfg, nome) {
   const n = norm(nome);
@@ -646,7 +648,7 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
       if (vistasA.has(norm(nome))) { rel.ignorados++; aviso(n, 'Área repetida na planilha: ficou a primeira ativa com preço', nome); continue; }
       vistasA.add(norm(nome));
       const preco = dinheiro(r.preco); const dur = duracaoMin(r.duracao);
-      const atual = nova.areas.find((a) => norm(a.nome) === norm(nome));
+      const atual = nova.areas.find((a) => norm(a.nome) === norm(nome) || (a.nomesAntigos || []).some((x) => norm(x) === norm(nome)));
       if (atual) {
         const muda = [];
         if (preco != null && preco !== +atual.preco) { atual.preco = preco; muda.push('preço'); }
@@ -667,7 +669,7 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
       vistasP.add(norm(nome));
       const nomesAreas = texto(r.areas).split(/\s*\+\s*|\s*,\s*|\s*;\s*/).filter(Boolean);
       const areas = []; const faltam = [];
-      for (const na of nomesAreas) { const a = nova.areas.find((x) => norm(x.nome) === norm(na)); if (a) areas.push(a.id); else faltam.push(na); }
+      for (const na of nomesAreas) { const a = nova.areas.find((x) => norm(x.nome) === norm(na) || (x.nomesAntigos || []).some((y) => norm(y) === norm(na))); if (a) areas.push(a.id); else faltam.push(na); }
       if (!nomesAreas.length) { const ach = acharAreas(nova, nome); areas.push(...ach); }
       if (faltam.length) aviso(n, `Área(s) não encontrada(s) no catálogo: ${faltam.join(', ')}`, nome);
       if (!areas.length) aviso(n, 'Pacote sem área: escolha as áreas dele em Configurações → Catálogo', nome);
@@ -675,8 +677,8 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
       const preco = dinheiro(r.preco) ?? 0; const prazo = dinheiro(r.precoPrazo);
       const modelo = { nome, areas: [...new Set(areas)], sessoes, precoVista: preco, precoPrazo: prazo != null && prazo >= preco * 0.5 ? prazo : preco, codigoAntigo: texto(r.codigo) };
       if (prazo != null && prazo < preco * 0.5) aviso(n, `Preço parcelado (${prazo}) muito menor que o à vista (${preco}): usei o à vista para os dois`, nome);
-      const atual = nova.pacotesModelo.find((m) => norm(m.nome) === norm(nome));
-      if (atual) { Object.assign(atual, modelo); rel.atualizados++; amostra(n, 'atualizar', `Pacote ${nome}: atualizado`); }
+      const atual = nova.pacotesModelo.find((m) => norm(m.nome) === norm(nome) || (m.nomesAntigos || []).some((x) => norm(x) === norm(nome)));
+      if (atual) { Object.assign(atual, { ...modelo, nome: atual.nome }); rel.atualizados++; amostra(n, 'atualizar', `Pacote ${nome}: atualizado`); }
       else { nova.pacotesModelo.push({ id: 'mig-pm-' + hash(norm(nome)), ...modelo }); rel.novos++; amostra(n, 'novo', `Pacote ${nome} · ${sessoes} sessões · R$ ${preco.toFixed(2).replace('.', ',')}`); }
     }
     if (rel.novos || rel.atualizados) escrever('config', 'clinica', nova, cfg && Object.keys(cfg).length ? cfg : null);

@@ -63,6 +63,7 @@ import rotasAgentes from './routes/agentes.js';
 import rotasCupons from './cupons.js';
 import rotasPromocoes from './promocoes.js';
 import { criarAgentes } from './agentes.js';
+import { aplicarCorrecoes } from './correcoes.js';
 
 // Rotas da API que não exigem login.
 const PUBLICAS = ['/api/estado', '/api/configurar', '/api/entrar', '/api/sair', '/api/publico/', '/api/webhooks/', '/api/saude'];
@@ -78,6 +79,9 @@ export async function criarApp(cfg) {
     await store.gravar('config', 'clinica', (c) => ({ ...c, site: { ...c.site, frase: 'Depilação a laser com tecnologia de ponta, conforto e acompanhamento profissional em cada sessão.' } }), { acao: 'alterou' })
       .catch((e) => console.error('frase do site', e?.message || e));
   }
+
+  // Correções únicas do catálogo (preços, parcelas e nomes padronizados de 09/12/2026). Roda uma vez só.
+  await aplicarCorrecoes(store).catch((e) => console.error('correção do catálogo', e?.message || e));
 
   // Servidor na internet sem código de instalação definido: gera um e mostra no registro (log)
   // enquanto ninguém configurou o sistema. Assim só quem tem acesso ao painel da hospedagem cria a administração.

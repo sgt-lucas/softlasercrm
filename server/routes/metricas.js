@@ -1,10 +1,10 @@
 // Métricas do site: contador próprio, SEM dados pessoais.
-// Guarda só números por dia (acessos, carrinhos, compras iniciadas) e por origem (Instagram, Google, direto…).
+// Guarda só números por dia (acessos, carrinhos, compras iniciadas, pedidos de ajuda pelo WhatsApp) e por origem (Instagram, Google, direto…).
 // Não grava IP, cookie, identificador nem texto livre: o servidor só aceita nomes de uma lista fixa.
 // Os pedidos (pagos e expirados) vêm da própria tabela de pedidos do site, que já existe.
 import { papelDoUsuario, pode } from '../permissions.js';
 
-export const EVENTOS = ['acesso', 'carrinho', 'checkout'];
+export const EVENTOS = ['acesso', 'carrinho', 'checkout', 'ajuda'];
 export const ORIGENS = ['instagram', 'facebook', 'google', 'google_ads', 'direto', 'outros'];
 const ROBO = /bot|crawl|spider|slurp|headless|lighthouse|pagespeed|preview|monitor|curl|wget/i;
 const hojeBR = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
@@ -46,19 +46,19 @@ export default async function rotasMetricas(app, { db, store }) {
       [de, ate],
     );
     const dias = {}; const origens = {};
-    const tot = { acesso: 0, carrinho: 0, checkout: 0 };
+    const tot = { acesso: 0, carrinho: 0, checkout: 0, ajuda: 0 };
     for (const r of rows) {
       const [, dia, ev, org] = r.nome.split('|'); const v = Number(r.valor);
       if (!EVENTOS.includes(ev)) continue;
       if (org === 'total') {
-        (dias[dia] ||= { dia, acesso: 0, carrinho: 0, checkout: 0, pedidos: 0, pagos: 0, expirados: 0, valorPago: 0 })[ev] += v; tot[ev] += v;
-      } else { (origens[org] ||= { origem: org, acesso: 0, carrinho: 0, checkout: 0 })[ev] += v; }
+        (dias[dia] ||= { dia, acesso: 0, carrinho: 0, checkout: 0, ajuda: 0, pedidos: 0, pagos: 0, expirados: 0, valorPago: 0 })[ev] += v; tot[ev] += v;
+      } else { (origens[org] ||= { origem: org, acesso: 0, carrinho: 0, checkout: 0, ajuda: 0 })[ev] += v; }
     }
     const ped = { criados: 0, pagos: 0, expirados: 0, aguardando: 0, valorPago: 0 };
     for (const { data: p } of await store.listar('pedidosSite')) {
       const d = p.criadoEm ? diaDe(p.criadoEm) : '';
       if (!d || d < de || d > ate) continue;
-      const linha = (dias[d] ||= { dia: d, acesso: 0, carrinho: 0, checkout: 0, pedidos: 0, pagos: 0, expirados: 0, valorPago: 0 });
+      const linha = (dias[d] ||= { dia: d, acesso: 0, carrinho: 0, checkout: 0, ajuda: 0, pedidos: 0, pagos: 0, expirados: 0, valorPago: 0 });
       ped.criados += 1; linha.pedidos += 1;
       if (p.status === 'pago') { ped.pagos += 1; linha.pagos += 1; ped.valorPago += Number(p.total) || 0; linha.valorPago += Number(p.total) || 0; }
       else if (p.status === 'expirado') { ped.expirados += 1; linha.expirados += 1; } else ped.aguardando += 1;

@@ -60,7 +60,7 @@ export function codigoVerificacao(v) {
 }
 // Versão das políticas do site (termos, privacidade, cancelamento, cookies). Mude ao alterar os textos:
 // cada compra e cada consentimento guardam a versão que a cliente aceitou.
-export const VERSAO_POLITICAS = '2026-12-08';
+export const VERSAO_POLITICAS = '2026-12-09';
 export const IDADE_MINIMA = 18;
 export const TIPOS_PEDIDO_DIREITO = {
   arrependimento: 'Desistir da compra (até 7 dias)',
