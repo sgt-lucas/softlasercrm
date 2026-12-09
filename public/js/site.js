@@ -179,13 +179,18 @@
     const generoArea = (nome) => { const n = window.slManequim.norm(nome); return /seios|areola|grandes labios|feminin/.test(n) ? "f" : /testiculos|penis|barba|bigode|cavanhaque|costeletas|torax|masculin/.test(n) ? "m" : ""; };
     const temGenero = C.pacotes.some((p) => genero(p.nome) === "f") && C.pacotes.some((p) => genero(p.nome) === "m");
     const semPromo = (n) => String(n).replace(/^\s*(plano\s+\d+\s+sess(õ|o)es\s*-\s*)?promocional\s*(\||-)\s*/i, "").trim() || n;
+    // Preço do cartão: com parcelamento, a parcela vem em destaque (mesma conta do carrinho e do Mercado Pago:
+    // total a prazo ÷ número de parcelas); o à vista e o total a prazo ficam sempre legíveis logo abaixo (CDC).
+    const blocoPreco = (p) => p.maxParcelas > 1
+      ? `<div><div class="preco"><span class="nx">${p.maxParcelas}x</span> ${BRL(p.precoPrazo / p.maxParcelas)}</div>
+          <div class="parcela">${p.precoPrazo > p.precoVista ? `Total ${BRL(p.precoPrazo)} no cartão` : "Sem juros no cartão"}<br>ou <b>${BRL(p.precoVista)} à vista</b></div></div>`
+      : `<div><div class="preco">${BRL(p.precoVista)} <small>à vista</small></div></div>`;
     const cartaoPac = (p, promo) => `
         <article class="cartao" data-nome="${esc(p.nome.toLowerCase())}" data-gen="${genero(p.nome)}">
           <h3>${esc(promo ? semPromo(nomeCurto(p.nome)) : nomeCurto(p.nome))}</h3>
           <div class="info">${p.sessoes} ${p.sessoes === 1 ? "sessão" : "sessões"}${genero(p.nome) === "m" ? " · masculino" : ""}</div>
           ${p.economia > 0 ? `<div class="etiquetas"><span class="etq economia">Economia de ${BRL(p.economia)}</span></div>` : ""}
-          <div class="rod"><div><div class="preco">${BRL(p.precoVista)} <small>à vista</small></div>
-          ${p.maxParcelas > 1 ? `<div class="parcela">ou ${p.maxParcelas}x de ${BRL(p.precoPrazo / p.maxParcelas)}${p.precoPrazo > p.precoVista ? ` (total ${BRL(p.precoPrazo)})` : " sem juros"}</div>` : ""}</div>
+          <div class="rod">${blocoPreco(p)}
           <button type="button" class="mais" data-add="pacote" data-id="${esc(p.id)}" data-rotulo="${esc(p.nome)}"></button></div>
         </article>`;
     const promoPac = C.pacotes.filter((p) => p.promocional);
@@ -218,8 +223,7 @@
           ${cb.descricao ? `<p class="info">${esc(cb.descricao)}</p>` : ""}
           <ul class="combo-itens">${cb.pacotes.map((p) => `<li>${esc(nomeCurto(p.nome))} <small>${p.sessoes} ${p.sessoes === 1 ? "sessão" : "sessões"}</small></li>`).join("")}</ul>
           <div class="etiquetas">${cb.economia > 0 ? `<span class="etq economia">Economia de ${BRL(cb.economia)}</span>` : ""}${cb.fim ? `<span class="etq">Até ${esc(cb.fim.split("-").reverse().slice(0, 2).join("/"))}</span>` : ""}</div>
-          <div class="rod"><div><div class="preco">${BRL(cb.precoVista)} <small>à vista</small></div>
-          ${cb.maxParcelas > 1 ? `<div class="parcela">ou ${cb.maxParcelas}x de ${BRL(cb.precoPrazo / cb.maxParcelas)}${cb.precoPrazo > cb.precoVista ? ` (total ${BRL(cb.precoPrazo)})` : " sem juros"}</div>` : ""}</div>
+          <div class="rod">${blocoPreco(cb)}
           <button type="button" class="mais" data-add="combo" data-id="${esc(cb.id)}" data-rotulo="${esc(cb.nome)}"></button></div>
         </article>`).join("")}${promoPac.map((p) => cartaoPac(p, true)).join("")}</div>
       <div class="vazio" id="semPromo" hidden>Nenhuma promoção para esse filtro.</div>
@@ -393,7 +397,8 @@
       ${dp || cupom ? `<div class="subtotal"><span>Subtotal</span><span>${BRL(bruto())}</span></div>` : ""}
       ${dp ? `<div class="subtotal desconto"><span>Desconto progressivo (${String(PG().pct).replace(".", ",")}%)</span><span>− ${BRL(dp)}</span></div>` : ""}
       ${cupom ? `<div class="subtotal desconto"><span>Cupom ${esc(cupom.codigo)}</span><span>− ${BRL(cupom.desconto)}</span></div>` : ""}
-      <div class="total"><span>Total</span><span>${BRL(totalFinal())}</span></div>
+      <div class="total"><span>Total${forma === "parcelado" && mx > 1 ? ` (cartão em ${mx}x)` : ""}</span><span>${BRL(totalFinal())}</span></div>
+      ${forma === "parcelado" && mx > 1 ? `<p class="parcela" style="text-align:right;margin-top:-6px">${mx}x de <b>${BRL(totalFinal() / mx)}</b> no cartão</p>` : ""}
       ${C.pagamentoOnline
         ? `<button type="button" class="btn dourado largo" id="finalizar">Continuar</button><p class="parcela" style="text-align:center">${online() ? "Na próxima etapa você escolhe o horário da sessão." : "Depois do pagamento, você agenda a sessão pelo WhatsApp."}</p>`
         : `<div class="msg info">O pagamento online estará disponível em breve. Envie seu pedido pelo WhatsApp e a equipe confirma com você.</div>${C.contato.whatsapp ? `<a class="btn primario largo" target="_blank" rel="noopener" href="${esc(zapLink(`Olá! Quero comprar pelo site:\n${ls.map((x) => `• ${x.nome} (${BRL(x.valor)})`).join("\n")}\nTotal: ${BRL(total())}`))}">Enviar pedido pelo WhatsApp</a>` : ""}`}`;
