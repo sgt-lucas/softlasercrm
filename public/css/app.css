@@ -517,3 +517,5 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--rosa);bo
 .saldo-ag>div>span{color:var(--muted)}
 .saldo-ag>div>span b{color:var(--fg)}
 .saldo-ag>div.zero{background:var(--warn-weak)}
+/* Abas no celular: quebram em mais de uma linha, para nenhuma ficar escondida à direita (ex.: Comercial > Promoções e cupons) */
+@media (max-width:820px){.tabs{flex-wrap:wrap;overflow-x:visible;gap:2px 4px}.tabs button{margin-bottom:0;border-bottom-width:3px}}
