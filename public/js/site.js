@@ -181,11 +181,10 @@
     const semPromo = (n) => String(n).replace(/^\s*(plano\s+\d+\s+sess(õ|o)es\s*-\s*)?promocional\s*(\||-)\s*/i, "").trim() || n;
     // Preço do cartão: com parcelamento, a parcela vem em destaque (mesma conta do carrinho e da cobrança:
     // total a prazo ÷ número de parcelas); o à vista e o total a prazo ficam sempre legíveis logo abaixo (CDC).
-    const porSessao = (p) => (p.sessoes > 1 ? `<div class="parcela por-sessao">Só ${BRL(p.precoVista / p.sessoes)} por sessão no à vista</div>` : "");
     const blocoPreco = (p) => p.maxParcelas > 1
       ? `<div><div class="preco"><span class="nx">${p.maxParcelas}x</span> ${BRL(p.precoPrazo / p.maxParcelas)}</div>
-          <div class="parcela">${p.precoPrazo > p.precoVista ? `Total ${BRL(p.precoPrazo)} no cartão` : "Sem juros no cartão"}<br>ou <b>${BRL(p.precoVista)} à vista</b></div>${porSessao(p)}</div>`
-      : `<div><div class="preco">${BRL(p.precoVista)} <small>à vista</small></div>${porSessao(p)}</div>`;
+          <div class="parcela">${p.precoPrazo > p.precoVista ? `Total ${BRL(p.precoPrazo)} no cartão` : "Sem juros no cartão"}<br>ou <b>${BRL(p.precoVista)} à vista</b></div></div>`
+      : `<div><div class="preco">${BRL(p.precoVista)} <small>à vista</small></div></div>`;
     const cartaoPac = (p, promo) => `
         <article class="cartao" data-nome="${esc(p.nome.toLowerCase())}" data-gen="${genero(p.nome)}">
           ${p.maisEscolhido ? `<span class="selo">Mais escolhido</span>` : ""}
@@ -967,4 +966,15 @@
     if (!C.ativo) { $("#conteudo").innerHTML = `<div class="pausado"><h1>${esc(C.clinica)}</h1><p class="parcela" style="margin-top:12px">As vendas pelo site estão pausadas no momento.${C.contato.whatsapp ? ` <a href="${esc(zapLink("Olá! Vim pelo site."))}" target="_blank" rel="noopener">Fale com a gente no WhatsApp</a>.` : ""}</p></div>`; return; }
     inicio();
   })();
+})();
+
+// Menu recolhido no celular (botão "Menu" no topo).
+(() => {
+  const btn = document.getElementById("btnMenu"), menu = document.getElementById("menuPrincipal");
+  if (!btn || !menu) return;
+  const fechar = () => { menu.classList.remove("aberto"); btn.setAttribute("aria-expanded", "false"); };
+  btn.addEventListener("click", () => { const abre = !menu.classList.contains("aberto"); menu.classList.toggle("aberto", abre); btn.setAttribute("aria-expanded", String(abre)); });
+  menu.addEventListener("click", (e) => { if (e.target.closest("a")) fechar(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu.classList.contains("aberto")) { fechar(); btn.focus(); } });
+  matchMedia("(min-width:981px)").addEventListener("change", fechar);
 })();
