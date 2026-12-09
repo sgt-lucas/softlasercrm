@@ -181,12 +181,14 @@
     const semPromo = (n) => String(n).replace(/^\s*(plano\s+\d+\s+sess(õ|o)es\s*-\s*)?promocional\s*(\||-)\s*/i, "").trim() || n;
     // Preço do cartão: com parcelamento, a parcela vem em destaque (mesma conta do carrinho e da cobrança:
     // total a prazo ÷ número de parcelas); o à vista e o total a prazo ficam sempre legíveis logo abaixo (CDC).
+    const porSessao = (p) => (p.sessoes > 1 ? `<div class="parcela por-sessao">Só ${BRL(p.precoVista / p.sessoes)} por sessão no à vista</div>` : "");
     const blocoPreco = (p) => p.maxParcelas > 1
       ? `<div><div class="preco"><span class="nx">${p.maxParcelas}x</span> ${BRL(p.precoPrazo / p.maxParcelas)}</div>
-          <div class="parcela">${p.precoPrazo > p.precoVista ? `Total ${BRL(p.precoPrazo)} no cartão` : "Sem juros no cartão"}<br>ou <b>${BRL(p.precoVista)} à vista</b></div></div>`
-      : `<div><div class="preco">${BRL(p.precoVista)} <small>à vista</small></div></div>`;
+          <div class="parcela">${p.precoPrazo > p.precoVista ? `Total ${BRL(p.precoPrazo)} no cartão` : "Sem juros no cartão"}<br>ou <b>${BRL(p.precoVista)} à vista</b></div>${porSessao(p)}</div>`
+      : `<div><div class="preco">${BRL(p.precoVista)} <small>à vista</small></div>${porSessao(p)}</div>`;
     const cartaoPac = (p, promo) => `
         <article class="cartao" data-nome="${esc(p.nome.toLowerCase())}" data-gen="${genero(p.nome)}">
+          ${p.maisEscolhido ? `<span class="selo">Mais escolhido</span>` : ""}
           <h3>${esc(promo ? semPromo(nomeCurto(p.nome)) : nomeCurto(p.nome))}</h3>
           <div class="info">${p.sessoes} ${p.sessoes === 1 ? "sessão" : "sessões"}${genero(p.nome) === "m" ? " · masculino" : ""}</div>
           ${p.economia > 0 ? `<div class="etiquetas"><span class="etq economia">Economia de ${BRL(p.economia)}</span></div>` : ""}
@@ -195,6 +197,8 @@
         </article>`;
     const promoPac = C.pacotes.filter((p) => p.promocional);
     const normais = C.pacotes.filter((p) => !p.promocional);
+    // "A partir de": a menor parcela entre os pacotes parcelados da seção (mesma conta dos cartões).
+    const aPartirDe = normais.filter((p) => p.maxParcelas > 1).map((p) => ({ n: p.maxParcelas, v: p.precoPrazo / p.maxParcelas })).sort((a, b) => a.v - b.v)[0];
     const generoCombo = (cb) => { const g = new Set(cb.pacotes.map((p) => genero(p.nome))); return g.size === 1 ? [...g][0] : ""; };
     $("#conteudo").innerHTML = `
     <section class="hero"><div class="secao"><div class="hero-caixa">
@@ -232,7 +236,7 @@
     </div></section>` : ""}
 
     ${normais.length ? `<section class="bloco" id="pacotes"><div class="secao">
-      <div class="cabeca"><div><h2>Escolha seu pacote</h2><p>Para o laser funcionar bem são necessárias várias sessões. Nos pacotes cada sessão sai mais barata.</p>${PG() ? `<p class="faixa-promo"><b>${esc(textoProg())}</b> nos pacotes. O desconto entra sozinho no carrinho.</p>` : ""}<p class="nota-resultado">O número de sessões indicado é uma média. O resultado varia conforme o tipo de pele, a cor e a espessura dos pelos, fatores hormonais e a área tratada.</p></div>
+      <div class="cabeca"><div><h2>Escolha seu pacote</h2><p>Para o laser funcionar bem são necessárias várias sessões. Nos pacotes cada sessão sai mais barata.</p>${PG() ? `<p class="faixa-promo"><b>${esc(textoProg())}</b> nos pacotes. O desconto entra sozinho no carrinho.</p>` : ""}${aPartirDe ? `<p class="faixa-promo"><b>A partir de ${aPartirDe.n}x ${BRL(aPartirDe.v)}</b> no cartão. O total e o valor à vista aparecem em cada pacote.</p>` : ""}<p class="nota-resultado">O número de sessões indicado é uma média. O resultado varia conforme o tipo de pele, a cor e a espessura dos pelos, fatores hormonais e a área tratada.</p></div>
         ${temGenero ? `<div class="chips" role="group" aria-label="Mostrar áreas"><button type="button" data-gen="" aria-pressed="true">Todos</button><button type="button" data-gen="f" aria-pressed="false">Feminino</button><button type="button" data-gen="m" aria-pressed="false">Masculino</button></div>` : ""}</div>
       ${normais.length > 12 ? `<div class="filtro"><input type="search" id="buscaPacote" placeholder="Buscar pacote (ex.: axilas, buço)" aria-label="Buscar pacote"></div>` : ""}
       <div class="areas-grade"><div>
