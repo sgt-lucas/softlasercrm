@@ -141,7 +141,31 @@ img{max-width:100%}
 .mq-dica{margin:14px 4px 6px;font-size:.88rem;color:var(--muted)}
 .mq-lista{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
 .mq-lista li{background:var(--gold-text);color:#fff;border-radius:999px;padding:4px 12px;font-size:.84rem;font-weight:600}
-@media (max-width:900px){.areas-grade.com-manequim{grid-template-columns:1fr;gap:16px}.manequim{top:84px;z-index:5;order:-1;padding:10px;border-radius:22px;box-shadow:var(--sombra)}.mq-fig{padding:6px 6px 0;border-radius:16px 16px 0 0}.mq-svg{height:min(22vh,180px);margin:0 auto}.mq-rot{border-radius:0 0 16px 16px;padding-bottom:6px}.mq-dica{display:none}.mq-lista{margin-top:8px;max-height:3.6em;overflow:hidden}.areas-grade.com-manequim>div:first-child{order:1}}
+.mq-barra,.mq-topo,.mq-pronto{display:none}
+@media (max-width:900px){
+.areas-grade.com-manequim{grid-template-columns:1fr;gap:16px}
+.areas-grade.com-manequim>div:first-child{order:1}
+/* Celular: o mapa do corpo é um cartão pequeno que rola junto com a página; o desenho abre em tela cheia ao tocar. */
+.manequim{position:static;order:-1;padding:12px 14px;border-radius:20px}
+.manequim .mq-barra{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.mq-barra strong{display:block;font-size:.95rem;color:var(--navy)}
+.mq-barra span{font-size:.82rem;color:var(--muted)}
+.mq-abrir{flex:none;border:0;background:var(--navy);color:#fff;font:inherit;font-weight:600;font-size:.88rem;border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer}
+.manequim .mq-corpos,.manequim .mq-rosto,.manequim .mq-dica{display:none}
+.mq-lista{margin-top:10px;max-height:3.6em;overflow:hidden}
+.manequim.aberto{position:fixed;inset:0;z-index:400;border-radius:0;padding:0;overflow-y:auto;overscroll-behavior:contain;animation:none;background:var(--nude);padding-bottom:84px}
+.manequim.aberto .mq-barra{display:none}
+.manequim.aberto .mq-topo{display:flex;position:sticky;top:0;z-index:2;align-items:center;justify-content:space-between;background:var(--nude);padding:12px 16px;border-bottom:1px solid var(--nude-2)}
+.mq-topo strong{font-size:1rem;color:var(--navy)}
+.mq-fechar{width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:var(--navy);font-size:1.5rem;line-height:1;cursor:pointer}
+.manequim.aberto .mq-corpos,.manequim.aberto .mq-rosto{display:block;margin:12px 16px 0}
+.manequim.aberto .mq-rosto[hidden]{display:none}
+.manequim.aberto .mq-dica{display:block;margin:12px 16px 0}
+.manequim.aberto .mq-lista{max-height:none;overflow:visible;padding:0 16px;margin-top:12px}
+.manequim.aberto .mq-svg:not(.mq-rosto-svg){height:min(46vh,420px)}
+.manequim.aberto .mq-rosto-svg{height:min(30vh,240px);max-height:none}
+.manequim.aberto .mq-pronto{display:block;position:fixed;left:16px;right:16px;bottom:16px;z-index:3;border:0;border-radius:999px;background:var(--navy);color:#fff;font:inherit;font-weight:700;padding:14px;min-height:48px;cursor:pointer;box-shadow:var(--sombra)}
+}
 @media (prefers-reduced-motion:reduce){.manequim{animation:none}.mq-svg .parte path,.mq-svg .parte ellipse,.mq-svg .parte rect{transition:none}}
 .area .valor{font-family:var(--f-display);font-weight:800;font-size:1.1rem;white-space:nowrap;color:var(--navy);font-variant-numeric:tabular-nums}
 
