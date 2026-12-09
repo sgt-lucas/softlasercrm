@@ -434,7 +434,7 @@
     $("#gaveta").hidden = true; // sem devolver o foco: ele vai para a janela da compra
     medir("InitiateCheckout", { currency: "BRL", value: totalFinal() });
     try { Object.assign(compra.dados, JSON.parse(sessionStorage.getItem("sl_dados") || "{}")); } catch { /* ignore */ }
-    compra.passo = 1; compra.horario = null; compra.depois = false;
+    compra.passo = 1; compra.horario = null; compra.depois = false; compra.aceite = false; compra.marketing = false;
     abrirJanela("Seus dados"); passoDados();
   }
 
@@ -501,8 +501,8 @@
         <div><span>Cliente</span><b>${esc(d.nome)}</b></div>
         <div><span>Primeira sessão</span><b>${!online() ? "Agendamento pelo WhatsApp" : compra.horario ? `${esc(fmtData(compra.horario.data))}, ${esc(compra.horario.hora)}` : "Vou marcar depois"}</b></div>
       </div>
-      <label class="chk"><input type="checkbox" id="aceite"> <span>Li e aceito os <a href="/termos" target="_blank">termos de uso e compra</a>, a <a href="/cancelamento" target="_blank">política de cancelamento e reembolso</a> e a <a href="/privacidade" target="_blank">política de privacidade</a>.</span></label>
-      <label class="chk"><input type="checkbox" id="marketing"> <span>Quero receber novidades e promoções da clínica por WhatsApp e e-mail (opcional; dá para cancelar quando quiser).</span></label>
+      <label class="chk"><input type="checkbox" id="aceite" ${compra.aceite ? "checked" : ""}> <span>Li e aceito os <a href="/termos" target="_blank">termos de uso e compra</a>, a <a href="/cancelamento" target="_blank">política de cancelamento e reembolso</a> e a <a href="/privacidade" target="_blank">política de privacidade</a>.</span></label>
+      <label class="chk"><input type="checkbox" id="marketing" ${compra.marketing ? "checked" : ""}> <span>Quero receber novidades e promoções da clínica por WhatsApp e e-mail (opcional; dá para cancelar quando quiser).</span></label>
       <p class="parcela">Compras pelo site podem ser canceladas em até 7 dias com devolução integral (Código de Defesa do Consumidor, art. 49).</p>
       <div id="ePag" class="msg erro" role="alert" hidden></div>
       <div class="acoes-janela"><button type="button" class="btn" id="voltar2">Voltar</button><button type="button" class="btn dourado" id="pagar">Ir para o pagamento</button></div>
@@ -511,7 +511,8 @@
     $("#pagar").onclick = async (e) => {
       const b = e.currentTarget; const el = $("#ePag"); el.hidden = true;
       if (!$("#aceite").checked) { el.textContent = "Marque que aceita os termos para continuar."; el.hidden = false; return; }
-      passoConfirmar($("#marketing").checked);
+      compra.aceite = true; compra.marketing = $("#marketing").checked;
+      passoConfirmar(compra.marketing);
     };
   }
 
@@ -538,10 +539,10 @@
       <p>Na próxima tela você paga em ambiente seguro, de uma instituição de pagamento autorizada pelo Banco Central${forma === "parcelado" ? `, no cartão de crédito em até ${maxParcelas()}x` : ", com Pix ou cartão"}. Total: <b>${BRL(totalFinal())}</b>.</p>
       ${zap ? `<div class="msg promo"><p style="margin:0"><b>Prefere ajuda para pagar?</b> Nossa equipe finaliza a compra com você pelo WhatsApp. A mensagem já vai pronta com o que você escolheu.</p></div>` : ""}
       <div id="ePag" class="msg erro" role="alert" hidden></div>
-      <div class="acoes-janela">
-        <button type="button" class="btn" id="voltar3">Voltar</button>
-        ${zap ? `<a class="btn claro" id="ajudaZap" href="${esc(zap)}" target="_blank" rel="noopener">Falar no WhatsApp<span class="sr"> (abre em nova aba)</span></a>` : ""}
+      <div class="acoes-janela coluna">
         <button type="button" class="btn dourado" id="pagar">Continuar para o pagamento</button>
+        ${zap ? `<a class="btn zap" id="ajudaZap" href="${esc(zap)}" target="_blank" rel="noopener">Falar com a equipe no WhatsApp<span class="sr"> (abre em nova aba)</span></a>` : ""}
+        <button type="button" class="btn" id="voltar3">Voltar</button>
       </div>`;
     $("#voltar3").onclick = passoRevisao;
     if ($("#ajudaZap")) $("#ajudaZap").onclick = () => { contar("ajuda"); medir("Contact", { content_name: "ajuda para pagar" }); };
