@@ -351,11 +351,12 @@
         box.hidden = !sel.length; box.closest(".areas-grade")?.classList.toggle("com-manequim", sel.length > 0);
         box.classList.toggle("so-ver", !inter);
         if (!sel.length) return;
-        if (box.dataset.gen !== gen) { box.dataset.gen = gen; box.innerHTML = `<div class="mq-corpos"><div class="mq-fig">${MQ.svg(gen)}</div><div class="mq-rot" aria-hidden="true"><span>Frente</span><span>Costas</span></div></div><div class="mq-rosto" hidden><div class="mq-fig">${MQ.svgRosto(gen)}</div><div class="mq-rot rosto" aria-hidden="true"><span>Rosto em detalhe</span></div></div><p class="mq-dica">${inter ? "Toque numa parte do corpo para marcar ou desmarcar." : "Áreas dos pacotes e combos no carrinho."}</p><ul class="mq-lista" aria-live="polite"></ul>`; }
+        if (box.dataset.gen !== gen) { box.dataset.gen = gen; box.innerHTML = `<div class="mq-barra"><div><strong>Áreas no corpo</strong><span class="mq-n"></span></div><button type="button" class="mq-abrir" aria-haspopup="dialog">Ver no corpo</button></div><div class="mq-topo"><strong>Áreas no corpo</strong><button type="button" class="mq-fechar" aria-label="Fechar o mapa do corpo">×</button></div><div class="mq-corpos"><div class="mq-fig">${MQ.svg(gen)}</div><div class="mq-rot" aria-hidden="true"><span>Frente</span><span>Costas</span></div></div><div class="mq-rosto" hidden><div class="mq-fig">${MQ.svgRosto(gen)}</div><div class="mq-rot rosto" aria-hidden="true"><span>Rosto em detalhe</span></div></div><p class="mq-dica">${inter ? "Toque numa parte do corpo para marcar ou desmarcar." : "Áreas dos pacotes e combos no carrinho."}</p><ul class="mq-lista" aria-live="polite"></ul><button type="button" class="mq-pronto">Concluir</button>`; }
         const lista = inter ? areasDaAba() : [];
         const acesas = new Set(sel.flatMap((a) => MQ.partesDe(a.nome)));
         box.querySelector(".mq-rosto").hidden = ![...acesas].some((i) => MQ.ehRosto(i));
         box.querySelectorAll(".parte").forEach((g) => { const id = g.dataset.parte; g.classList.toggle("on", acesas.has(id)); g.classList.toggle("livre", !inter || !MQ.areaDaParte(id, lista)); });
+        box.querySelector(".mq-n").textContent = sel.length === 1 ? "1 área escolhida" : `${sel.length} áreas escolhidas`;
         box.querySelector(".mq-lista").innerHTML = sel.map((a) => `<li>${esc(nomeCurto(a.nome))}</li>`).join("");
       });
     }
@@ -364,6 +365,16 @@
       const a = window.slManequim.areaDaParte(g.dataset.parte, areasDaAba()); if (!a) return;
       alternar("area", a.id);
     });
+    // Celular: abre o mapa do corpo em tela cheia (com botão de fechar, Esc e foco devolvido).
+    let mqAnterior = null;
+    const mqFechar = () => { const b = document.querySelector(".manequim.aberto"); if (!b) return; b.classList.remove("aberto"); b.removeAttribute("role"); b.removeAttribute("aria-modal"); document.documentElement.style.overflow = ""; mqAnterior?.focus?.(); };
+    document.addEventListener("click", (e) => {
+      const ab = e.target.closest(".mq-abrir"); const fe = e.target.closest(".mq-fechar, .mq-pronto");
+      if (ab) { const b = ab.closest(".manequim"); mqAnterior = ab; b.classList.add("aberto"); b.setAttribute("role", "dialog"); b.setAttribute("aria-modal", "true"); document.documentElement.style.overflow = "hidden"; b.scrollTop = 0; b.querySelector(".mq-fechar").focus({ preventScroll: true }); }
+      else if (fe) mqFechar();
+    });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") mqFechar(); });
+    window.matchMedia("(min-width:901px)").addEventListener("change", (m) => { if (m.matches) mqFechar(); });
     window.desenharManequim = desenharManequim;
     LISTAS.forEach(([grade, , busca, mais]) => { $(busca)?.addEventListener("input", filtrarTudo); $(`${mais} button`)?.addEventListener("click", () => { abertas.add(grade); filtrarTudo(); }); });
     document.querySelector("[data-so-promo]")?.toggleAttribute("hidden", !document.getElementById("promocoes"));
