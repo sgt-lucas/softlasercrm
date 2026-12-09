@@ -541,7 +541,7 @@
       <div id="ePag" class="msg erro" role="alert" hidden></div>
       <div class="acoes-janela coluna">
         <button type="button" class="btn dourado" id="pagar">Continuar para o pagamento</button>
-        ${zap ? `<a class="btn zap" id="ajudaZap" href="${esc(zap)}" target="_blank" rel="noopener">Falar com a equipe no WhatsApp<span class="sr"> (abre em nova aba)</span></a>` : ""}
+        ${zap ? `<a class="btn ajuda-zap" id="ajudaZap" href="${esc(zap)}" target="_blank" rel="noopener">Falar com a equipe no WhatsApp<span class="sr"> (abre em nova aba)</span></a>` : ""}
         <button type="button" class="btn" id="voltar3">Voltar</button>
       </div>`;
     $("#voltar3").onclick = passoRevisao;
