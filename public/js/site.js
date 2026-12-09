@@ -320,13 +320,22 @@
       g.querySelectorAll(item).forEach((el) => {
         const gs = grade === "#listaAreas" ? areaGen : genSel; const ok = (!gs || !el.dataset.gen || el.dataset.gen === gs) && (!q || el.dataset.nome.includes(q));
         if (ok) n++;
-        el.hidden = !(ok && (abertas.has(grade) || q || n <= 12));
+        el.hidden = !(ok && (abertas.has(grade) || q || n <= 12 || escolhido(el)));
       });
       if ($(sem)) $(sem).hidden = n > 0;
       if ($(mais)) { $(mais).hidden = abertas.has(grade) || !!q || n <= 12; const bt = $(mais).querySelector("button"); if (bt) bt.textContent = bt.dataset.txt.replace("{n}", n); }
     };
     const LISTAS = [["#gradePromo", ".cartao", "#buscaPromo", "#maisPromo", "#semPromo"], ["#gradePacotes", ".cartao", "#buscaPacote", "#maisPacotes", "#semPacote"], ["#listaAreas", ".area", "#buscaArea", "#maisAreas", "#semArea"]];
-    const filtrarTudo = () => { LISTAS.forEach((l) => filtrar(...l)); desenharManequim(); };
+    // O que está no carrinho sobe para o topo de cada lista (a ordem original dos demais é mantida).
+    const escolhido = (el) => { const b = el.querySelector("[data-add]"); return !!b && noCarrinho(b.dataset.add, b.dataset.id); };
+    const subirEscolhidos = () => LISTAS.forEach(([grade, item]) => {
+      const g = $(grade); if (!g) return;
+      const els = [...g.querySelectorAll(`:scope > ${item}`)]; els.forEach((el, i) => { if (el.dataset.ordem === undefined) el.dataset.ordem = i; });
+      const ord = els.slice().sort((a, b) => (escolhido(b) - escolhido(a)) || (a.dataset.ordem - b.dataset.ordem));
+      if (ord.some((el, i) => el !== els[i])) ord.forEach((el) => g.appendChild(el));
+      // Na lista de áreas e de pacotes os botões "Ver todos" ficam fora da grade, então appendChild não os desloca.
+    });
+    const filtrarTudo = () => { subirEscolhidos(); LISTAS.forEach((l) => filtrar(...l)); desenharManequim(); };
     document.querySelectorAll(".chips [data-gen]").forEach((b) => {
       b.setAttribute("aria-pressed", b.dataset.gen === genSel ? "true" : "false");
       b.addEventListener("click", () => { genSel = b.dataset.gen; if (genSel) { areaGen = genSel; document.querySelectorAll("[data-gen-area]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.genArea === areaGen ? "true" : "false")); } document.querySelectorAll(".chips [data-gen]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.gen === genSel ? "true" : "false")); filtrarTudo(); });
@@ -375,7 +384,7 @@
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") mqFechar(); });
     window.matchMedia("(min-width:901px)").addEventListener("change", (m) => { if (m.matches) mqFechar(); });
-    window.desenharManequim = desenharManequim;
+    window.desenharManequim = filtrarTudo;
     LISTAS.forEach(([grade, , busca, mais]) => { $(busca)?.addEventListener("input", filtrarTudo); $(`${mais} button`)?.addEventListener("click", () => { abertas.add(grade); filtrarTudo(); }); });
     document.querySelector("[data-so-promo]")?.toggleAttribute("hidden", !document.getElementById("promocoes"));
     filtrarTudo();
