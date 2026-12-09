@@ -228,7 +228,7 @@ export default async function rotasSite(app, ctx) {
       areas: areasVisiveis().map((a) => ({ id: a.id, nome: a.nome, preco: +a.preco, duracao: +a.duracao || 15 })),
       pacotes: pacotesVisiveis().map((m) => {
         const avulso = m.areas.reduce((t, id) => t + (+area(id)?.preco || 0), 0) * (+m.sessoes || 1);
-        return { id: m.id, nome: m.nome, areas: m.areas, sessoes: +m.sessoes || 1, precoVista: +m.precoVista, precoPrazo: +m.precoPrazo || +m.precoVista, maxParcelas: +m.maxParcelas || 1, promocional: !!m.promocional || /promocional/i.test(String(m.nome || '')), economia: avulso > +m.precoVista ? arred(avulso - m.precoVista) : 0 };
+        return { id: m.id, nome: m.nome, areas: m.areas, sessoes: +m.sessoes || 1, precoVista: +m.precoVista, precoPrazo: +m.precoPrazo || +m.precoVista, maxParcelas: +m.maxParcelas || 1, promocional: !!m.promocional || /promocional/i.test(String(m.nome || '')), maisEscolhido: !!m.maisEscolhido, economia: avulso > +m.precoVista ? arred(avulso - m.precoVista) : 0 };
       }),
       // Pacotes promocionais (combos) em vigor, com os pacotes da tabela que estão à venda.
       combos: (await ctx.promocoes.combosVigentes()).filter((cb) => cb.itens.length && cb.itens.every((id) => pacotesVisiveis().some((m) => m.id === id))).map((cb) => {
