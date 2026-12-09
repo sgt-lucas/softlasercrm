@@ -179,7 +179,7 @@
     const generoArea = (nome) => { const n = window.slManequim.norm(nome); return /seios|areola|grandes labios|feminin/.test(n) ? "f" : /testiculos|penis|barba|bigode|cavanhaque|costeletas|torax|masculin/.test(n) ? "m" : ""; };
     const temGenero = C.pacotes.some((p) => genero(p.nome) === "f") && C.pacotes.some((p) => genero(p.nome) === "m");
     const semPromo = (n) => String(n).replace(/^\s*(plano\s+\d+\s+sess(õ|o)es\s*-\s*)?promocional\s*(\||-)\s*/i, "").trim() || n;
-    // Preço do cartão: com parcelamento, a parcela vem em destaque (mesma conta do carrinho e do Mercado Pago:
+    // Preço do cartão: com parcelamento, a parcela vem em destaque (mesma conta do carrinho e da cobrança:
     // total a prazo ÷ número de parcelas); o à vista e o total a prazo ficam sempre legíveis logo abaixo (CDC).
     const blocoPreco = (p) => p.maxParcelas > 1
       ? `<div><div class="preco"><span class="nx">${p.maxParcelas}x</span> ${BRL(p.precoPrazo / p.maxParcelas)}</div>
