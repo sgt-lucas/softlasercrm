@@ -2,6 +2,8 @@
 
 Guia para a administração da clínica. Tudo é feito na tela do sistema, em **Configurações**. Nenhuma senha ou credencial precisa ser mandada por WhatsApp ou e-mail: cole direto no sistema, que guarda tudo cifrado.
 
+> **Situação atual (10/12/2026):** site e sistema rodam no servidor próprio da Hostinger (VPS KVM 2 no Brasil, painel **Coolify** em `https://painel.softlaserbsb.com.br`), em `https://www.softlaserbsb.com.br`. Cada atualização da `main` no GitHub é publicada sozinha. O Render não é mais usado (serviço suspenso; o `render.yaml` ficou só como histórico). E-mails automáticos saem pela **Hostinger** (sem Brevo). A **nota fiscal está pausada** a pedido da administração até 24/12/2026 (a Receita ainda recusa com o erro E1235).
+
 ---
 
 ## 0. Site da clínica (vendas e agendamento online)
@@ -43,9 +45,9 @@ O site funciona assim mesmo: o carrinho mostra **Enviar pedido pelo WhatsApp**, 
 ### Colocar o site no ar com o domínio .com.br
 
 1. **Comprar o domínio** em <https://registro.br> (cerca de R$ 40 por ano), no CNPJ da clínica. Veja se `softlaser.com.br` está livre; se não, tente `softlaserbsb.com.br` ou `softlaserdf.com.br`.
-2. **Hospedar no Render** (o arquivo `render.yaml` já está pronto): no Render, *New → Blueprint* e escolha este repositório. Ele cria o sistema e o banco (cerca de US$ 7 + US$ 7 por mês).
-3. **Ligar o domínio**: no Render, abra o serviço *softlaser-crm → Settings → Custom Domains → Add* e digite `www.seudominio.com.br` e depois `seudominio.com.br`. O Render mostra os apontamentos (DNS). No Registro.br, abra o domínio → **DNS → Editar zona** e crie exatamente o que o Render mostrou (um registro `CNAME` para o `www` e um `A` para o domínio sem www). Em até algumas horas o Render emite o cadeado (HTTPS) sozinho.
-4. No Render, em *Environment*, crie `PUBLIC_URL` com `https://www.seudominio.com.br` e salve (o sistema reinicia).
+2. **Hospedar**: hoje o sistema roda no servidor próprio da Hostinger com o Coolify (veja a seção 9). O domínio da clínica é `softlaserbsb.com.br`.
+3. **Ligar o domínio**: no Registro.br, abra o domínio → **DNS → Editar zona** e aponte o `www` e o domínio sem www para o IP do servidor. No Coolify, ligue o domínio `https://www.softlaserbsb.com.br` ao serviço `app` (porta 3000); o Coolify emite o cadeado (HTTPS) sozinho.
+4. O endereço público (`PUBLIC_URL`) vem do domínio ligado no Coolify; não precisa digitar.
 5. Abra o sistema em `https://www.seudominio.com.br/sistema`, entre e preencha **Configurações → Site** (WhatsApp, endereço, razão social, CNPJ).
 
 ### Credenciais de produção do Mercado Pago
@@ -98,6 +100,8 @@ Enquanto o sistema roda no computador da clínica, ele confere as cobranças a c
 ## 2. Nota fiscal de serviço (NFS-e)
 
 A nota é emitida direto no **Emissor Nacional** do governo, sem mensalidade. O DF só aceita o Padrão Nacional desde 1º de outubro de 2026.
+
+> **Pausada desde 07/12/2026**, a pedido da administração: a Receita ainda recusa as notas com o erro E1235 (campo `versao`). Retomar a partir de 24/12/2026. Até lá, não emita notas pelo sistema.
 
 **O que você precisa**
 
@@ -213,9 +217,21 @@ Os agentes cérebro, social media, financeiro e estratégia aparecem como "chega
 
 ## 9. Servidor próprio na Hostinger (VPS KVM 2, no Brasil)
 
-Plano aprovado em 07/12/2026 para sair do Render: **KVM 2** (2 vCPU, 8 GB de RAM, 100 GB NVMe), datacenter **Brasil**, sistema operacional com **Coolify**. Sistema e banco ficam no mesmo servidor, pelo arquivo `docker-compose.vps.yml`.
+**Feito em 07/12/2026** (é onde o sistema roda hoje). Saímos do Render para: **KVM 2** (2 vCPU, 8 GB de RAM, 100 GB NVMe), datacenter **Brasil**, sistema operacional com **Coolify**. Sistema e banco ficam no mesmo servidor, pelo arquivo `docker-compose.vps.yml`.
 
-### O que a administração faz
+### Como está hoje
+
+- Painel do Coolify: `https://painel.softlaserbsb.com.br` (só com HTTPS; a porta 8000 foi fechada).
+- Firewall da Hostinger: só as portas 22, 80 e 443 abertas. O banco não tem porta aberta para a internet.
+- Deploy automático: o GitHub avisa o Coolify (webhook por HTTPS) a cada atualização da `main`.
+- Variáveis e segredos: no Coolify, aplicação → **Environment Variables**.
+- Registros (logs): no Coolify, aplicação → **Logs**.
+- Voltar uma atualização que deu problema: no GitHub, abra o PR que entrou e clique em **Revert**; ao juntar a reversão, o Coolify publica a versão anterior sozinho.
+- **Pendências:** a renovação automática do VPS está desligada (vence 07/01/2027, renove antes); a cópia fora do servidor (Cloudflare R2) ainda não foi ligada; a lista de backups do VPS na Hostinger estava vazia em 10/12/2026.
+
+Os passos abaixo ficam como registro de como a troca foi feita.
+
+### O que a administração fez
 
 1. Contrata o KVM 2 (24 meses), local Brasil, modelo Coolify. Guarda a senha do servidor só com você.
 2. Cria a conta do painel Coolify no endereço que a Hostinger mostrar (`http://IP-DO-SERVIDOR:8000`) logo após a compra (o primeiro a abrir vira dono, então faça isso primeiro).
@@ -223,7 +239,7 @@ Plano aprovado em 07/12/2026 para sair do Render: **KVM 2** (2 vCPU, 8 GB de RAM
 
 ### Instalação (Claude faz, com o acesso do painel)
 
-1. No Coolify: **Servers → localhost**: ativar atualizações automáticas; na Hostinger, ativar o **firewall** liberando só 22, 80, 443 e 8000 (8000 pode ser fechado depois de ligar um domínio ao painel).
+1. No Coolify: **Servers → localhost**: ativar atualizações automáticas; na Hostinger, ativar o **firewall** liberando só 22, 80, 443 e 8000 (a 8000 já foi fechada depois de ligar o domínio `painel.softlaserbsb.com.br` ao painel).
 2. **Sources**: ligar o GitHub (app do Coolify) com acesso só ao repositório `softlasercrm`.
 3. **New Resource → Docker Compose**, branch `main`, arquivo `docker-compose.vps.yml`. Deploy automático a cada atualização da main.
 4. Variáveis em **Environment Variables**:
@@ -249,5 +265,5 @@ Plano aprovado em 07/12/2026 para sair do Render: **KVM 2** (2 vCPU, 8 GB de RAM
 ### Manutenção
 
 - Atualizações do sistema operacional: automáticas (Coolify/Ubuntu). Reinício pelo painel da Hostinger se travar.
-- Cópias: diária às 3h no banco + R2 (`COPIA_S3_*`), e cópia semanal da máquina inteira feita pela Hostinger.
+- Cópias: diária às 3h dentro do banco (30 guardadas). A cópia fora do servidor (R2, `COPIA_S3_*`) e o backup semanal da máquina pela Hostinger ainda precisam ser confirmados/ligados (veja "Pendências" acima). Até lá, baixe uma cópia por semana em Configurações → Segurança.
 - Memória: o banco usa até 2,5 GB e o sistema até 4 GB (Node com 3 GB). Para mudar, ajuste `mem_limit` no `docker-compose.vps.yml`.
