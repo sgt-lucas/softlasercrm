@@ -23,7 +23,7 @@ function moldura(config, titulo, corpo) {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:10px;overflow:hidden">
 <tr><td style="background:#101B39;color:#E7D3A0;padding:18px 24px;font-size:18px;font-weight:bold">${nome}</td></tr>
 <tr><td style="padding:24px"><h1 style="font-size:20px;margin:0 0 14px">${esc(titulo)}</h1>${corpo}</td></tr>
-<tr><td style="padding:14px 24px;background:#faf8f4;color:#6b6b6b;font-size:12px">${nome}${config.tel ? ` · ${esc(config.tel)}` : ''}<br>E-mail automático, não precisa responder.</td></tr>
+<tr><td style="padding:14px 24px;background:#faf8f4;color:#6b6b6b;font-size:12px">${nome}${config.tel ? ` · ${esc(config.tel)}` : ''}<br>${emailOk(config.email?.responderPara) ? 'Dúvidas? É só responder este e-mail.' : 'E-mail automático, não precisa responder.'}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -113,12 +113,44 @@ ${p.forma ? `<tr><td style="padding:6px 0;color:#6b6b6b">Forma</td><td style="pa
     await registrar('enviou nota fiscal por e-mail', 'pagamentos', id, { para, numero: nf.numero });
   }
 
+  // Compra pelo site aprovada (pedido "pago"): resumo do que comprou, quanto pagou e como agendar.
+  async function compraSite(id, p) {
+    const config = store.config();
+    const site = config.site || {};
+    const para = p.email;
+    if (!emailOk(para)) return;
+    const primeiro = esc(String(p.nome || '').split(' ')[0]);
+    const linhas = (p.itens || []).map((it) => `<tr><td style="padding:6px 0">${esc(it.nome || 'Pacote')}${+it.sessoes ? ` <span style="color:#6b6b6b">(${+it.sessoes} ${+it.sessoes === 1 ? 'sessão' : 'sessões'})</span>` : ''}</td><td style="padding:6px 0;text-align:right">${brl(it.valor)}</td></tr>`).join('');
+    const parc = +p.parcelas || 1;
+    const forma = p.formaPaga === 'credito' && parc > 1 ? `Cartão de crédito em ${parc}x` : (FORMAS[p.formaPaga] || 'Mercado Pago');
+    const base = String(cfg.publicUrl || '').replace(/\/+$/, '');
+    const zap = String(site.whatsapp || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+    const linkZap = zap.length >= 10 ? `https://wa.me/55${zap}?text=${encodeURIComponent('Olá! Acabei de comprar pelo site e quero agendar minha primeira sessão.')}` : '';
+    const botao = (href, txt) => `<p style="margin:18px 0"><a href="${esc(href)}" style="display:inline-block;background:#101B39;color:#E7D3A0;padding:12px 18px;border-radius:6px;text-decoration:none">${esc(txt)}</a></p>`;
+    let agenda;
+    if (p.reserva?.data) agenda = `<p style="background:#eef6ee;border-radius:8px;padding:12px">Sua sessão está <b>confirmada</b> para <b>${dataBR(p.reserva.data)}, às ${esc(p.reserva.hora)}</b>.</p>`;
+    else if (p.semHorario) agenda = `<p>O horário que você escolheu foi liberado porque o pagamento demorou a ser aprovado. Nossa equipe vai falar com você pelo WhatsApp para marcar outro.</p>${linkZap ? botao(linkZap, 'Falar com a clínica no WhatsApp') : ''}`;
+    else if (site.agendamentoOnline === true && base) agenda = `<p>Agora é só marcar sua primeira sessão: entre em <b>Já sou cliente</b> no site com seu CPF e data de nascimento.</p>${botao(`${base}/#cliente`, 'Agendar minha sessão')}`;
+    else agenda = `<p>Agora é só agendar sua primeira sessão com a nossa equipe pelo WhatsApp.</p>${linkZap ? botao(linkZap, 'Agendar pelo WhatsApp') : ''}`;
+    const corpo = `<p>Olá, ${primeiro}! Seu pagamento foi aprovado e a sua compra está confirmada. Obrigada pela confiança!</p>
+<table style="border-collapse:collapse;width:100%;font-size:14px">${linhas}
+${+p.desconto > 0 ? `<tr><td style="padding:6px 0;color:#6b6b6b">Desconto${p.cupom?.codigo ? ` (cupom ${esc(p.cupom.codigo)})` : ''}</td><td style="padding:6px 0;text-align:right;color:#6b6b6b">− ${brl(p.desconto)}</td></tr>` : ''}
+<tr><td style="padding:8px 0;border-top:1px solid #e5e1d8"><b>Total pago</b></td><td style="padding:8px 0;border-top:1px solid #e5e1d8;text-align:right"><b>${brl(p.total)}</b></td></tr>
+<tr><td style="padding:6px 0;color:#6b6b6b">Forma de pagamento</td><td style="padding:6px 0;text-align:right">${esc(forma)}</td></tr>
+</table>
+<h2 style="font-size:16px;margin:20px 0 6px">Próximo passo</h2>${agenda}
+<p style="font-size:12px;color:#6b6b6b;margin-top:18px">Você pode desistir da compra em até 7 dias corridos, com devolução integral (Código de Defesa do Consumidor, art. 49). Regras completas${base ? `: <a href="${esc(base)}/cancelamento">${esc(base.replace(/^https?:\/\//, ''))}/cancelamento</a>` : ' na página de cancelamento do site'}. O comprovante do pagamento é enviado também pelo Mercado Pago.</p>`;
+    await enviar({ para, nomePara: p.nome, assunto: `Compra confirmada · ${config.nome || 'Soft Laser'}`, html: moldura(config, 'Compra confirmada', corpo) });
+    await registrar('enviou confirmação de compra por e-mail', 'pedidosSite', id, { para });
+  }
+
   const recebido = (s) => s === 'pago' || s === 'validado';
   store.aoGravar(async ({ col, id, antigo, novo }) => {
     if (!novo || !antigo) return;
     const c = conf();
     if (!c.ativo) return;
     try {
+      if (col === 'pedidosSite' && c.compra && novo.status === 'pago' && antigo.status !== 'pago') await compraSite(id, novo);
       if (col === 'pagamentos' && c.recibo && recebido(novo.status) && !recebido(antigo.status)) await recibo(id, novo);
       if ((col === 'vendas' || col === 'pacotes') && c.contrato && novo.contrato?.status === 'assinado' && antigo.contrato?.status !== 'assinado' && novo.contrato?.texto) await contrato(col, id, novo);
       if (col === 'pagamentos' && c.nota && novo.nf?.status === 'emitida' && antigo.nf?.status !== 'emitida') {
@@ -152,7 +184,7 @@ export default async function rotasEmail(app, ctx) {
     if (servidor && !hostOk(servidor)) return reply.code(400).send({ erro: 'Servidor de e-mail inválido.' });
     const novo = {
       ativo: !!b.ativo, remetente: String(b.remetente || '').trim(), servidor: servidor && servidor !== SMTP_PADRAO ? servidor : '', nomeRemetente: String(b.nomeRemetente || '').trim().slice(0, 100),
-      responderPara: String(b.responderPara || '').trim(), recibo: !!b.recibo, contrato: !!b.contrato, nota: !!b.nota, senha: !!b.senha,
+      responderPara: String(b.responderPara || '').trim(), compra: !!b.compra, recibo: !!b.recibo, contrato: !!b.contrato, nota: !!b.nota, senha: !!b.senha,
     };
     await store.gravar('config', 'clinica', (a) => ({ ...(a || {}), email: novo }), { usuario: req.usuario, ip: req.ip, acao: 'configurou os e-mails' });
     return { ok: true };
