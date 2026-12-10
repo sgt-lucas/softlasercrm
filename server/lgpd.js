@@ -17,6 +17,7 @@ const REMOVER = {
   pagamentos: ['obs', 'pagador'],
   // Pedidos do site: o valor e a data ficam (contabilidade); nome, contato e endereço IP saem.
   pedidosSite: ['nome', 'tel', 'email', 'ip'],
+  carrinhosSite: ['nome', 'tel', 'email'],
 };
 const CONTRATO_MANTER = ['status', 'assinadoEm', 'linkEnviadoEm'];
 

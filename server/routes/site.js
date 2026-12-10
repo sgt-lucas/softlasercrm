@@ -60,8 +60,12 @@ export function codigoVerificacao(v) {
 }
 // Versão das políticas do site (termos, privacidade, cancelamento, cookies). Mude ao alterar os textos:
 // cada compra e cada consentimento guardam a versão que a cliente aceitou.
-export const VERSAO_POLITICAS = '2026-12-09';
+export const VERSAO_POLITICAS = '2026-12-10';
 export const IDADE_MINIMA = 18;
+// Lead de quem começou a compra no site e não pagou (desistiu nos dados, na revisão ou no pagamento).
+export const ORIGEM_ABANDONO = 'Site - carrinho abandonado';
+const CARRINHO_DIAS = 30; // carrinhos guardados (sem CPF, sem IP) são apagados depois disso
+const LEAD_ABANDONO_DIAS = 180; // lead de compra não concluída, sem cadastro e sem conversão, é apagado depois disso
 export const TIPOS_PEDIDO_DIREITO = {
   arrependimento: 'Desistir da compra (até 7 dias)',
   cancelamento: 'Cancelar pacote ou pedir reembolso',
@@ -354,6 +358,68 @@ export default async function rotasSite(app, ctx) {
     return { ok: true, codigo: achado.cupom.codigo, desconto: r.desconto, subtotal: r.subtotal, total: r.total };
   });
 
+  // ---------- Carrinho com contato (compra começada) ----------
+  // Quando a cliente preenche os dados e clica em Continuar, o site avisa aqui. Guarda só nome, WhatsApp,
+  // e-mail e o carrinho (sem CPF, nascimento ou IP). Se ela não chegar ao pagamento, a rodada passa o contato
+  // para a equipe como lead (LGPD, art. 7º, V: procedimento preliminar a contrato, a pedido da titular).
+  const SID_OK = /^[A-Za-z0-9_-]{16,40}$/;
+  app.post('/api/publico/site/carrinho', { ...limite(20), bodyLimit: 8192 }, async (req, reply) => {
+    if (conf().ativo === false) return reply.code(204).send();
+    const b = req.body || {};
+    const sid = String(b.sid || '');
+    const nome = texto(b.nome, 100); const tel = soDig(b.tel).slice(0, 13); const email = texto(b.email, 120).toLowerCase();
+    if (!SID_OK.test(sid)) return reply.code(400).send({ erro: 'Sessão inválida.' });
+    if (nome.split(/\s+/).length < 2 || tel.length < 10) return reply.code(400).send({ erro: 'Informe nome completo e WhatsApp.' });
+    const forma = b.forma === 'parcelado' ? 'parcelado' : 'vista';
+    const car = await montarCarrinho(b.itens, forma);
+    if (car.erro) return reply.code(400).send({ erro: car.erro });
+    // Valor parcelado do mesmo carrinho, para a mensagem da equipe mostrar a parcela (gancho de venda) mesmo se escolheu à vista.
+    const prazo = forma === 'vista' ? await montarCarrinho(b.itens, 'parcelado') : null;
+    const utm = Object.fromEntries(['source', 'medium', 'campaign'].map((k) => [k, texto(b.utm?.[k], 80)]).filter(([, v]) => v));
+    const campanha = utm.campaign || (utm.source ? [utm.source, utm.medium].filter(Boolean).join(' / ') : '');
+    await umPorVez(async () => {
+      const { rows } = await db.query("select id, data from docs where col = 'carrinhosSite' and data->>'sid' = $1 limit 1", [sid]);
+      if (rows[0]?.data.status === 'pedido') return; // já foi para o pagamento: o pedido cuida do resto
+      const cli = await acharCliente({ tel });
+      const agora = new Date().toISOString();
+      await store.gravar('carrinhosSite', rows[0]?.id || novoId(), (a) => ({
+        sid, criadoEm: a?.criadoEm || agora, atualizadoEm: agora, status: 'aberto',
+        nome, tel, ...(/^\S+@\S+\.\S+$/.test(email) ? { email } : {}), clienteId: cli?.id || '',
+        itens: car.itens.map((x) => ({ nome: x.nome, valor: x.valor })), areas: car.areas, total: car.total, forma, maxParcelas: car.maxParcelas,
+        cupom: b.cupom ? texto(b.cupom, 40) : '', ...(campanha ? { campanha } : {}),
+        ...(prazo && !prazo.erro && prazo.maxParcelas > 1 ? { parcelado: { total: prazo.total, maxParcelas: prazo.maxParcelas } } : {}),
+      }), { usuario: SISTEMA, acao: 'carrinho com contato no site' });
+    });
+    return reply.code(204).send();
+  });
+
+  // Cria ou atualiza o lead de compra não concluída. Uma pessoa = um lead aberto (procura pelo WhatsApp ou pela ficha).
+  async function leadDeAbandono({ nome, tel, email, clienteId, campanha, areas, itens, total, forma, maxParcelas, parcelado, etapaCompra }) {
+    const t = soDig(tel).slice(-11);
+    const abertos = (await listar('leads')).filter((l) => !['convertido', 'descartado'].includes(l.etapa));
+    const existente = abertos.find((l) => (t.length >= 10 && soDig(l.tel).slice(-11) === t) || (clienteId && l.clienteId === clienteId));
+    const lista = itens.map((x) => x.nome).join(' + ');
+    const valor = `R$ ${Number(total).toFixed(2).replace('.', ',')}`;
+    const carrinho = { itens: itens.map((x) => ({ nome: x.nome, valor: x.valor })), total, forma, maxParcelas: maxParcelas || 1, ...(parcelado ? { parcelado } : {}), em: new Date().toISOString(), etapa: etapaCompra };
+    const nota = { em: new Date().toISOString(), texto: `Site: começou uma compra e não pagou (${etapaCompra}): ${lista} (${valor}).` };
+    const hoje = agoraLocal().data;
+    if (existente) {
+      await store.gravar('leads', existente.id, (a) => ({
+        ...a, temperatura: 'quente', carrinho, proximoContato: hoje, ...(a.email || !email ? {} : { email }), ...(a.clienteId || !clienteId ? {} : { clienteId }),
+        interesse: [...new Set([...(a.interesse || []), ...(areas || [])])], historico: [...(a.historico || []), nota],
+      }), { usuario: SISTEMA, acao: 'lead: nova compra não concluída no site' });
+      return existente.id;
+    }
+    const leadId = novoId();
+    await store.gravar('leads', leadId, () => ({
+      nome, tel, email: email || '', origem: ORIGEM_ABANDONO, etapa: 'novo', temperatura: 'quente', clienteId: clienteId || '', ...(campanha ? { campanha } : {}),
+      interesse: areas || [], criadoEm: hoje, proximoContato: hoje, cadastradoPor: 'Site', carrinho,
+      obs: `Começou uma compra no site e não concluiu o pagamento: ${lista} (${valor}). Use o botão "Retomar compra" para chamar no WhatsApp com a mensagem pronta.`,
+      historico: [nota],
+    }), { usuario: SISTEMA, acao: 'lead de compra não concluída no site' });
+    return leadId;
+  }
+
   // ---------- Pedido (compra) ----------
   app.post('/api/publico/site/pedido', limite(10), async (req, reply) => {
     const s = conf();
@@ -442,6 +508,11 @@ export default async function rotasSite(app, ctx) {
       ...(car.subtotal - car.total > 0.004 ? { subtotal: car.subtotal, desconto: arred(car.subtotal - car.total) } : {}),
     };
     await store.gravar('pedidosSite', pedidoId, () => pedido, { usuario: SISTEMA, ip: req.ip, acao: 'novo pedido no site' });
+    // O carrinho desta visita virou pedido: daqui em diante quem gera o lead (se não pagar) é o pedido.
+    if (SID_OK.test(String(b.sid || ''))) {
+      const { rows: cs } = await db.query("select id from docs where col = 'carrinhosSite' and data->>'sid' = $1 limit 1", [String(b.sid)]);
+      if (cs[0]) await store.gravar('carrinhosSite', cs[0].id, (a) => ({ ...a, status: 'pedido', pedidoId, atualizadoEm: new Date().toISOString() }), { usuario: SISTEMA, acao: 'carrinho virou pedido' });
+    }
 
     // Preferência do Mercado Pago (Checkout Pro).
     const base = urlBase(req, cfg); const https = base.startsWith('https://');
@@ -560,6 +631,11 @@ export default async function rotasSite(app, ctx) {
         }
       }
       if (p.cupom) await ctx.cupons.registrarUso(pedidoId, p, quem);
+      // Lead de compra não concluída da mesma pessoa (pagou depois): fica como convertido.
+      const t = soDig(p.tel).slice(-11);
+      for (const l of (await listar('leads')).filter((x) => x.origem === ORIGEM_ABANDONO && !['convertido', 'descartado'].includes(x.etapa) && (x.id === p.leadId || (t.length >= 10 && soDig(x.tel).slice(-11) === t)))) {
+        await store.gravar('leads', l.id, (a) => ({ ...a, etapa: 'convertido', convertidoEm: hoje, clienteId: a.clienteId || p.clienteId, historico: [...(a.historico || []), { em: new Date().toISOString(), texto: 'Comprou pelo site (pagamento aprovado).' }] }), { usuario: quem, acao: 'lead convertido: comprou pelo site' });
+      }
       const cli = await store.obter('clientes', p.clienteId);
       if (cli?.prospect) await store.gravar('clientes', p.clienteId, (a) => ({ ...a, prospect: false }), { usuario: quem, acao: 'comprou pelo site' });
       await store.gravar('pedidosSite', pedidoId, (a) => ({
@@ -589,17 +665,9 @@ export default async function rotasSite(app, ctx) {
         const ag = await store.obter('agendamentos', p.reserva.agendamentoId);
         if (ag && ag.pedidoSiteId === pedidoId && ag.status === 'agendado') await store.apagar('agendamentos', p.reserva.agendamentoId, { usuario: SISTEMA });
       }
-      const itens = p.itens.map((x) => x.nome).join(' + ');
-      const leadId = novoId();
-      if (motivo !== 'erro ao gerar o pagamento') {
-        await store.gravar('leads', leadId, () => ({
-          nome: p.nome, tel: p.tel, email: p.email, origem: 'Site', etapa: 'novo', temperatura: 'quente', clienteId: p.clienteId, ...(p.campanha ? { campanha: p.campanha } : {}),
-          interesse: p.areas, criadoEm: agoraLocal().data, cadastradoPor: 'Site',
-          obs: `Começou uma compra no site e não concluiu o pagamento: ${itens} (R$ ${p.total.toFixed(2).replace('.', ',')}).`,
-          historico: [{ em: new Date().toISOString(), texto: `Lead criado (Site): pedido não pago (${motivo}).` }],
-        }), { usuario: SISTEMA, acao: 'lead de compra não concluída no site' });
-      }
-      await store.gravar('pedidosSite', pedidoId, (a) => ({ ...a, status: 'expirado', expiradoEm: new Date().toISOString(), motivo, ...(motivo !== 'erro ao gerar o pagamento' ? { leadId } : {}) }), { usuario: SISTEMA, acao: 'pedido do site expirou' });
+      // Também quando o pagamento deu erro ao abrir: é justamente quem teve problema e precisa de ajuda.
+      const leadId = await leadDeAbandono({ ...p, etapaCompra: motivo === 'erro ao gerar o pagamento' ? 'deu erro ao abrir o pagamento' : `foi para o pagamento e ${motivo}` });
+      await store.gravar('pedidosSite', pedidoId, (a) => ({ ...a, status: 'expirado', expiradoEm: new Date().toISOString(), motivo, leadId }), { usuario: SISTEMA, acao: 'pedido do site expirou' });
     });
   }
 
@@ -607,11 +675,38 @@ export default async function rotasSite(app, ctx) {
     const { rows } = await db.query("select id, data from docs where col = 'pedidosSite' and data->>'status' = 'aguardando' limit 200");
     for (const r of rows) {
       try {
-        if (await segredos.ler('mp_token')) await conferirPedido(r.id);
+        // Se o Mercado Pago não responder, o prazo continua valendo (antes o erro pulava o pedido e ele nunca virava lead).
+        try { if (await segredos.ler('mp_token')) await conferirPedido(r.id); } catch { /* confere de novo na próxima rodada */ }
         const p = await store.obter('pedidosSite', r.id);
         // 10 minutos de folga depois do prazo (Pix pode demorar um pouco para confirmar).
         if (p?.status === 'aguardando' && new Date(p.expiraEm).getTime() + 10 * 60e3 < Date.now()) await expirar(r.id);
       } catch { /* próxima rodada */ }
+    }
+    try { await rodadaCarrinhos(); } catch { /* próxima rodada */ }
+  }
+
+  // Carrinho com contato que não virou pedido no prazo da reserva (+10 min) vira lead.
+  async function rodadaCarrinhos() {
+    const prazo = (Math.max(10, +conf().reservaMinutos || 30) + 10) * 60e3;
+    const { rows } = await db.query("select id, data from docs where col = 'carrinhosSite' limit 2000");
+    let pedidos = null;
+    for (const { id, data: c } of rows) {
+      const idade = Date.now() - new Date(c.atualizadoEm || c.criadoEm).getTime();
+      if (idade > CARRINHO_DIAS * 864e5) { await store.apagar('carrinhosSite', id, { usuario: SISTEMA }); continue; }
+      if (c.status !== 'aberto' || idade < prazo) continue;
+      // Comprou em outra visita (mesmo WhatsApp) depois de montar este carrinho: não é abandono.
+      pedidos ||= await listar('pedidosSite');
+      const t = soDig(c.tel).slice(-11);
+      const comprou = pedidos.some((p) => soDig(p.tel).slice(-11) === t && p.criadoEm >= c.criadoEm && p.status !== 'expirado');
+      await umPorVez(async () => {
+        const leadId = comprou ? null : await leadDeAbandono({ ...c, etapaCompra: 'parou antes de ir para o pagamento' });
+        await store.gravar('carrinhosSite', id, (a) => ({ ...a, status: comprou ? 'comprou' : 'lead', ...(leadId ? { leadId } : {}) }), { usuario: SISTEMA, acao: comprou ? 'carrinho: comprou em outra visita' : 'carrinho virou lead' });
+      });
+    }
+    // Lead de compra não concluída sem cadastro e sem conversão: apagado depois do prazo (política de privacidade).
+    const limite = somarDias(agoraLocal().data, -LEAD_ABANDONO_DIAS);
+    for (const l of await listar('leads')) {
+      if (l.origem === ORIGEM_ABANDONO && !l.clienteId && l.etapa !== 'convertido' && l.criadoEm && l.criadoEm < limite) await store.apagar('leads', l.id, { usuario: SISTEMA });
     }
   }
   ctx.site.rodada = rodadaPedidos;

@@ -450,6 +450,20 @@
   const nPassos = () => (online() ? 3 : 2);
   const passos = (n, de) => { $("#passos").innerHTML = Array.from({ length: de }, (_, i) => `<span class="${i < n ? "feito" : ""}"></span>`).join(""); };
 
+  // Identificador desta visita (aleatório, sem dado pessoal): liga o carrinho com contato ao pedido e evita duplicar.
+  function idVisita() {
+    try {
+      let v = sessionStorage.getItem("sl_visita");
+      if (!/^[A-Za-z0-9_-]{16,40}$/.test(v || "")) { const b = new Uint8Array(16); crypto.getRandomValues(b); v = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join(""); sessionStorage.setItem("sl_visita", v); }
+      return v;
+    } catch { return ""; }
+  }
+  // Depois dos dados: guarda o carrinho com nome e WhatsApp. Se a pessoa não pagar, a equipe recebe como lead para ajudar.
+  function avisarCarrinho(d) {
+    const sid = idVisita(); if (!sid) return;
+    try { fetch("/api/publico/site/carrinho", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sid, nome: d.nome, tel: d.tel, email: d.email, itens: carrinho, forma, cupom: cupom ? cupom.codigo : "", utm: lerUtm() }), keepalive: true, credentials: "omit" }).catch(() => {}); } catch (e) { /* ignore */ }
+  }
+
   function iniciarCompra() {
     $("#gaveta").hidden = true; // sem devolver o foco: ele vai para a janela da compra
     medir("InitiateCheckout", { currency: "BRL", value: totalFinal() });
@@ -472,7 +486,7 @@
           <div class="campo"><label for="cCpf">CPF</label><input id="cCpf" name="cpf" inputmode="numeric" placeholder="000.000.000-00" required aria-describedby="hCpf" value="${esc(d.cpf || "")}"><small class="dica" id="hCpf">Para a nota fiscal e para achar o seu cadastro.</small></div>
           <div class="campo"><label for="cNasc">Data de nascimento</label><input id="cNasc" name="nasc" type="date" autocomplete="bday" required aria-describedby="hNasc" value="${esc(d.nasc || "")}"><small class="dica" id="hNasc">Compra só para maiores de ${C.legal.idadeMinima} anos.</small></div>
         </div>
-        <p class="parcela">Pedimos só o necessário: nome, WhatsApp e e-mail para o cadastro, a confirmação da compra e o agendamento; CPF para a nota fiscal. Veja a <a href="/privacidade" target="_blank">política de privacidade<span class="sr"> (abre em nova aba)</span></a>.</p>
+        <p class="parcela">Pedimos só o necessário: nome, WhatsApp e e-mail para o cadastro, a confirmação da compra e o agendamento; CPF para a nota fiscal. Se a compra não for concluída, a equipe pode chamar você pelo WhatsApp para ajudar com este pedido. Veja a <a href="/privacidade" target="_blank">política de privacidade<span class="sr"> (abre em nova aba)</span></a>.</p>
         <div id="eDados" class="msg erro" role="alert" hidden></div>
         <div class="acoes-janela"><button type="button" class="btn" data-voltar-carrinho>Voltar ao carrinho</button><button class="btn primario">Continuar</button></div>
       </form>`;
@@ -489,6 +503,7 @@
       if (idade(f.nasc) < C.legal.idadeMinima) return erro(`A compra pelo site é só para maiores de ${C.legal.idadeMinima} anos. Menores podem ser atendidos com a mãe, o pai ou responsável: fale com a clínica pelo WhatsApp.`);
       compra.dados = f;
       try { sessionStorage.setItem("sl_dados", JSON.stringify(f)); } catch { /* ignore */ }
+      avisarCarrinho(f);
       if (online()) passoHorario(); else passoRevisao();
     };
     setTimeout(() => $("#cNome").focus(), 30);
@@ -572,7 +587,7 @@
       const d = compra.dados;
       b.disabled = true; b.textContent = "Abrindo o pagamento…";
       try {
-        const r = await api("POST", "/api/publico/site/pedido", { ...d, itens: carrinho, forma, cupom: cupom ? cupom.codigo : "", horario: compra.horario, aceite: true, marketing, utm: lerUtm() });
+        const r = await api("POST", "/api/publico/site/pedido", { ...d, sid: idVisita(), itens: carrinho, forma, cupom: cupom ? cupom.codigo : "", horario: compra.horario, aceite: true, marketing, utm: lerUtm() });
         try { localStorage.setItem("sl_ultimo_pedido", r.token); sessionStorage.removeItem("sl_dados"); } catch { /* ignore */ }
         carrinho = []; cupom = null; guardar();
         location.href = r.url;
@@ -786,13 +801,14 @@
       <p>Esta política explica, em linguagem simples, como ${ident} trata os seus dados pessoais, conforme a Lei Geral de Proteção de Dados (LGPD, Lei 13.709/2018).</p>
       <h2>Quem cuida dos seus dados</h2><p>A clínica é a controladora dos dados. Para qualquer assunto sobre os seus dados, fale com ${dpo}, ou use o <a href="#direitos">formulário no fim desta página</a>.</p>
       <h2>Quais dados coletamos</h2><ul>
-        <li><b>Na compra pelo site:</b> nome, CPF, data de nascimento, WhatsApp, e-mail e os itens do pedido. Não pedimos mais do que isso.</li>
+        <li><b>Na compra pelo site:</b> nome, CPF, data de nascimento, WhatsApp, e-mail e os itens do pedido. Não pedimos mais do que isso. Se você preencher os dados e não concluir o pagamento, guardamos nome, WhatsApp, e-mail e os itens escolhidos (sem CPF e sem data de nascimento) para a equipe poder ajudar com aquela compra.</li>
         <li><b>Na navegação:</b> endereço IP, data e hora da compra e, se você aceitar os cookies de medição, a campanha ou anúncio de onde veio.</li>
         <li><b>Na clínica:</b> ficha de cadastro, avaliação de saúde (anamnese), registros das sessões, contrato assinado e, só com a sua autorização por escrito, fotos de antes e depois.</li>
         <li><b>Nas conversas:</b> mensagens trocadas com a clínica pelo WhatsApp.</li></ul>
       <h2>Para que usamos e com qual base legal</h2>
       <div class="tabela-legal" role="region" aria-label="Finalidades e bases legais" tabindex="0"><table><thead><tr><th scope="col">Finalidade</th><th scope="col">Base legal (LGPD)</th></tr></thead><tbody>
         <tr><td>Cadastro, compra, agendamento, lembretes e atendimento</td><td>Execução de contrato (art. 7º, V)</td></tr>
+        <tr><td>Ajudar a concluir uma compra que você começou e não terminou (contato da equipe pelo WhatsApp ou e-mail sobre aquele pedido; não é promoção)</td><td>Procedimentos preliminares a contrato, a seu pedido (art. 7º, V)</td></tr>
         <tr><td>Nota fiscal e registros contábeis</td><td>Obrigação legal (art. 7º, II)</td></tr>
         <tr><td>Avaliação de saúde e prontuário, para atender com segurança</td><td>Tutela da saúde e obrigação legal (art. 11, II, “a” e “f”)</td></tr>
         <tr><td>Segurança, prevenção a fraudes e registros de acesso</td><td>Legítimo interesse e Marco Civil da Internet (art. 7º, IX; Lei 12.965/2014)</td></tr>
@@ -817,6 +833,7 @@
         <li>Cadastro, compras e contratos: enquanto você for cliente e por 5 anos depois do último atendimento (prazos do Código de Defesa do Consumidor e das leis fiscais);</li>
         <li>Prontuário e avaliação de saúde: pelo prazo exigido pelas normas de saúde (até 20 anos);</li>
         <li>Registros de acesso ao site: 6 meses (Marco Civil da Internet);</li>
+        <li>Compra começada e não concluída: os itens escolhidos ficam guardados por até 30 dias e o contato com a equipe por até 6 meses, se você não virar cliente. Para não receber esse contato, é só responder pedindo ou usar o formulário no fim desta página;</li>
         <li>Consentimento para promoções e cookies de medição: até você retirar.</li></ul>
       <p>Depois desses prazos, os dados são apagados ou anonimizados.</p>
       <h2>Seus direitos</h2><p>Você pode, a qualquer momento e sem custo: confirmar se tratamos seus dados; ter acesso a eles; corrigir dados errados ou desatualizados; pedir a anonimização, o bloqueio ou a exclusão de dados desnecessários; pedir a portabilidade; saber com quem compartilhamos; retirar o consentimento; e se opor a um tratamento (LGPD, art. 18). Respondemos em até 15 dias. Alguns dados precisam ser mantidos por obrigação legal (como prontuário e dados fiscais), e nesse caso explicamos o motivo. Você também pode reclamar na Autoridade Nacional de Proteção de Dados (ANPD), em <a href="https://www.gov.br/anpd" target="_blank" rel="noopener">gov.br/anpd</a>.</p>

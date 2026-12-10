@@ -42,6 +42,8 @@ export const COLECOES = {
   // Promoções do site (desconto progressivo e pacotes promocionais): mesmas regras dos cupons, rotas de /api/promocoes.
   promocoes:     { ler: ['comercial', 'financeiro', 'relatorios'], escrever: SO_ADMIN, soServidor: true },
   pedidosSite:   { ler: ['comercial', 'pacotes', 'pagamentos'], escrever: ['pacotes'] },
+  // Carrinhos com contato (compra começada no site): só o servidor usa; a equipe vê o lead que nasce deles.
+  carrinhosSite: { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
   // Pedidos das clientes pelo site (desistência, cancelamento, LGPD): só a administração (e quem tem Configurações).
   pedidosDireitos: { ler: ['config'], escrever: ['config'] },
   espera:        { ler: ['agenda', 'comercial'], escrever: ['agenda', 'comercial'] },
