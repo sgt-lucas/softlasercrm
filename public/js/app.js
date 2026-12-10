@@ -2641,7 +2641,7 @@ const PERIODOS=[["m","Manhã"],["t","Tarde"],["n","Noite"]];
 const periodoDe=h=>{const m=toMin(h);return m<12*60?"m":m<18*60?"t":"n"};
 const waNum=c=>{let d=digits(c?.tel);if(!d)return null;if(d.length<=11)d="55"+d;return d};
 const waMsg=(c,msg)=>{const d=waNum(c);return d?`https://wa.me/${d}?text=${encodeURIComponent(msg)}`:null};
-const MSG_CONFIRMACAO="Olá, {nome}! Aqui é da {clinica}. Passando para confirmar {servico} {quando}, às {hora}{com}. Lembre de raspar a área de 1 a 2 dias antes e de evitar sol e cremes no dia. Podemos confirmar? Se precisar remarcar, é só nos avisar por aqui.";
+const MSG_CONFIRMACAO="Olá, {nome}! Aqui é da {clinica}. Passando para confirmar {servico} {quando}, às {hora}{com}. Lembre de depilar a área 1 dia antes (sem cera ou pinça) e de evitar bronzeamento e cremes no dia. Podemos confirmar? Se precisar remarcar, é só nos avisar por aqui.";
 function quandoTxt(data){if(data===today())return"hoje";if(data===addDays(today(),1))return`amanhã (${fmtDateLong(data)})`;return`em ${fmtDateLong(data)}`}
 function msgConfirmacao(ag){const c=cli(ag.clienteId);const p=prof(ag.profissionalId);
   return String(S.config.msgConfirmacao||MSG_CONFIRMACAO).replace(/\{nome\}/g,(c?.nomeSocial||c?.nome||"").split(" ")[0]).replace(/\{clinica\}/g,S.config.nome||"clínica")

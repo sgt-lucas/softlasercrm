@@ -23,7 +23,7 @@ export const BASE_PADRAO = `Como funciona: o laser age no pelo que está na fase
 Número de sessões: varia de pessoa para pessoa e de área para área. Em geral, entre 8 e 10 sessões para um resultado bom; algumas pessoas precisam de manutenção depois.
 Intervalo: em geral 30 a 45 dias entre sessões no corpo e 30 dias no rosto. A equipe confirma o intervalo de cada caso.
 Dói? A maioria sente só um leve incômodo, como um beliscão rápido ou calor. O aparelho tem resfriamento para deixar mais confortável.
-Antes da sessão: raspar a área com lâmina 1 a 2 dias antes (não usar cera, pinça nem depilador elétrico que arranca o pelo nas 4 semanas anteriores). Não tomar sol nem usar autobronzeador nos 15 dias antes. Chegar com a pele limpa, sem creme, desodorante ou maquiagem na área.
+Antes da sessão: depilar a área com lâmina, creme depilatório ou máquina de barbear 1 dia antes (não usar cera nem pinça). Evitar o bronzeamento 7 a 5 dias antes da sessão. Chegar com a pele limpa, sem creme, desodorante ou maquiagem na área.
 Depois da sessão: evitar sol e usar protetor solar FPS 30 ou mais na área; evitar sauna, piscina com cloro e academia pesada por 24 a 48 horas; não arrancar os pelos entre as sessões (pode raspar). Vermelhidão leve nas primeiras horas é comum.
 Quem não pode fazer sem liberação: gestantes, quem usa ou usou isotretinoína (Roacutan) nos últimos 6 meses, quem tem câncer em tratamento, epilepsia, doenças de pele ativas na área ou usa medicamentos que sensibilizam a pele. Nesses casos a avaliação com a equipe é obrigatória.
 Pele morena ou negra: os aparelhos atuais atendem vários tons de pele; a equipe avalia na consulta.
