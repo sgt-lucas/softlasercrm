@@ -3,6 +3,7 @@
 // Não grava IP, cookie, identificador nem texto livre: o servidor só aceita nomes de uma lista fixa.
 // Os pedidos (pagos e expirados) vêm da própria tabela de pedidos do site, que já existe.
 import { papelDoUsuario, pode } from '../permissions.js';
+import { criarSiteAoVivo, podeVer } from '../siteAoVivo.js';
 
 export const EVENTOS = ['acesso', 'carrinho', 'checkout', 'ajuda'];
 export const ORIGENS = ['instagram', 'facebook', 'google', 'google_ads', 'direto', 'outros'];
@@ -11,7 +12,8 @@ const hojeBR = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'America
 const dataOk = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '') && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 const diaDe = (iso) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'America/Sao_Paulo' });
 
-export default async function rotasMetricas(app, { db, store }) {
+export default async function rotasMetricas(app, ctx) {
+  const { db, store } = ctx;
   const lim = (max) => ({ config: { rateLimit: { max, timeWindow: '1 minute' } } });
 
   // Público: o site avisa "aconteceu X" (só o nome do evento e a origem, ambos de listas fixas).
@@ -27,6 +29,23 @@ export default async function rotasMetricas(app, { db, store }) {
       [`mx|${dia}|${b.evento}|total`, `mx|${dia}|${b.evento}|${origem}`],
     );
     return reply.code(204).send();
+  });
+
+  // Site ao vivo: o site avisa cada passo da visita (só na memória; ver server/siteAoVivo.js).
+  const aoVivo = criarSiteAoVivo({ store, combos: async () => (ctx.promocoes?.combosVigentes ? ctx.promocoes.combosVigentes() : []) });
+  app.addHook('onClose', async () => aoVivo.parar());
+  app.post('/api/publico/site/passo', { ...lim(120), bodyLimit: 512 }, async (req, reply) => {
+    if (ROBO.test(String(req.headers['user-agent'] || ''))) return reply.code(204).send();
+    // Aviso vindo de outro site é ignorado (o navegador sempre manda a origem num POST).
+    const origem = req.headers.origin;
+    if (origem) { try { if (new URL(origem).host !== req.headers.host) return reply.code(204).send(); } catch { return reply.code(204).send(); } }
+    if (!(await aoVivo.registrar(req.body))) return reply.code(400).send({ erro: 'Passo inválido.' });
+    return reply.code(204).send();
+  });
+  app.get('/api/site-ao-vivo', async (req, reply) => {
+    if (!podeVer(req.usuario, store.config())) return reply.code(403).send({ erro: 'Sem permissão.', codigo: 'permissao' });
+    reply.header('Cache-Control', 'no-store');
+    return { visitas: aoVivo.lista(), agora: Date.now() };
   });
 
   // Painel (CRM): quem tem Relatórios, Comercial ou Financeiro.

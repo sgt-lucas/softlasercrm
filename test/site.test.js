@@ -497,6 +497,54 @@ test('métricas do site: contador sem dados pessoais e painel só para quem tem 
   assert.equal((await req('GET', '/api/metricas-site?de=2020-01-01&ate=2026-12-31', admin)).statusCode, 400, 'período longo demais');
 });
 
+test('site ao vivo: passos só de listas fixas, nome do item vem do catálogo, sem dados pessoais e só para quem pode', async () => {
+  const UA = { 'user-agent': 'Mozilla/5.0 (iPhone)' };
+  const passo = (b, h = UA) => app.inject({ method: 'POST', url: '/api/publico/site/passo', payload: b, headers: h });
+  const v = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4';
+  assert.equal((await passo({ v, passo: 'entrou', item: 'inicio', origem: 'instagram', aparelho: 'celular' })).statusCode, 204);
+  assert.equal((await passo({ v, passo: 'secao', item: 'pacotes' })).statusCode, 204);
+  assert.equal((await passo({ v, passo: 'add', item: 'pacote:pm1' })).statusCode, 204);
+  assert.equal((await passo({ v, passo: 'dados', nome: 'Maria da Silva', tel: '61999990000' })).statusCode, 204, 'campos extras são ignorados');
+  assert.equal((await passo({ v, passo: 'add', item: 'pacote:nao-existe' })).statusCode, 400, 'item fora do catálogo');
+  assert.equal((await passo({ v, passo: 'secao', item: '<script>' })).statusCode, 400);
+  assert.equal((await passo({ v, passo: 'invalido' })).statusCode, 400);
+  assert.equal((await passo({ v: 'curto', passo: 'entrou', item: 'inicio' })).statusCode, 400, 'código da visita inválido');
+  assert.equal((await passo({ v: 'f'.repeat(32), passo: 'entrou', item: 'inicio' }, { ...UA, origin: 'https://outro-site.com' })).statusCode, 204);
+  assert.equal((await passo({ v: 'e'.repeat(32), passo: 'entrou', item: 'inicio' }, { 'user-agent': 'Googlebot/2.1' })).statusCode, 204);
+
+  const r = await req('GET', '/api/site-ao-vivo', admin);
+  assert.equal(r.statusCode, 200);
+  const { visitas } = r.json();
+  assert.equal(visitas.length, 1, 'outro site e robô não entram');
+  const x = visitas[0];
+  assert.equal(x.origem, 'instagram'); assert.equal(x.aparelho, 'celular');
+  assert.deepEqual(x.passos.map((p) => p.p), ['entrou', 'secao', 'add', 'dados']);
+  assert.equal(x.passos[2].item, 'Axilas 10 sessões', 'nome vem do catálogo');
+  const json = JSON.stringify(r.json());
+  for (const proibido of [v, 'Maria', '6199999', 'script']) assert.equal(json.includes(proibido), false, `não vaza ${proibido}`);
+  assert.equal((await pub('GET', '/api/site-ao-vivo')).statusCode, 401, 'sem login não vê');
+});
+
+test('site ao vivo: some depois de 30 min parado e guarda no máximo 200 visitas', async () => {
+  const { criarSiteAoVivo, MAX_VISITAS, PARADO_MS } = await import('../server/siteAoVivo.js');
+  let t = 1_000_000;
+  const enviados = [];
+  const store = { config: () => ({}), assinantes: new Set([{ usuario: { is_owner: true }, enviar: (e, d) => enviados.push([e, d]) }]) };
+  const vivo = criarSiteAoVivo({ store, agora: () => t });
+  const id = (i) => i.toString(16).padStart(32, '0');
+  for (let i = 0; i < MAX_VISITAS + 5; i++) { t += 1; await vivo.registrar({ v: id(i), passo: 'entrou', item: 'inicio' }); }
+  assert.equal(vivo.tamanho(), MAX_VISITAS);
+  assert.ok(enviados.some(([e, d]) => e === 'siteVivo' && d.tipo === 'fim'), 'a mais antiga saiu');
+  t += PARADO_MS + 1;
+  assert.equal(vivo.lista().length, 0);
+  // Quem não tem Relatórios nem Comercial não recebe nada.
+  const recebidos = [];
+  store.assinantes.clear(); store.assinantes.add({ usuario: { id: 'x', ativo: true }, enviar: (e) => recebidos.push(e) });
+  await vivo.registrar({ v: id(999), passo: 'entrou', item: 'inicio' });
+  assert.equal(recebidos.length, 0);
+  vivo.parar();
+});
+
 test('como chegar: botões do Maps/Waze, mapa só após o clique e política de segurança só nessa página', async () => {
   await req('PUT', '/api/dados/config/clinica', admin, { ...CONFIG, site: { ...CONFIG.site, endereco: 'Quadra 6, AR 04, Salas 507/508, Edifício Lions, Sobradinho - Brasília/DF' } });
   const r = await app.inject({ method: 'GET', url: '/depilacao-a-laser-sobradinho' });
