@@ -393,11 +393,15 @@ export default async function rotasSite(app, ctx) {
     return reply.code(204).send();
   });
 
-  // Cria ou atualiza o lead de compra não concluída. Uma pessoa = um lead aberto (procura pelo WhatsApp ou pela ficha).
+  // Cria ou atualiza o lead de compra não concluída. Uma pessoa = um lead aberto de compra no site (procura pelo WhatsApp ou pela ficha).
+  // Lead aberto de outra mídia (ex.: importado do sistema antigo, Instagram) não é reaproveitado: ficava com a mídia e a data
+  // antigas e sumia da lista. Nesse caso nasce um lead novo "Site - carrinho abandonado" e o antigo ganha um aviso no histórico.
   async function leadDeAbandono({ nome, tel, email, clienteId, campanha, areas, itens, total, forma, maxParcelas, parcelado, etapaCompra }) {
     const t = soDig(tel).slice(-11);
-    const abertos = (await listar('leads')).filter((l) => !['convertido', 'descartado'].includes(l.etapa));
-    const existente = abertos.find((l) => (t.length >= 10 && soDig(l.tel).slice(-11) === t) || (clienteId && l.clienteId === clienteId));
+    const daPessoa = (l) => (t.length >= 10 && soDig(l.tel).slice(-11) === t) || (clienteId && l.clienteId === clienteId);
+    const abertos = (await listar('leads')).filter((l) => !['convertido', 'descartado'].includes(l.etapa) && daPessoa(l));
+    const existente = abertos.find((l) => l.origem === ORIGEM_ABANDONO);
+    const outros = abertos.filter((l) => l.origem !== ORIGEM_ABANDONO);
     const lista = itens.map((x) => x.nome).join(' + ');
     const valor = `R$ ${Number(total).toFixed(2).replace('.', ',')}`;
     const carrinho = { itens: itens.map((x) => ({ nome: x.nome, valor: x.valor })), total, forma, maxParcelas: maxParcelas || 1, ...(parcelado ? { parcelado } : {}), em: new Date().toISOString(), etapa: etapaCompra };
@@ -417,6 +421,9 @@ export default async function rotasSite(app, ctx) {
       obs: `Começou uma compra no site e não concluiu o pagamento: ${lista} (${valor}). Use o botão "Retomar compra" para chamar no WhatsApp com a mensagem pronta.`,
       historico: [nota],
     }), { usuario: SISTEMA, acao: 'lead de compra não concluída no site' });
+    for (const o of outros) {
+      await store.gravar('leads', o.id, (a) => ({ ...a, historico: [...(a.historico || []), { ...nota, texto: `${nota.texto} Veja o lead "${ORIGEM_ABANDONO}" desta pessoa.` }] }), { usuario: SISTEMA, acao: 'lead: aviso de compra não concluída no site' });
+    }
     return leadId;
   }
 

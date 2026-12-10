@@ -2704,7 +2704,7 @@ function buscaRapida(){const ov=document.createElement("div");ov.className="ovl"
     if(!t){res=[];$("#brRes").innerHTML=`<div class="br-dica">Digite pelo menos 2 letras. Atalhos: <kbd>/</kbd> ou <kbd>Ctrl</kbd>+<kbd>K</kbd> abrem esta busca de qualquer tela.</div>`;return}
     const ok=x=>norm(x.nome).includes(t)||norm(x.nomeSocial).includes(t)||(dg.length>=4&&(digits(x.tel).includes(dg)||digits(x.cpf).includes(dg)));
     res=[...(pode("clientes")||pode("agenda")?S.clientes.filter(ok).map(c=>({tipo:"cli",id:c.id,nome:c.nome,ic:tagIcones(c),sub:[c.tel,proxSessao(c.id)?`próxima sessão ${fmtDate(proxSessao(c.id).data)}`:""].filter(Boolean).join(" · ")})):[]),
-      ...(pode("comercial")?S.leads.filter(l=>!l.clienteId&&ok(l)).map(l=>({tipo:"lead",id:l.id,nome:l.nome,sub:["Lead",l.tel,(ETAPAS.find(x=>x[0]===l.etapa)||[,""])[1]].filter(Boolean).join(" · ")})):[])].slice(0,12);
+      ...(pode("comercial")?S.leads.filter(l=>(!l.clienteId||!["convertido","descartado"].includes(l.etapa))&&ok(l)).map(l=>({tipo:"lead",id:l.id,nome:l.nome,sub:["Lead",l.tel,(ETAPAS.find(x=>x[0]===l.etapa)||[,""])[1]].filter(Boolean).join(" · ")})):[])].slice(0,12);
     sel=Math.min(sel,Math.max(0,res.length-1));
     $("#brRes").innerHTML=res.length?res.map((r,i)=>`<button type="button" class="br-item ${i===sel?"on":""}" data-i="${i}"><span class="avatar">${esc(initials(r.nome||"?"))}</span><span><b>${esc(r.nome)}${r.ic||""}</b><small>${esc(r.sub)}</small></span>${r.tipo==="lead"?`<span class="pill">Lead</span>`:""}</button>`).join(""):`<div class="br-dica">Nada encontrado para “${esc(q.value)}”.</div>`;
     $("#brRes").querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>abrir(res[+b.dataset.i]))};
