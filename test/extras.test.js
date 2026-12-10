@@ -214,6 +214,33 @@ test('e-mail: configuração só da administração, teste e recibo automático'
   assert.match(env.html, /R\$\s?150,00/);
 });
 
+test('e-mail de compra confirmada quando o pedido do site é pago', async () => {
+  assert.equal((await req('POST', '/api/admin/email', admin, { remetente: 'naoresponda@clinica.com', responderPara: 'contato@clinica.com', ativo: true, compra: true })).statusCode, 200);
+  await req('PUT', '/api/dados/pedidosSite/ps1', admin, { status: 'aguardando', nome: 'Lia Moraes', email: 'lia@ex.com', tel: '61999990000', total: 1299.9, desconto: 100, cupom: { codigo: 'BEMVINDA' }, itens: [{ nome: 'Axila 10 sessões', sessoes: 10, valor: 1399.9 }] });
+  emails.length = 0;
+  await req('PATCH', '/api/dados/pedidosSite/ps1', admin, { status: 'pago', formaPaga: 'credito', parcelas: 10, reserva: { data: '2026-12-20', hora: '10:00' } });
+  await new Promise((r) => setTimeout(r, 200));
+  const m = emails.find((e) => /Compra confirmada/.test(e.subject));
+  assert.ok(m, 'confirmação enviada');
+  assert.equal(m.to.address, 'lia@ex.com');
+  assert.match(m.html, /Axila 10 sessões/);
+  assert.match(m.html, /R\$\s?1\.299,90/);
+  assert.match(m.html, /Cartão de crédito em 10x/);
+  assert.match(m.html, /BEMVINDA/);
+  assert.match(m.html, /20\/12\/2026, às 10:00/);
+  assert.match(m.html, /7 dias corridos/);
+  emails.length = 0;
+  await req('PATCH', '/api/dados/pedidosSite/ps1', admin, { obs: 'x' });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(emails.length, 0, 'não reenvia');
+  await req('PUT', '/api/dados/pedidosSite/ps2', admin, { status: 'aguardando', nome: 'Ana', email: 'ana@ex.com', total: 50, itens: [{ nome: 'Buço', valor: 50 }] });
+  await req('POST', '/api/admin/email', admin, { remetente: 'naoresponda@clinica.com', ativo: true, compra: false });
+  await req('PATCH', '/api/dados/pedidosSite/ps2', admin, { status: 'pago' });
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal(emails.length, 0, 'desmarcado não envia');
+  await req('POST', '/api/admin/email', admin, { remetente: 'naoresponda@clinica.com', ativo: true, recibo: true, senha: true });
+});
+
 test('esqueci minha senha: link por e-mail, vale uma vez e derruba as sessões', async () => {
   emails.length = 0;
   const r = await req('POST', '/api/publico/senha/esqueci', null, { login: 'gina' });
