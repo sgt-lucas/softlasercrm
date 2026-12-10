@@ -14,6 +14,8 @@ const CPF = '529.982.247-25';
 let app, mock, admin;
 const pagamentosMP = {};
 const prefs = [];
+let mpFora = false;
+let prefFora = false; // simula erro do Mercado Pago ao abrir a tela de pagamento // simula o Mercado Pago fora do ar na busca de pagamentos
 
 function cookieDe(res) {
   const c = res.headers['set-cookie'];
@@ -32,7 +34,9 @@ before(async () => {
       if (rq.headers.authorization !== `Bearer ${TOKEN}`) return ok({ message: 'invalid token' }, 401);
       const u = new URL(rq.url, 'http://x');
       if (u.pathname === '/users/me') return ok({ id: 1, nickname: 'CLINICA' });
+      if (u.pathname === '/checkout/preferences' && prefFora) return ok({ message: 'erro interno' }, 500);
       if (u.pathname === '/checkout/preferences') { prefs.push(JSON.parse(corpo)); return ok({ id: `pref-${prefs.length}`, init_point: `https://mp/checkout?pref=${prefs.length}` }, 201); }
+      if (u.pathname === '/v1/payments/search' && mpFora) return ok({ message: 'fora do ar' }, 500);
       if (u.pathname === '/v1/payments/search') return ok({ results: Object.values(pagamentosMP).filter((p) => p.external_reference === u.searchParams.get('external_reference')) });
       if (u.pathname.startsWith('/v1/payments/')) { const p = pagamentosMP[u.pathname.split('/').pop()]; return p ? ok(p) : ok({ message: 'not found' }, 404); }
       return ok({ message: 'rota desconhecida' }, 404);
@@ -165,12 +169,90 @@ test('pedido não pago no prazo libera o horário e vira lead', async () => {
   assert.equal(prefs.at(-1).payment_methods.installments, 1);
   const { rows } = await app.db.query("select data from docs where col = 'pedidosSite' and id = $1", [id]);
   await req('PUT', `/api/dados/pedidosSite/${id}`, admin, { ...rows[0].data, expiraEm: new Date(Date.now() - 3600e3).toISOString() });
-  await app.rodadaPedidosSite();
+  // Mercado Pago fora do ar na conferência: o prazo vale mesmo assim (antes o erro impedia o pedido de virar lead).
+  mpFora = true;
+  try { await app.rodadaPedidosSite(); } finally { mpFora = false; }
   assert.equal((await pub('GET', `/api/publico/site/pedido/${r.json().token}`)).json().status, 'expirado');
   assert.ok(!(await dados('agendamentos')).some((a) => a.pedidoSiteId === id), 'reserva apagada');
   const lead = (await dados('leads')).find((l) => l.nome === 'Carla Lima');
-  assert.equal(lead.origem, 'Site');
+  assert.equal(lead.origem, 'Site - carrinho abandonado');
   assert.match(lead.obs, /Buço/);
+  assert.equal(lead.carrinho.total, 80);
+});
+
+// Quem preenche os dados e desiste antes de ir para o pagamento também vira lead (antes não tinha contato nenhum).
+const velho = () => new Date(Date.now() - 3 * 3600e3).toISOString();
+async function envelhecerCarrinho(sid) {
+  const { rows } = await app.db.query("select id, data from docs where col = 'carrinhosSite' and data->>'sid' = $1", [sid]);
+  assert.equal(rows.length, 1, 'um carrinho por sessão');
+  await app.db.query("update docs set data = data || jsonb_build_object('atualizadoEm', $2::text) where col = 'carrinhosSite' and id = $1", [rows[0].id, velho()]);
+  return rows[0];
+}
+
+test('carrinho abandonado depois dos dados vira lead, sem duplicar, com itens e valor', async () => {
+  const sid = 'sessaoAbandono0000001';
+  const corpo = { sid, nome: 'Paula Souza', tel: '(61) 98888-1111', email: 'paula@ex.com', itens: [{ tipo: 'area', id: 'a1' }] };
+  assert.equal((await pub('POST', '/api/publico/site/carrinho', { ...corpo, nome: 'Paula' })).statusCode, 400, 'nome completo');
+  assert.equal((await pub('POST', '/api/publico/site/carrinho', corpo)).statusCode, 204);
+  // mudou o carrinho na mesma visita: atualiza, não cria outro
+  assert.equal((await pub('POST', '/api/publico/site/carrinho', { ...corpo, itens: [{ tipo: 'area', id: 'a1' }, { tipo: 'area', id: 'a2' }] })).statusCode, 204);
+  const car = await envelhecerCarrinho(sid);
+  assert.equal(car.data.total, 200);
+  assert.equal(car.data.cpf, undefined, 'não guarda CPF');
+  assert.equal(car.data.ip, undefined, 'não guarda IP');
+  await app.rodadaPedidosSite();
+  let leads = (await dados('leads')).filter((l) => l.nome === 'Paula Souza');
+  assert.equal(leads.length, 1);
+  assert.equal(leads[0].origem, 'Site - carrinho abandonado');
+  assert.equal(leads[0].temperatura, 'quente');
+  assert.match(leads[0].obs, /Axilas/);
+  assert.match(leads[0].obs, /200,00/);
+  assert.deepEqual(leads[0].carrinho.itens.map((x) => x.nome).sort(), ['Axilas · sessão avulsa', 'Buço · sessão avulsa']);
+  // outra visita, mesma pessoa: junta no mesmo lead (histórico), não cria outro
+  const sid2 = 'sessaoAbandono0000002';
+  assert.equal((await pub('POST', '/api/publico/site/carrinho', { ...corpo, sid: sid2, tel: '61988881111' })).statusCode, 204);
+  await envelhecerCarrinho(sid2);
+  await app.rodadaPedidosSite();
+  leads = (await dados('leads')).filter((l) => l.nome === 'Paula Souza');
+  assert.equal(leads.length, 1, 'sem lead duplicado');
+  assert.equal(leads[0].historico.length, 2);
+  assert.equal(leads[0].carrinho.total, 120, 'mostra o carrinho mais recente');
+});
+
+test('carrinho que virou pedido não gera lead pelo carrinho; pago depois converte o lead', async () => {
+  const sid = 'sessaoComPedido000001';
+  const cliente = { nome: 'Renata Alves', tel: '61966665555', email: 'renata@ex.com' };
+  assert.equal((await pub('POST', '/api/publico/site/carrinho', { sid, ...cliente, itens: [{ tipo: 'area', id: 'a2' }] })).statusCode, 204);
+  const r = await pub('POST', '/api/publico/site/pedido', { sid, ...cliente, cpf: '390.533.447-05', nasc: '1991-03-03', itens: [{ tipo: 'area', id: 'a2' }], aceite: true });
+  assert.equal(r.statusCode, 200, r.body);
+  const pedidoId = prefs.at(-1).external_reference.slice(5);
+  const { rows } = await app.db.query("select data from docs where col = 'carrinhosSite' and data->>'sid' = $1", [sid]);
+  assert.equal(rows[0].data.status, 'pedido');
+  assert.equal(rows[0].data.pedidoId, pedidoId);
+  await app.db.query("update docs set data = data || jsonb_build_object('atualizadoEm', $2::text) where col = 'carrinhosSite' and data->>'sid' = $1", [sid, velho()]);
+  const p = await app.db.query("select data from docs where col = 'pedidosSite' and id = $1", [pedidoId]);
+  await req('PUT', `/api/dados/pedidosSite/${pedidoId}`, admin, { ...p.rows[0].data, expiraEm: new Date(Date.now() - 3600e3).toISOString() });
+  await app.rodadaPedidosSite();
+  let leads = (await dados('leads')).filter((l) => l.nome === 'Renata Alves');
+  assert.equal(leads.length, 1, 'só o lead do pedido expirado');
+  // pagou depois (Pix atrasado): a venda entra e o lead fica como convertido
+  pagamentosMP['7101'] = { id: 7101, status: 'approved', external_reference: `site:${pedidoId}`, transaction_amount: 80, currency_id: 'BRL', payment_type_id: 'pix', installments: 1 };
+  await app.inject({ method: 'POST', url: '/api/webhooks/mercadopago', payload: { type: 'payment', data: { id: '7101' } } });
+  leads = (await dados('leads')).filter((l) => l.nome === 'Renata Alves');
+  assert.equal(leads[0].etapa, 'convertido');
+});
+
+test('erro do Mercado Pago ao abrir o pagamento também vira lead (quem teve problema precisa de ajuda)', async () => {
+  prefFora = true;
+  let r;
+  try {
+    r = await app.inject({ method: 'POST', url: '/api/publico/site/pedido', remoteAddress: '10.9.9.9', payload: { nome: 'Lia Moura', tel: '61933332222', email: 'lia@ex.com', cpf: '153.509.460-56', nasc: '1993-04-04', itens: [{ tipo: 'area', id: 'a2' }], aceite: true } });
+  } finally { prefFora = false; }
+  assert.equal(r.statusCode, 502);
+  const lead = (await dados('leads')).find((l) => l.nome === 'Lia Moura');
+  assert.ok(lead, 'lead criado');
+  assert.equal(lead.origem, 'Site - carrinho abandonado');
+  assert.match(lead.historico[0].texto, /erro ao abrir o pagamento/);
 });
 
 test('já sou cliente: entra com CPF e nascimento e marca a próxima sessão respeitando o intervalo', async () => {
