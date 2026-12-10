@@ -28,6 +28,10 @@ export function cspComLibras(csp) {
   add('frame-src', ['https://vlibras.gov.br']);
   return c;
 }
+export function cspComMapa(csp) {
+  const re = /(^|;)\s*frame-src\s+([^;]*)/;
+  return re.test(csp) ? csp.replace(re, (m, ini, v) => `${ini}frame-src ${v} https://www.google.com`) : `${csp};frame-src 'self' https://www.google.com`;
+}
 import rateLimit from '@fastify/rate-limit';
 import estatico from '@fastify/static';
 import { ROOT } from './config.js';
@@ -172,6 +176,13 @@ export async function criarApp(cfg) {
     if (!PAGINAS_COM_LIBRAS.has(url) || store.config().site?.vlibras === false) return payload;
     const atual = reply.getHeader('content-security-policy');
     if (typeof atual === 'string') reply.header('content-security-policy', cspComLibras(atual));
+    return payload;
+  });
+  // Mapa do Google: só a página "Como chegar" pode abrir o mapa incorporado (e ele só é carregado após o clique).
+  app.addHook('onSend', async (req, reply, payload) => {
+    if (req.url.split('?')[0] !== '/depilacao-a-laser-sobradinho') return payload;
+    const atual = reply.getHeader('content-security-policy');
+    if (typeof atual === 'string') reply.header('content-security-policy', cspComMapa(atual));
     return payload;
   });
   // Recursos do aparelho que o site não usa ficam bloqueados.
