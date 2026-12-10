@@ -84,6 +84,28 @@
   function contar(evento) {
     try { fetch("/api/publico/site/metrica", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ evento, origem: ORIGEM_SESSAO }), keepalive: true, credentials: "omit" }).catch(() => {}); } catch (e) { /* ignore */ }
   }
+  // Site ao vivo: a equipe vê, no CRM, em que passo da compra cada visita está (sem cookie, sem IP, sem nome).
+  // Código aleatório só desta aba ("sl_vivo"), diferente do código do carrinho, para não ligar a navegação a ninguém.
+  // Não manda nada se a pessoa pediu "Não mostrar minha navegação" ou se o navegador tem o sinal de privacidade (GPC).
+  const LS_VIVO = "sl_aovivo";
+  const vivoDesligado = () => { try { return navigator.globalPrivacyControl === true || localStorage.getItem(LS_VIVO) === "nao"; } catch (e) { return false; } };
+  const APARELHO = (() => { try { const toque = matchMedia("(pointer:coarse)").matches; const lado = Math.min(screen.width || innerWidth, screen.height || innerHeight); return toque ? (lado < 600 ? "celular" : "tablet") : "computador"; } catch (e) { return "computador"; } })();
+  function idVivo() {
+    try {
+      let v = sessionStorage.getItem("sl_vivo");
+      if (!/^[a-f0-9]{32}$/.test(v || "")) { const b = new Uint8Array(16); crypto.getRandomValues(b); v = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join(""); sessionStorage.setItem("sl_vivo", v); }
+      return v;
+    } catch (e) { return ""; }
+  }
+  function passoVivo(passo, item) {
+    if (vivoDesligado()) return;
+    const v = idVivo(); if (!v) return;
+    const corpo = JSON.stringify({ v, passo, item, origem: ORIGEM_SESSAO, aparelho: APARELHO });
+    // Na saída da página, o sendBeacon é o jeito que o navegador garante entregar.
+    if (passo === "saiu" && navigator.sendBeacon) { try { if (navigator.sendBeacon("/api/publico/site/passo", new Blob([corpo], { type: "application/json" }))) return; } catch (e) { /* segue com fetch */ } }
+    try { fetch("/api/publico/site/passo", { method: "POST", headers: { "Content-Type": "application/json" }, body: corpo, keepalive: true, credentials: "omit" }).catch(() => {}); } catch (e) { /* ignore */ }
+  }
+  addEventListener("pagehide", () => passoVivo("saiu"));
   function medir(evento, dados) {
     if (evento === "AddToCart") contar("carrinho"); else if (evento === "InitiateCheckout") contar("checkout");
     if (!consentiu()) return;
@@ -152,8 +174,8 @@
   const zapLink = (txt) => (C.contato.whatsapp ? `https://wa.me/55${soDig(C.contato.whatsapp).replace(/^55(?=\d{10,11}$)/, "")}${txt ? `?text=${encodeURIComponent(txt)}` : ""}` : "");
 
   function alternar(tipo, id) {
-    if (noCarrinho(tipo, id)) carrinho = carrinho.filter((x) => !(x.tipo === tipo && x.id === id));
-    else { carrinho.push({ tipo, id }); aviso("Adicionado ao carrinho"); medir("AddToCart", { currency: "BRL" }); }
+    if (noCarrinho(tipo, id)) { carrinho = carrinho.filter((x) => !(x.tipo === tipo && x.id === id)); passoVivo("rm", `${tipo}:${id}`); }
+    else { carrinho.push({ tipo, id }); passoVivo("add", `${tipo}:${id}`); aviso("Adicionado ao carrinho"); medir("AddToCart", { currency: "BRL" }); }
     if (!temPacote()) forma = "vista";
     if (cupom) { const c = cupom.codigo; conferirCupom(carrinho.length ? c : "").then(() => { if (!$("#gaveta").hidden) desenharGaveta(); }); }
     guardar(); atualizarCarrinho(); marcarBotoes(); window.desenharManequim?.();
@@ -390,6 +412,12 @@
     filtrarTudo();
     marcarBotoes();
     if (online()) clienteEntrar();
+    // Site ao vivo: avisa a seção que está na tela (pacotes, promoções, sessão avulsa…), sem repetir a mesma em seguida.
+    if ("IntersectionObserver" in window && !vivoDesligado()) {
+      let ultimaSecao = "";
+      const obsSecoes = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting && e.target.id !== ultimaSecao) { ultimaSecao = e.target.id; passoVivo("secao", e.target.id); } }), { rootMargin: "-45% 0px -50% 0px" }); // a seção que passa pelo meio da tela
+      ["pacotes", "promocoes", "areas", "como", "duvidas", "contato", "cliente"].forEach((id) => { const el = document.getElementById(id); if (el) obsSecoes.observe(el); });
+    }
     if (location.hash) setTimeout(() => document.getElementById(location.hash.slice(1))?.scrollIntoView(), 50);
   }
 
@@ -440,7 +468,7 @@
     if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
     else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
   }
-  function abrirGaveta() { guardarFoco(); $("#gaveta").hidden = false; desenharGaveta(); document.body.style.overflow = "hidden"; setTimeout(() => $("#gaveta .fechar").focus(), 30); }
+  function abrirGaveta() { passoVivo("carrinho"); guardarFoco(); $("#gaveta").hidden = false; desenharGaveta(); document.body.style.overflow = "hidden"; setTimeout(() => $("#gaveta .fechar").focus(), 30); }
   function fecharGaveta() { if ($("#gaveta").hidden) return; $("#gaveta").hidden = true; document.body.style.overflow = ""; devolverFoco(); }
 
   // ---------- Compra (janela em 3 passos) ----------
@@ -469,7 +497,7 @@
     medir("InitiateCheckout", { currency: "BRL", value: totalFinal() });
     try { Object.assign(compra.dados, JSON.parse(sessionStorage.getItem("sl_dados") || "{}")); } catch { /* ignore */ }
     compra.passo = 1; compra.horario = null; compra.depois = false; compra.aceite = false; compra.marketing = false;
-    abrirJanela("Seus dados"); passoDados();
+    abrirJanela("Seus dados"); passoVivo("dados"); passoDados();
   }
 
   function passoDados() {
@@ -510,7 +538,7 @@
   }
 
   function passoHorario() {
-    passos(2, 3); $("#janelaTitulo").textContent = "Horário da primeira sessão";
+    passos(2, 3); $("#janelaTitulo").textContent = "Horário da primeira sessão"; passoVivo("horario");
     $("#janelaCorpo").innerHTML = `
       <p class="parcela">Sessão de cerca de ${duracao()} minutos. O horário fica reservado por ${C.reservaMinutos} minutos enquanto você paga e é confirmado quando o pagamento é aprovado.</p>
       <div id="seletor"></div>
@@ -523,7 +551,7 @@
   }
 
   function passoRevisao() {
-    passos(nPassos(), nPassos()); $("#janelaTitulo").textContent = "Revisar e pagar";
+    passos(nPassos(), nPassos()); $("#janelaTitulo").textContent = "Revisar e pagar"; passoVivo("revisao");
     const ls = linhas(); const d = compra.dados;
     $("#janelaCorpo").innerHTML = `
       <div class="resumo">
@@ -568,7 +596,7 @@
   }
 
   function passoConfirmar(marketing) {
-    $("#janelaTitulo").textContent = "Tudo certo para pagar?";
+    $("#janelaTitulo").textContent = "Tudo certo para pagar?"; passoVivo("confirmar");
     const zap = zapLink(mensagemAjuda());
     $("#janelaCorpo").innerHTML = `
       <p>Na próxima tela você paga em ambiente seguro, de uma instituição de pagamento autorizada pelo Banco Central${forma === "parcelado" ? `, no cartão de crédito em até ${maxParcelas()}x` : ", com Pix ou cartão"}. Total: <b>${BRL(totalFinal())}</b>.</p>
@@ -580,7 +608,7 @@
         <button type="button" class="btn" id="voltar3">Voltar</button>
       </div>`;
     $("#voltar3").onclick = passoRevisao;
-    if ($("#ajudaZap")) $("#ajudaZap").onclick = () => { contar("ajuda"); medir("Contact", { content_name: "ajuda para pagar" }); };
+    if ($("#ajudaZap")) $("#ajudaZap").onclick = () => { contar("ajuda"); passoVivo("ajuda"); medir("Contact", { content_name: "ajuda para pagar" }); };
     $("#pagar").focus();
     $("#pagar").onclick = async (e) => {
       const b = e.currentTarget; const el = $("#ePag"); el.hidden = true;
@@ -590,6 +618,7 @@
         const r = await api("POST", "/api/publico/site/pedido", { ...d, sid: idVisita(), itens: carrinho, forma, cupom: cupom ? cupom.codigo : "", horario: compra.horario, aceite: true, marketing, utm: lerUtm() });
         try { localStorage.setItem("sl_ultimo_pedido", r.token); sessionStorage.removeItem("sl_dados"); } catch { /* ignore */ }
         carrinho = []; cupom = null; guardar();
+        passoVivo("pagamento");
         location.href = r.url;
       } catch (err) {
         el.textContent = err.message; el.hidden = false; b.disabled = false; b.textContent = "Continuar para o pagamento";
@@ -704,7 +733,7 @@
   // ---------- Página de retorno do pagamento ----------
   async function paginaPedido(tk) {
     const main = $("#conteudo");
-    let tentativas = 0;
+    let tentativas = 0, statusVivo = "";
     const mostrar = async () => {
       let p;
       try { p = await api("GET", `/api/publico/site/pedido/${encodeURIComponent(tk)}`); }
@@ -729,6 +758,7 @@
           <div class="acoes-janela"><a class="btn primario" href="/#pacotes">Fazer novo pedido</a>${zap ? `<a class="btn" href="${esc(zap)}" target="_blank" rel="noopener">Falar no WhatsApp</a>` : ""}</div>`;
       }
       main.innerHTML = `<div class="pagina"><div class="status-pedido">${html}</div></div>`;
+      if (p.status !== statusVivo) { statusVivo = p.status; passoVivo("pedido", p.status); }
       if (p.status === "aguardando" && tentativas++ < 40) setTimeout(mostrar, tentativas < 12 ? 5000 : 15000);
     };
     main.innerHTML = `<div class="carregando">Conferindo o pagamento…</div>`;
@@ -802,7 +832,7 @@
       <h2>Quem cuida dos seus dados</h2><p>A clínica é a controladora dos dados. Para qualquer assunto sobre os seus dados, fale com ${dpo}, ou use o <a href="#direitos">formulário no fim desta página</a>.</p>
       <h2>Quais dados coletamos</h2><ul>
         <li><b>Na compra pelo site:</b> nome, CPF, data de nascimento, WhatsApp, e-mail e os itens do pedido. Não pedimos mais do que isso. Se você preencher os dados e não concluir o pagamento, guardamos nome, WhatsApp, e-mail e os itens escolhidos (sem CPF e sem data de nascimento) para a equipe poder ajudar com aquela compra.</li>
-        <li><b>Na navegação:</b> endereço IP, data e hora da compra e, se você aceitar os cookies de medição, a campanha ou anúncio de onde veio.</li>
+        <li><b>Na navegação:</b> endereço IP, data e hora da compra e, se você aceitar os cookies de medição, a campanha ou anúncio de onde veio. Enquanto você navega, registramos também, por poucos minutos e sem identificar você, as etapas por onde passa no site (veja “Movimento no site”, abaixo).</li>
         <li><b>Na clínica:</b> ficha de cadastro, avaliação de saúde (anamnese), registros das sessões, contrato assinado e, só com a sua autorização por escrito, fotos de antes e depois.</li>
         <li><b>Nas conversas:</b> mensagens trocadas com a clínica pelo WhatsApp.</li></ul>
       <h2>Para que usamos e com qual base legal</h2>
@@ -813,11 +843,13 @@
         <tr><td>Avaliação de saúde e prontuário, para atender com segurança</td><td>Tutela da saúde e obrigação legal (art. 11, II, “a” e “f”)</td></tr>
         <tr><td>Segurança, prevenção a fraudes e registros de acesso</td><td>Legítimo interesse e Marco Civil da Internet (art. 7º, IX; Lei 12.965/2014)</td></tr>
         <tr><td>Novidades e promoções por WhatsApp e e-mail</td><td>Consentimento (art. 7º, I), que você pode retirar quando quiser</td></tr>
+        <tr><td>Ver em tempo real em que etapa do site cada visita está, sem nome e sem IP, para saber se o site está funcionando e ajudar quem tiver dificuldade na compra</td><td>Legítimo interesse (art. 7º, IX), com opção de não aparecer</td></tr>
         <tr><td>Contagem de acessos, carrinhos e compras iniciadas, sem dados pessoais</td><td>Legítimo interesse, dados anonimizados (art. 7º, IX; art. 12)</td></tr>
         <tr><td>Medição de visitas e anúncios${[m.metaPixelId && "Meta", (m.googleAnalyticsId || m.gtmId) && "Google"].filter(Boolean).length ? ` (${[m.metaPixelId && "Meta", (m.googleAnalyticsId || m.gtmId) && "Google"].filter(Boolean).join(" e ")})` : ""}</td><td>Consentimento no aviso de cookies (art. 7º, I)</td></tr>
         <tr><td>Fotos de antes e depois</td><td>Consentimento específico e por escrito (art. 11, I)</td></tr>
       </tbody></table></div>
       <p><b>Inteligência artificial:</b> a clínica usa assistentes de inteligência artificial com regras fixas. O assistente do WhatsApp se apresenta como automático, só consulta a agenda e as cobranças da própria pessoa que está escrevendo e passa para a equipe questões de saúde, reclamações e negociações. As análises internas de vendas e finanças usam só números totais, sem nome, CPF ou telefone. Prontuário e avaliação de saúde não são enviados à inteligência artificial. Fotos de clientes só são divulgadas com autorização por escrito, e imagens criadas por inteligência artificial nunca são apresentadas como cliente ou resultado real.</p>
+      ${textoMovimento()}
       <p>Não vendemos dados. Não usamos dados de saúde para publicidade. Não tomamos decisões sobre você só com base em tratamento automatizado; se usarmos atendimento automático no WhatsApp, você pode pedir para falar com uma pessoa a qualquer momento.</p>
       <h2>Com quem compartilhamos</h2><p>Só com empresas que nos ajudam a prestar o serviço, e só com o necessário:</p><ul>
         <li><b>Instituição de pagamento autorizada pelo Banco Central:</b> processa os pagamentos (Pix e cartão);</li>
@@ -834,6 +866,7 @@
         <li>Prontuário e avaliação de saúde: pelo prazo exigido pelas normas de saúde (até 20 anos);</li>
         <li>Registros de acesso ao site: 6 meses (Marco Civil da Internet);</li>
         <li>Compra começada e não concluída: os itens escolhidos ficam guardados por até 30 dias e o contato com a equipe por até 6 meses, se você não virar cliente. Para não receber esse contato, é só responder pedindo ou usar o formulário no fim desta página;</li>
+        <li>Movimento no site: só na memória do servidor, apagado 30 minutos depois da sua última ação;</li>
         <li>Consentimento para promoções e cookies de medição: até você retirar.</li></ul>
       <p>Depois desses prazos, os dados são apagados ou anonimizados.</p>
       <h2>Seus direitos</h2><p>Você pode, a qualquer momento e sem custo: confirmar se tratamos seus dados; ter acesso a eles; corrigir dados errados ou desatualizados; pedir a anonimização, o bloqueio ou a exclusão de dados desnecessários; pedir a portabilidade; saber com quem compartilhamos; retirar o consentimento; e se opor a um tratamento (LGPD, art. 18). Respondemos em até 15 dias. Alguns dados precisam ser mantidos por obrigação legal (como prontuário e dados fiscais), e nesse caso explicamos o motivo. Você também pode reclamar na Autoridade Nacional de Proteção de Dados (ANPD), em <a href="https://www.gov.br/anpd" target="_blank" rel="noopener">gov.br/anpd</a>.</p>
@@ -883,6 +916,14 @@
       ${versao}${voltar}</article>`;
   }
 
+  // Texto do "Movimento no site" (política de privacidade e de cookies), com o botão para não aparecer.
+  function textoMovimento(titulo) {
+    const gpc = (() => { try { return navigator.globalPrivacyControl === true; } catch (e) { return false; } })();
+    const fora = vivoDesligado();
+    const t = "Movimento no site (sem cookie)";
+    return `${titulo ? `<h2 id="movimento">${t}</h2>` : `<p id="movimento"><b>${t}.</b>`} ${titulo ? "<p>" : ""}Enquanto você navega, o site informa ao nosso sistema as páginas e as etapas da compra por onde passa (por exemplo, “abriu o carrinho”), o pacote escolhido, o tipo de aparelho (celular ou computador) e de onde veio a visita (Instagram, Google etc.). Para isso usamos um código aleatório que só existe nesta aba do navegador e some quando você a fecha. Não guardamos o seu IP, não enviamos o que você digita e não ligamos esse código ao seu nome. Essas informações ficam só na memória do nosso servidor e são apagadas 30 minutos depois da sua última ação. Servem para a equipe saber se o site está funcionando e ajudar quem tiver dificuldade na compra (legítimo interesse, LGPD art. 7º, IX).</p>
+      <p><b>Agora:</b> ${gpc ? "o seu navegador pediu privacidade (Global Privacy Control), então a sua navegação não aparece." : fora ? "você pediu para a sua navegação não aparecer." : "a sua navegação aparece para a equipe, sem identificar você."} ${gpc ? "" : `<button type="button" class="btn pequeno" data-vivo="${fora ? "sim" : "nao"}">${fora ? "Voltar a mostrar" : "Não mostrar minha navegação"}</button>`}</p>`;
+  }
   function paginaCookies() {
     const { versao } = dadosLegais(); const m = C.medicao || {};
     const e = lerEscolha();
@@ -896,9 +937,12 @@
         <tr><td>sl_dados</td><td>Guarda os dados do formulário de compra enquanto você navega, para não precisar digitar de novo</td><td>Até fechar a aba ou concluir a compra</td></tr>
         <tr><td>sl_ultimo_pedido</td><td>Mostra a situação do seu último pedido</td><td>Até limpar o navegador</td></tr>
         <tr><td>sl_cookies</td><td>Lembra a sua escolha neste aviso</td><td>Até limpar o navegador</td></tr>
+        <tr><td>sl_vivo</td><td>Código aleatório desta aba para o “Movimento no site” (não identifica você)</td><td>Até fechar a aba</td></tr>
+        <tr><td>sl_aovivo</td><td>Lembra se você pediu “Não mostrar minha navegação”</td><td>Até limpar o navegador</td></tr>
         <tr><td>sl_acess</td><td>Lembra as suas escolhas do botão Acessibilidade (tamanho do texto, contraste etc.)</td><td>Até limpar o navegador</td></tr>
         <tr><td>sl_sessao</td><td>Login da equipe da clínica (só na área da equipe)</td><td>Até 7 dias</td></tr>
       </tbody></table></div>
+      ${textoMovimento("h2")}
       <h2>Contagem de acessos (sem cookie)</h2>
       <p>O site conta, por dia, quantas vezes foi acessado, quantas vezes algo foi colocado no carrinho e quantas compras foram iniciadas, e de qual tipo de origem veio o acesso (Instagram, Google, direto etc.). Essa contagem não usa cookie, não guarda IP, não identifica ninguém e só serve para saber se o site está funcionando. Por isso ela acontece mesmo se você escolher “Só os essenciais”.</p>
       <h2>Medição (só com o seu “Aceitar”)</h2>
@@ -999,6 +1043,15 @@
     if (t.closest("#fecharJanela")) { fecharJanela(); return; }
     const ck = t.closest("[data-cookies]"); if (ck) { guardarEscolha(ck.dataset.cookies === "sim"); if (location.pathname === "/cookies") paginaTexto("cookies"); return; }
     if (t.closest("[data-prefs-cookies]")) { avisoCookies(true); }
+    if (t.closest('a[href^="https://wa.me/"]') && !t.closest("#ajudaZap")) passoVivo("whatsapp");
+    const vv = t.closest("[data-vivo]");
+    if (vv) {
+      if (vv.dataset.vivo === "nao") { passoVivo("saiu"); try { localStorage.setItem(LS_VIVO, "nao"); } catch (e) { /* ignore */ } }
+      else { try { localStorage.removeItem(LS_VIVO); } catch (e) { /* ignore */ } }
+      aviso(vv.dataset.vivo === "nao" ? "Pronto: a sua navegação não aparece mais" : "Pronto: a sua navegação volta a aparecer, sem identificar você");
+      const leg = { "/privacidade": "privacidade", "/cookies": "cookies" }[location.pathname]; if (leg) paginaTexto(leg);
+      setTimeout(() => document.getElementById("movimento")?.scrollIntoView(), 30);
+    }
     if (t.closest("[data-abrir-acess]")) { window.sl11y?.abrir(); }
   });
   document.addEventListener("submit", async (e) => {
@@ -1031,6 +1084,7 @@
     if (C.contato.whatsapp) { const z = $("#zap"); z.href = zapLink("Olá! Vim pelo site."); z.hidden = false; }
     rodape(); atualizarCarrinho(); avisoCookies(); iniciarMedicao();
     if (!location.pathname.startsWith("/pedido/")) contar("acesso");
+    { const c = location.pathname; passoVivo("entrou", document.body.dataset.conteudo ? "conteudo" : c === "/" ? "inicio" : c.startsWith("/pedido/") ? "pedido" : ["/termos", "/privacidade", "/cancelamento", "/cookies", "/acessibilidade"].includes(c) ? "legal" : "outra"); }
     window.sl11y?.mostrarLibras(C.vlibras !== false);
     // Mapa da página "Como chegar": só carrega (e só então fala com o Google) quando a visitante clica.
     document.addEventListener("click", (e) => {
