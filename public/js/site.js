@@ -184,7 +184,7 @@
     // total a prazo ÷ número de parcelas); o à vista e o total a prazo ficam sempre legíveis logo abaixo (CDC).
     const blocoPreco = (p) => p.maxParcelas > 1
       ? `<div><div class="preco"><span class="nx">${p.maxParcelas}x</span> ${BRL(p.precoPrazo / p.maxParcelas)}</div>
-          <div class="parcela">${p.precoPrazo > p.precoVista ? `Total ${BRL(p.precoPrazo)} no cartão` : "Sem juros no cartão"}<br>ou <b>${BRL(p.precoVista)} à vista</b>${p.precoPrazo - p.precoVista > 0.004 ? ` <span class="eco-vista">· economize ${BRL(p.precoPrazo - p.precoVista)}</span>` : ""}</div></div>`
+          <div class="parcela">${p.precoPrazo > p.precoVista ? `Total ${BRL(p.precoPrazo)} no cartão` : "Sem juros no cartão"}<br>ou <b>${BRL(p.precoVista)} à vista</b></div></div>`
       : `<div><div class="preco">${BRL(p.precoVista)} <small>à vista</small></div></div>`;
     const cartaoPac = (p, promo) => `
         <article class="cartao" data-nome="${esc(p.nome.toLowerCase())}" data-gen="${genero(p.nome)}">
@@ -409,7 +409,7 @@
     corpo.innerHTML = `
       ${ls.map((x) => `<div class="item-car"><div><b>${esc(x.nome)}</b><small>${esc(x.desc)}</small><button type="button" class="remover" data-rm="${esc(x.tipo)}" data-id="${esc(x.id)}">Remover</button></div><b class="v">${BRL(x.valor)}</b></div>`).join("")}
       ${C.pagamentoOnline && pac && mx > 1 ? `<div class="formas" role="radiogroup" aria-label="Forma de pagamento">
-        <label class="forma"><input type="radio" name="forma" value="vista" ${forma === "vista" ? "checked" : ""}><span><b>À vista: ${BRL(tVista)}</b><small>Pix ou cartão em 1x${tPrazo - tVista > 0.004 ? ` · <span class="eco-vista">economize ${BRL(tPrazo - tVista)}</span>` : ""}</small></span></label>
+        <label class="forma"><input type="radio" name="forma" value="vista" ${forma === "vista" ? "checked" : ""}><span><b>À vista: ${BRL(tVista)}</b><small>Pix ou cartão em 1x</small></span></label>
         <label class="forma"><input type="radio" name="forma" value="parcelado" ${forma === "parcelado" ? "checked" : ""}><span><b>Parcelado: até ${mx}x de ${BRL(tPrazo / mx)}</b><small>Cartão de crédito, total ${BRL(tPrazo)}</small></span></label>
       </div>` : ""}
       ${C.pagamentoOnline && C.cupons ? `<form class="cupom" id="formCupom" novalidate>
