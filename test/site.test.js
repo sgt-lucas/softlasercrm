@@ -467,3 +467,15 @@ test('métricas do site: contador sem dados pessoais e painel só para quem tem 
   assert.equal((await pub('GET', '/api/metricas-site')).statusCode, 401, 'sem login não vê o painel');
   assert.equal((await req('GET', '/api/metricas-site?de=2020-01-01&ate=2026-12-31', admin)).statusCode, 400, 'período longo demais');
 });
+
+test('como chegar: botões do Maps/Waze, mapa só após o clique e política de segurança só nessa página', async () => {
+  await req('PUT', '/api/dados/config/clinica', admin, { ...CONFIG, site: { ...CONFIG.site, endereco: 'Quadra 6, AR 04, Salas 507/508, Edifício Lions, Sobradinho - Brasília/DF' } });
+  const r = await app.inject({ method: 'GET', url: '/depilacao-a-laser-sobradinho' });
+  assert.equal(r.statusCode, 200);
+  for (const t of ['Abrir no Google Maps', 'Traçar rota', 'Abrir no Waze', 'Mostrar o mapa aqui', 'data-mapa-src']) assert.match(r.body, new RegExp(t));
+  assert.doesNotMatch(r.body, /<iframe/, 'o mapa não carrega antes do clique');
+  assert.match(String(r.headers['content-security-policy']), /frame-src[^;]*https:\/\/www\.google\.com/);
+  for (const u of ['/', '/termos', '/perguntas-frequentes']) {
+    assert.doesNotMatch(String((await app.inject({ method: 'GET', url: u })).headers['content-security-policy']), /www\.google\.com/, u);
+  }
+});

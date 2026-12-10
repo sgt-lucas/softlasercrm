@@ -67,7 +67,7 @@ export default async function rotasPaginas(app, ctx) {
       ...(s.whatsapp || s.telefone ? { telephone: `+55${soDig(s.telefone || s.whatsapp)}` } : {}),
       ...(s.email ? { email: s.email } : {}),
       ...(s.endereco ? { address: { '@type': 'PostalAddress', streetAddress: s.endereco, addressLocality: b || 'Brasília', addressRegion: 'DF', ...(soDig(s.cep).length === 8 ? { postalCode: soDig(s.cep).replace(/(\d{5})(\d{3})/, '$1-$2') } : {}), addressCountry: 'BR' } } : {}),
-      ...(/^https:\/\//.test(s.mapa || '') ? { hasMap: s.mapa } : {}),
+      ...(/^https:\/\//.test(s.mapa || '') ? { hasMap: s.mapa } : s.endereco ? { hasMap: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.endereco)}` } : {}),
       ...(grupos.size ? { openingHoursSpecification: [...grupos.values()].map((g) => ({ '@type': 'OpeningHoursSpecification', dayOfWeek: g.dias, opens: g.ini, closes: g.fim })) } : {}),
       areaServed: (atendidas.length ? atendidas : [b, 'Brasília'].filter(Boolean)).map((n) => ({ '@type': 'Place', name: n })),
       ...(sameAs.length ? { sameAs } : {}),

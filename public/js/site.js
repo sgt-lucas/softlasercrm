@@ -826,6 +826,7 @@
         <li><b>Meta (WhatsApp, Instagram e Facebook):</b> mensagens pelo WhatsApp; se você chegou por um anúncio, informamos à Meta que houve uma compra, com e-mail e telefone cifrados${m.metaPixelId ? "; e o Meta Pixel, se você aceitar os cookies de medição" : ""};</li>
         <li><b>Anthropic:</b> inteligência artificial usada, quando ligada, para ajudar a responder mensagens do WhatsApp e para a equipe consultar as informações da clínica. Pelos termos dela, os dados enviados não são usados para treinar a inteligência artificial;</li>
         <li><b>VLibras (Governo Federal):</b> tradutor de Libras. Só é carregado se você ligar no botão Acessibilidade; nesse caso o seu navegador se conecta ao vlibras.gov.br e o texto que você mandar traduzir é enviado a esse serviço. Nada é enviado antes do seu pedido;</li>
+        <li><b>Google Maps:</b> mapa da página "Como chegar". Só é carregado se você clicar em "Mostrar o mapa aqui"; nesse caso o seu navegador se conecta ao Google, que pode registrar o seu IP e usar cookies próprios. Os botões "Abrir no Google Maps", "Traçar rota" e "Abrir no Waze" só abrem o serviço escolhido em outra aba quando você clica;</li>
         ${m.googleAnalyticsId || m.gtmId ? "<li><b>Google:</b> Google Tag Manager e Google Analytics, só se você aceitar os cookies de medição;</li>" : ""}
         <li><b>Receita Federal e órgãos públicos:</b> emissão de nota fiscal e quando a lei exigir.</li></ul>
       <p>Alguns desses serviços guardam dados em servidores fora do Brasil (por exemplo, nos Estados Unidos e na União Europeia). Nesses casos usamos empresas que oferecem garantias de proteção compatíveis com a LGPD (art. 33).</p>
@@ -860,6 +861,7 @@
       <h2>O que o site oferece</h2>
       <ul>
         <li><b>Botão Acessibilidade</b> no topo: aumenta o texto (até 175%), liga o alto contraste, aumenta o espaçamento do texto, destaca links, troca a fonte por uma de leitura fácil e pausa animações. Suas escolhas ficam só no seu aparelho;</li>
+        <li><b>Mapa de como chegar</b> na página de endereço, com botões para o Google Maps, rotas e Waze;</li>
         <li><b>Tradutor de Libras (VLibras)</b>, do Governo Federal, quando ligado pela clínica. Só é carregado se você pedir no painel;</li>
         <li><b>Atalhos de teclado</b>: <kbd>Alt</kbd>+<kbd>1</kbd> conteúdo, <kbd>Alt</kbd>+<kbd>2</kbd> menu, <kbd>Alt</kbd>+<kbd>3</kbd> pacotes e busca, <kbd>Alt</kbd>+<kbd>4</kbd> rodapé e <kbd>Alt</kbd>+<kbd>5</kbd> painel de acessibilidade. No Firefox, use <kbd>Alt</kbd>+<kbd>Shift</kbd>+número; no Mac, <kbd>Control</kbd>+<kbd>Option</kbd>+número;</li>
         <li><b>Links para pular blocos</b> no início da página, que aparecem ao apertar <kbd>Tab</kbd>;</li>
@@ -1031,6 +1033,14 @@
     rodape(); atualizarCarrinho(); avisoCookies(); iniciarMedicao();
     if (!location.pathname.startsWith("/pedido/")) contar("acesso");
     window.sl11y?.mostrarLibras(C.vlibras !== false);
+    // Mapa da página "Como chegar": só carrega (e só então fala com o Google) quando a visitante clica.
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-mapa-abrir]"); if (!b) return;
+      const box = b.closest("[data-mapa-src]"); if (!box) return;
+      const f = document.createElement("iframe");
+      f.src = box.dataset.mapaSrc; f.title = "Mapa com a localização da clínica"; f.loading = "lazy"; f.referrerPolicy = "no-referrer";
+      box.replaceChildren(f);
+    });
     if (document.body.dataset.conteudo) return; // páginas de conteúdo já vêm prontas do servidor
     const caminho = location.pathname;
     if (caminho.startsWith("/pedido/")) return paginaPedido(caminho.split("/").pop());

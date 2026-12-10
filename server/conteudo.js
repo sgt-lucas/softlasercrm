@@ -31,6 +31,23 @@ function contato(d) {
     <ul>${horarios(d)}</ul>`;
 }
 
+// "Como chegar": botões que abrem o Google Maps e o Waze (links comuns, nada é carregado antes do clique) e um mapa
+// que só é carregado quando a visitante clica em "Mostrar o mapa aqui" (veja site.js e a política em app.js).
+function comoChegar(d) {
+  const c = d.contato; if (!c.endereco) return '';
+  const q = encodeURIComponent(c.endereco);
+  const abrir = /^https:\/\//.test(c.mapa || '') ? c.mapa : `https://www.google.com/maps/search/?api=1&query=${q}`;
+  const rota = `https://www.google.com/maps/dir/?api=1&destination=${q}`;
+  const waze = `https://waze.com/ul?q=${q}&navigate=yes`;
+  const emb = `https://www.google.com/maps?q=${q}&output=embed`;
+  return `<h2>Como chegar</h2>
+    <div class="mapa-chegar" data-mapa-src="${esc(emb)}">
+      <button type="button" class="mapa-abrir" data-mapa-abrir>Mostrar o mapa aqui</button>
+      <p class="mapa-nota">O mapa é do Google e só carrega quando você clica. Se preferir, use os botões abaixo.</p>
+    </div>
+    <p class="mapa-botoes"><a class="btn primario" href="${esc(abrir)}" target="_blank" rel="noopener">Abrir no Google Maps</a> <a class="btn" href="${esc(rota)}" target="_blank" rel="noopener">Traçar rota</a> <a class="btn" href="${esc(waze)}" target="_blank" rel="noopener">Abrir no Waze</a></p>`;
+}
+
 const rodapePagina = '<p style="margin-top:28px"><a class="btn primario" href="/#pacotes">Ver pacotes e preços</a> <a class="btn" href="/">Voltar ao site</a></p>';
 
 export const PAGINAS_CONTEUDO = {
@@ -67,6 +84,7 @@ export const PAGINAS_CONTEUDO = {
       <h1>Depilação a laser em ${esc(b)}, Brasília-DF</h1>
       <p>A ${esc(d.clinica)} atende com hora marcada${c.endereco ? ` em ${esc(c.endereco)}` : ''}. Os preços de todas as áreas e pacotes estão na <a href="/#pacotes">página inicial</a>, e o pagamento é por Pix ou cartão.</p>
       ${contato(d)}
+      ${comoChegar(d)}
       <h2>Como agendar</h2><p>Pelo WhatsApp da clínica. Quem já é cliente também pode agendar no site, em "Já sou cliente". Antes de começar, leia o <a href="/como-funciona-depilacao-a-laser">passo a passo</a> e as <a href="/perguntas-frequentes">perguntas frequentes</a>.</p>
       ${rodapePagina}</article>`;
     },

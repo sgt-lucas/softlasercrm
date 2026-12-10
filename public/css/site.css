@@ -385,3 +385,9 @@ h1,h2,h3{overflow-wrap:break-word;hyphens:auto}
 .manequim.so-ver .mq-svg .parte{cursor:default}
 
 .cartao .rod{flex-wrap:nowrap}.cartao .rod>div:first-child{flex:1;min-width:0}.cartao .rod .mais{flex:none}
+
+.mapa-chegar{margin:8px 0 14px;border-radius:18px;overflow:hidden;background:#F3EAE4;min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:22px;text-align:center}
+.mapa-chegar iframe{border:0;width:100%;height:360px;display:block;border-radius:14px}
+.mapa-abrir{font:inherit;font-weight:600;border:0;border-radius:999px;padding:14px 24px;background:var(--navy);color:#fff;cursor:pointer}
+.mapa-nota{font-size:.85rem;color:var(--muted);margin:0}
+.mapa-botoes{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
