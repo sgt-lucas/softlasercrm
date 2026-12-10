@@ -180,6 +180,35 @@ test('pedido não pago no prazo libera o horário e vira lead', async () => {
   assert.equal(lead.carrinho.total, 80);
 });
 
+// Bug de 10/12: quem já tinha lead aberto de outra mídia (importado do sistema antigo) não ganhava lead do site:
+// o lead antigo era atualizado e continuava com a mídia e a data antigas, perdido no meio da lista.
+test('pedido expirado de quem já tinha lead antigo aberto cria lead do site e avisa no lead antigo', async () => {
+  await req('PUT', '/api/dados/leads/lead-antigo-1', admin, { nome: 'Bruna Dias', tel: '(61) 94444-3333', origem: 'Instagram', etapa: 'novo', criadoEm: '2025-03-01', importado: true });
+  const bruna = { nome: 'Bruna Dias', tel: '61944443333', email: 'bruna@ex.com', cpf: '935.411.347-80', nasc: '1994-05-05', itens: [{ tipo: 'area', id: 'a2' }], aceite: true };
+  const pedir = () => app.inject({ method: 'POST', url: '/api/publico/site/pedido', remoteAddress: '10.8.8.8', payload: bruna });
+  const r = await pedir();
+  assert.equal(r.statusCode, 200, r.body);
+  const id = prefs.at(-1).external_reference.slice(5);
+  const { rows } = await app.db.query("select data from docs where col = 'pedidosSite' and id = $1", [id]);
+  await req('PUT', `/api/dados/pedidosSite/${id}`, admin, { ...rows[0].data, expiraEm: new Date(Date.now() - 3600e3).toISOString() });
+  await app.rodadaPedidosSite();
+  const leads = (await dados('leads')).filter((l) => l.nome === 'Bruna Dias');
+  const site = leads.find((l) => l.origem === 'Site - carrinho abandonado');
+  assert.ok(site, 'lead do site criado');
+  assert.ok(site.clienteId, 'ligado à ficha criada pelo pedido');
+  const antigo = leads.find((l) => l.id === 'lead-antigo-1');
+  assert.equal(antigo.origem, 'Instagram', 'lead antigo mantém a mídia');
+  assert.match(antigo.historico.at(-1).texto, /carrinho abandonado/);
+  // segunda tentativa da mesma pessoa: junta no lead do site, sem criar outro
+  const r2 = await pedir();
+  const id2 = prefs.at(-1).external_reference.slice(5);
+  assert.equal(r2.statusCode, 200, r2.body);
+  const p2 = await app.db.query("select data from docs where col = 'pedidosSite' and id = $1", [id2]);
+  await req('PUT', `/api/dados/pedidosSite/${id2}`, admin, { ...p2.rows[0].data, expiraEm: new Date(Date.now() - 3600e3).toISOString() });
+  await app.rodadaPedidosSite();
+  assert.equal((await dados('leads')).filter((l) => l.nome === 'Bruna Dias' && l.origem === 'Site - carrinho abandonado').length, 1);
+});
+
 // Quem preenche os dados e desiste antes de ir para o pagamento também vira lead (antes não tinha contato nenhum).
 const velho = () => new Date(Date.now() - 3 * 3600e3).toISOString();
 async function envelhecerCarrinho(sid) {
