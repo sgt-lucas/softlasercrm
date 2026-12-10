@@ -821,8 +821,7 @@
       <p>Não vendemos dados. Não usamos dados de saúde para publicidade. Não tomamos decisões sobre você só com base em tratamento automatizado; se usarmos atendimento automático no WhatsApp, você pode pedir para falar com uma pessoa a qualquer momento.</p>
       <h2>Com quem compartilhamos</h2><p>Só com empresas que nos ajudam a prestar o serviço, e só com o necessário:</p><ul>
         <li><b>Instituição de pagamento autorizada pelo Banco Central:</b> processa os pagamentos (Pix e cartão);</li>
-        <li><b>Hostinger:</b> servidor do site e do sistema da clínica, no Brasil;</li>
-        ${L.emailAutomatico ? "<li><b>Brevo:</b> envio de e-mails de confirmação e recibos;</li>" : ""}
+        <li><b>Hostinger:</b> servidor do site e do sistema da clínica (no Brasil) e serviço de e-mail da clínica, usado para responder mensagens e enviar confirmações e recibos;</li>
         <li><b>Meta (WhatsApp, Instagram e Facebook):</b> mensagens pelo WhatsApp; se você chegou por um anúncio, informamos à Meta que houve uma compra, com e-mail e telefone cifrados${m.metaPixelId ? "; e o Meta Pixel, se você aceitar os cookies de medição" : ""};</li>
         <li><b>Anthropic:</b> inteligência artificial usada, quando ligada, para ajudar a responder mensagens do WhatsApp e para a equipe consultar as informações da clínica. Pelos termos dela, os dados enviados não são usados para treinar a inteligência artificial;</li>
         <li><b>VLibras (Governo Federal):</b> tradutor de Libras. Só é carregado se você ligar no botão Acessibilidade; nesse caso o seu navegador se conecta ao vlibras.gov.br e o texto que você mandar traduzir é enviado a esse serviço. Nada é enviado antes do seu pedido;</li>

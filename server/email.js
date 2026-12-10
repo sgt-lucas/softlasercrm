@@ -1,6 +1,8 @@
-// E-mails automáticos pelo Brevo (plano gratuito: 300 por dia): recibo de pagamento, contrato assinado,
-// nota fiscal e recuperação de senha da equipe. A chave da API fica cifrada (segredo BREVO_CHAVE);
-// remetente e quais e-mails enviar ficam em config.email.
+// E-mails automáticos pela conta de e-mail da clínica na Hostinger (SMTP com SSL, smtp.hostinger.com:465):
+// recibo de pagamento, contrato assinado, nota fiscal e recuperação de senha da equipe.
+// A senha da conta de envio fica cifrada (segredo SMTP_SENHA); remetente, servidor e quais e-mails enviar
+// ficam em config.email. O certificado do servidor é sempre conferido (padrão do nodemailer).
+import nodemailer from 'nodemailer';
 import { token, sha256, gerarHash, senhaFraca } from './seguranca.js';
 import { papelDoUsuario } from './permissions.js';
 import { urlBase } from './routes/integracoes.js';
@@ -10,6 +12,8 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const brl = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const dataBR = (s) => (s ? String(s).slice(0, 10).split('-').reverse().join('/') : '');
 const emailOk = (e) => /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(String(e || '')) && String(e).length <= 200;
+const hostOk = (h) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(String(h || '')) && String(h).length <= 120;
+export const SMTP_PADRAO = 'smtp.hostinger.com';
 const FORMAS = { pix: 'Pix', credito: 'Cartão de crédito', recorrente: 'Cartão recorrente', boleto: 'Boleto', debito: 'Cartão de débito', dinheiro: 'Dinheiro' };
 
 function moldura(config, titulo, corpo) {
@@ -26,27 +30,31 @@ function moldura(config, titulo, corpo) {
 export function criarEmail({ db, cfg, store, segredos }) {
   const conf = () => store.config().email || {};
 
+  // cfg.emailTransporte (objeto com sendMail) só é usado nos testes.
+  const transporte = (c, senha) => cfg.emailTransporte || nodemailer.createTransport({
+    host: c.servidor || SMTP_PADRAO, port: 465, secure: true,
+    auth: { user: c.remetente, pass: senha },
+    connectionTimeout: 15000, greetingTimeout: 15000, socketTimeout: 30000,
+  });
+
   async function enviar({ para, nomePara, assunto, html, anexos }) {
-    const chave = await segredos.ler('BREVO_CHAVE');
+    const senha = await segredos.ler('SMTP_SENHA');
     const c = conf();
-    if (!chave || !emailOk(c.remetente)) throw Object.assign(new Error('E-mail não configurado: informe a chave do Brevo e o remetente.'), { status: 409 });
+    if (!senha || !emailOk(c.remetente)) throw Object.assign(new Error('E-mail não configurado: informe a conta de envio e a senha dela.'), { status: 409 });
     if (!emailOk(para)) throw Object.assign(new Error('E-mail do destinatário inválido.'), { status: 400 });
-    const corpo = {
-      sender: { email: c.remetente, name: c.nomeRemetente || store.config().nome || 'Soft Laser' },
-      to: [{ email: para, ...(nomePara ? { name: String(nomePara).slice(0, 100) } : {}) }],
-      subject: String(assunto).slice(0, 200),
-      htmlContent: html,
-      ...(c.responderPara && emailOk(c.responderPara) ? { replyTo: { email: c.responderPara } } : {}),
-      ...(anexos?.length ? { attachment: anexos.map((a) => ({ name: a.nome, content: Buffer.from(a.conteudo).toString('base64') })) } : {}),
-    };
-    const r = await fetch(cfg.brevoBase || 'https://api.brevo.com/v3/smtp/email', {
-      method: 'POST', headers: { 'api-key': chave, 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(corpo), signal: AbortSignal.timeout(15000),
-    });
-    if (!r.ok) {
-      let msg = `Brevo respondeu ${r.status}`;
-      try { const j = await r.json(); if (j.message) msg += `: ${j.message}`; } catch { /* sem corpo */ }
-      throw Object.assign(new Error(msg), { status: 502 });
+    const nome = String(c.nomeRemetente || store.config().nome || 'Soft Laser').replace(/["\r\n]/g, '').slice(0, 100);
+    try {
+      await transporte(c, senha).sendMail({
+        from: { name: nome, address: c.remetente },
+        to: nomePara ? { name: String(nomePara).replace(/["\r\n]/g, '').slice(0, 100), address: para } : para,
+        subject: String(assunto).replace(/[\r\n]/g, ' ').slice(0, 200),
+        html,
+        ...(c.responderPara && emailOk(c.responderPara) ? { replyTo: c.responderPara } : {}),
+        ...(anexos?.length ? { attachments: anexos.map((a) => ({ filename: a.nome, content: Buffer.from(a.conteudo) })) } : {}),
+      });
+    } catch (e) {
+      const auth = e.code === 'EAUTH' || e.responseCode === 535;
+      throw Object.assign(new Error(auth ? 'O servidor de e-mail recusou a conta ou a senha de envio.' : `Falha ao enviar o e-mail (${String(e.code || e.responseCode || e.message).slice(0, 80)}).`), { status: 502 });
     }
     return true;
   }
@@ -131,17 +139,19 @@ export default async function rotasEmail(app, ctx) {
     if (papelDoUsuario(req.usuario, store.config()) !== 'admin') return reply.code(403).send({ erro: 'Só a administração.', codigo: 'permissao' });
   };
 
-  app.get('/api/admin/email', { preHandler: soAdmin }, async () => ({ chave: await segredos.resumo('BREVO_CHAVE'), ...email.conf() }));
+  app.get('/api/admin/email', { preHandler: soAdmin }, async () => ({ ...email.conf(), senhaSmtp: await segredos.resumo('SMTP_SENHA'), servidor: email.conf().servidor || SMTP_PADRAO }));
   app.post('/api/admin/email', { preHandler: soAdmin }, async (req, reply) => {
     const b = req.body || {};
-    if (b.chave !== undefined) {
-      const k = String(b.chave || '').trim();
-      if (k && !/^[A-Za-z0-9_-]{20,200}$/.test(k)) return reply.code(400).send({ erro: 'Chave do Brevo inválida (começa com xkeysib-).' });
-      await segredos.gravar('BREVO_CHAVE', k, req.usuario);
+    if (b.senhaSmtp !== undefined) {
+      const k = String(b.senhaSmtp || '');
+      if (k.length > 200 || /[\r\n]/.test(k)) return reply.code(400).send({ erro: 'Senha da conta de envio inválida.' });
+      await segredos.gravar('SMTP_SENHA', k, req.usuario);
     }
     for (const k of ['remetente', 'responderPara']) if (b[k] && !email.emailOk(b[k])) return reply.code(400).send({ erro: 'E-mail inválido.' });
+    const servidor = String(b.servidor || '').trim().toLowerCase();
+    if (servidor && !hostOk(servidor)) return reply.code(400).send({ erro: 'Servidor de e-mail inválido.' });
     const novo = {
-      ativo: !!b.ativo, remetente: String(b.remetente || '').trim(), nomeRemetente: String(b.nomeRemetente || '').trim().slice(0, 100),
+      ativo: !!b.ativo, remetente: String(b.remetente || '').trim(), servidor: servidor && servidor !== SMTP_PADRAO ? servidor : '', nomeRemetente: String(b.nomeRemetente || '').trim().slice(0, 100),
       responderPara: String(b.responderPara || '').trim(), recibo: !!b.recibo, contrato: !!b.contrato, nota: !!b.nota, senha: !!b.senha,
     };
     await store.gravar('config', 'clinica', (a) => ({ ...(a || {}), email: novo }), { usuario: req.usuario, ip: req.ip, acao: 'configurou os e-mails' });
@@ -158,7 +168,7 @@ export default async function rotasEmail(app, ctx) {
   // ---------- esqueci minha senha (equipe) ----------
   // Resposta sempre igual, exista ou não o login (não revela quem tem acesso). O link vale 30 minutos e uma vez.
   const limite = { config: { rateLimit: { max: 5, timeWindow: '15 minutes' } } };
-  app.get('/api/publico/senha/disponivel', async () => ({ ok: !!(email.conf().ativo && email.conf().senha && await segredos.ler('BREVO_CHAVE')) }));
+  app.get('/api/publico/senha/disponivel', async () => ({ ok: !!(email.conf().ativo && email.conf().senha && await segredos.ler('SMTP_SENHA')) }));
   app.post('/api/publico/senha/esqueci', limite, async (req) => {
     const resposta = { ok: true, msg: 'Se o login existir e tiver e-mail cadastrado na equipe, enviamos um link para criar uma senha nova. Ele vale 30 minutos.' };
     const c = email.conf();
