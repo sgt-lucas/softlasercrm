@@ -1,5 +1,6 @@
 // Testes das missões, notificações, agenda no celular, e-mails, Meta, maquininha Point e CNPJ.
-// As chamadas para fora (Brevo, Meta, Mercado Pago, BrasilAPI) são respondidas por um fetch de mentira.
+// As chamadas para fora (Meta, Mercado Pago, BrasilAPI) são respondidas por um fetch de mentira;
+// os e-mails (SMTP da Hostinger) vão para um transporte de mentira que guarda as mensagens.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -13,6 +14,7 @@ let app, admin, gerente, vendas, aplicadora;
 const fora = [];
 const fetchReal = globalThis.fetch;
 const ordens = {};
+const emails = [];
 
 function cookieDe(res) {
   const c = res.headers['set-cookie'];
@@ -28,7 +30,6 @@ before(async () => {
     const u = String(url);
     const corpo = op.body ? JSON.parse(op.body) : null;
     fora.push({ u, m: op.method || 'GET', corpo, h: op.headers || {} });
-    if (u.startsWith('https://api.brevo.com/')) return op.headers['api-key'] === 'xkeysib-teste-0123456789abcdef' ? resp({ messageId: 'x' }, 201) : resp({ message: 'Key not found' }, 401);
     if (u.startsWith('https://brasilapi.com.br/api/cnpj/v1/')) return u.endsWith('00000000000000') ? resp({}, 404) : resp({ razao_social: 'FORNECEDOR LTDA', nome_fantasia: 'Gel Bom', descricao_situacao_cadastral: 'ATIVA', ddd_telefone_1: '6133334444', email: 'VENDAS@GEL.COM', logradouro: 'Rua A', numero: '1', municipio: 'Brasília', uf: 'DF', cep: '70000000' });
     if (u.startsWith('https://graph.facebook.com/') && u.includes('/998877?')) return resp({ id: '998877', ad_name: 'Anúncio Axila', campaign_name: 'Black Friday', form_id: '55', field_data: [{ name: 'full_name', values: ['Maria Lead'] }, { name: 'phone_number', values: ['+5561988887777'] }, { name: 'email', values: ['maria@ex.com'] }, { name: 'qual_area', values: ['Axila'] }] });
     if (u.startsWith('https://graph.facebook.com/') && u.includes('/events?')) return resp({ events_received: 1 });
@@ -39,7 +40,9 @@ before(async () => {
     if (u.startsWith('https://api.mercadopago.com/v1/orders/')) { const id = u.split('/')[5]; return ordens[id] ? resp(ordens[id]) : resp({ message: 'not found' }, 404); }
     return fetchReal(url, op);
   };
-  app = await criarApp(lerConfig({ databaseUrl: process.env.TEST_DATABASE_URL || '', dataDir: 'memory://', logger: false, publicUrl: 'https://crm.exemplo.com' }));
+  const cfg = lerConfig({ databaseUrl: process.env.TEST_DATABASE_URL || '', dataDir: 'memory://', logger: false, publicUrl: 'https://crm.exemplo.com' });
+  cfg.emailTransporte = { sendMail: async (m) => { emails.push(m); return { messageId: 'x' }; } };
+  app = await criarApp(cfg);
   admin = cookieDe(await req('POST', '/api/configurar', null, { nome: 'Admin', login: 'admin', senha: 'umaSenhaBoa1' }));
   await req('PUT', '/api/dados/config/clinica', admin, {
     nome: 'Clínica Teste', contas: [{ id: 'ct1', nome: 'MP', tipo: 'gateway' }],
@@ -188,30 +191,39 @@ test('CNPJ pela BrasilAPI', async () => {
 
 test('e-mail: configuração só da administração, teste e recibo automático', async () => {
   assert.equal((await req('POST', '/api/admin/email', gerente, {})).statusCode, 403);
-  assert.equal((await req('POST', '/api/admin/email', admin, { chave: 'xkeysib-teste-0123456789abcdef', remetente: 'contato@clinica.com', ativo: true, recibo: true, senha: true })).statusCode, 200);
-  assert.equal((await req('GET', '/api/admin/email', admin)).json().chave.configurado, true);
+  assert.equal((await req('POST', '/api/admin/email', admin, { senhaSmtp: 'linha1\nlinha2', remetente: 'naoresponda@clinica.com' })).statusCode, 400, 'senha com quebra de linha');
+  assert.equal((await req('POST', '/api/admin/email', admin, { servidor: 'http://x', remetente: 'naoresponda@clinica.com' })).statusCode, 400, 'servidor inválido');
+  assert.equal((await req('POST', '/api/admin/email', admin, { senhaSmtp: 'Senha-da-conta-1', remetente: 'naoresponda@clinica.com', responderPara: 'contato@clinica.com', ativo: true, recibo: true, senha: true })).statusCode, 200);
+  const cf = (await req('GET', '/api/admin/email', admin)).json();
+  assert.equal(cf.senhaSmtp.configurado, true);
+  assert.equal(cf.servidor, 'smtp.hostinger.com');
+  assert.ok(!JSON.stringify(cf).includes('Senha-da-conta-1'), 'a senha não volta para a tela');
+  emails.length = 0;
   assert.equal((await req('POST', '/api/admin/email/teste', admin, { para: 'eu@ex.com' })).statusCode, 200);
+  assert.equal(emails[0].to, 'eu@ex.com');
+  assert.equal(emails[0].from.address, 'naoresponda@clinica.com');
+  assert.equal(emails[0].replyTo, 'contato@clinica.com');
   await req('PUT', '/api/dados/clientes/c2', admin, { nome: 'Rita Souza', email: 'rita@ex.com' });
   await req('PUT', '/api/dados/pagamentos/pg2', admin, { clienteId: 'c2', descricao: 'Pacote axila', valor: 150, vencimento: hoje(), status: 'pendente' });
-  fora.length = 0;
+  emails.length = 0;
   await req('PATCH', '/api/dados/pagamentos/pg2', admin, { status: 'pago', pagoEm: hoje(), forma: 'pix' });
   await new Promise((r) => setTimeout(r, 200));
-  const env = fora.find((f) => f.u.startsWith('https://api.brevo.com/'));
+  const env = emails[0];
   assert.ok(env, 'recibo enviado');
-  assert.equal(env.corpo.to[0].email, 'rita@ex.com');
-  assert.match(env.corpo.htmlContent, /R\$\s?150,00/);
+  assert.equal(env.to.address, 'rita@ex.com');
+  assert.match(env.html, /R\$\s?150,00/);
 });
 
 test('esqueci minha senha: link por e-mail, vale uma vez e derruba as sessões', async () => {
-  fora.length = 0;
+  emails.length = 0;
   const r = await req('POST', '/api/publico/senha/esqueci', null, { login: 'gina' });
   assert.equal(r.statusCode, 200);
   const r2 = await req('POST', '/api/publico/senha/esqueci', null, { login: 'naoexiste' });
   assert.equal(r2.json().msg, r.json().msg, 'mesma resposta, exista ou não');
   await new Promise((x) => setTimeout(x, 100));
-  const em = fora.find((f) => f.u.startsWith('https://api.brevo.com/'));
-  assert.equal(em.corpo.to[0].email, 'gina@ex.com');
-  const tk = em.corpo.htmlContent.match(/redefinir=([A-Za-z0-9_-]+)/)[1];
+  const em = emails[0];
+  assert.equal(em.to.address, 'gina@ex.com');
+  const tk = em.html.match(/redefinir=([A-Za-z0-9_-]+)/)[1];
   assert.equal((await req('POST', '/api/publico/senha/redefinir', null, { token: tk, nova: '123' })).statusCode, 400);
   assert.equal((await req('POST', '/api/publico/senha/redefinir', null, { token: tk, nova: 'outraSenha77' })).statusCode, 200);
   assert.equal((await req('POST', '/api/publico/senha/redefinir', null, { token: tk, nova: 'outraSenha88' })).statusCode, 400, 'link só vale uma vez');

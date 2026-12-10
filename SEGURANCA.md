@@ -133,7 +133,7 @@ Revisão do site e do sistema contra a lista de 40 requisitos (segurança, LGPD,
 | 17 | Direitos dos titulares | CORRIGIDO | Formulário com protocolo, prazo de 15 dias, missão e aba Pedidos das clientes; exportar dados na ficha. |
 | 18 | Exclusão de dados | OK + CORRIGIDO | Anonimizar na ficha; agora também limpa os pedidos do site. |
 | 19 | Retenção de dados | CORRIGIDO | Configurações > Segurança > Retenção: lista quem passou de 5 anos sem atendimento e anonimiza em lote (com cópia antes). |
-| 20 | Contratos com operadores | AÇÃO DO LUCAS | Render, Mercado Pago, Brevo, Meta e Anthropic têm termos de tratamento de dados (DPA) próprios; confirme que as contas da clínica aceitaram esses termos e guarde uma cópia. |
+| 20 | Contratos com operadores | AÇÃO DO LUCAS | Hostinger, Mercado Pago, Meta e Anthropic têm termos de tratamento de dados (DPA) próprios; confirme que as contas da clínica aceitaram esses termos e guarde uma cópia. |
 | 21 | Termos de uso | CORRIGIDO + AÇÃO DO LUCAS | Site: termos de uso e compra. Equipe: incluir cláusula de confidencialidade e LGPD no contrato de trabalho de quem usa o sistema. |
 | 22 | Transparência de preços | CORRIGIDO | Preço à vista e total a prazo visíveis antes do pagamento. |
 | 23 | Cobranças transparentes | OK | Resumo antes de pagar, recibo por e-mail, nota fiscal. |
@@ -159,12 +159,12 @@ Revisão do site e do sistema contra a lista de 40 requisitos (segurança, LGPD,
 
 | Dados | Finalidade | Base legal | Guarda | Quem recebe |
 |-------|-----------|-----------|--------|-------------|
-| Cadastro (nome, CPF, nascimento, contatos, endereço) | Atendimento, agenda, cobrança | Execução de contrato | 5 anos após o último atendimento | Mercado Pago, Brevo, Meta (WhatsApp) |
+| Cadastro (nome, CPF, nascimento, contatos, endereço) | Atendimento, agenda, cobrança | Execução de contrato | 5 anos após o último atendimento | Mercado Pago, Hostinger (e-mail), Meta (WhatsApp) |
 | Vendas, pagamentos, notas | Contabilidade e fiscal | Obrigação legal | 5 anos | Receita / Sefin Nacional, contador |
 | Anamnese, prontuário, sessões | Atender com segurança | Tutela da saúde, obrigação legal | Até 20 anos | Ninguém de fora |
 | Fotos de antes e depois | Acompanhar o resultado | Consentimento por escrito | Até a cliente pedir a exclusão | Ninguém de fora |
 | Conversas do WhatsApp | Atendimento | Execução de contrato | Enquanto for cliente | Meta, Anthropic (se o robô estiver ligado) |
-| Promoções | Marketing | Consentimento | Até retirar | Meta (WhatsApp), Brevo |
+| Promoções | Marketing | Consentimento | Até retirar | Meta (WhatsApp), Hostinger (e-mail) |
 | IP e registros de acesso | Segurança e Marco Civil | Obrigação legal / legítimo interesse | 6 meses ou mais | Ninguém de fora |
 | Medição (Pixel, Analytics, UTM) | Anúncios e visitas | Consentimento (cookies) | Até retirar | Meta, Google (se configurados) |
 
