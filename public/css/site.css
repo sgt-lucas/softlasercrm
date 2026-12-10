@@ -327,7 +327,6 @@ img{max-width:100%}
 .campo .dica{font-size:.8rem;color:var(--muted)}
 .campo-escondido{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.nota-resultado{font-size:.85rem;color:var(--muted);margin-top:6px}
 .tabela-legal{overflow-x:auto;margin:10px 0;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
 .tabela-legal table{width:100%;border-collapse:collapse;font-size:.9rem}
 .tabela-legal th,.tabela-legal td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top;color:#3A4552}
