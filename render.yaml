@@ -1,3 +1,5 @@
+# ANTIGO: o sistema saiu do Render em 07/12/2026 e hoje roda na Hostinger com o Coolify
+# (docker-compose.vps.yml). Este arquivo ficou só como histórico; não use para publicar.
 # Configuração para hospedar no Render (https://render.com) com um clique:
 # no painel do Render, New > Blueprint > escolha este repositório. Ele cria o sistema e o banco.
 services:

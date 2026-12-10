@@ -1,6 +1,5 @@
 // Monta o servidor web: segurança, login, API e as telas (pasta public/).
 import path from 'node:path';
-import net from 'node:net';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import compress from '@fastify/compress';
@@ -113,16 +112,11 @@ export async function criarApp(cfg) {
   const pararAgendador = cfg.dataDir === 'memory://' ? () => {} : iniciarAgendador(db, cfg, console);
   app.addHook('onClose', async () => { pararAgendador(); await db.close(); });
 
-  // IP real de quem acessa. O Render fica atrás da Cloudflare, que grava o IP verdadeiro em
-  // CF-Connecting-IP (e substitui o que o navegador mandar). Esse é o IP usado no limite de
-  // tentativas e no histórico.
-  if (cfg.trustProxy) {
-    app.addHook('onRequest', async (req) => {
-      const cf = String(req.headers['cf-connecting-ip'] || '').trim();
-      if (cf && net.isIP(cf)) req.raw.headers['x-forwarded-for'] = cf;
-    });
-  }
-
+  // IP real de quem acessa (usado no limite de tentativas e no histórico): o proxy da hospedagem
+  // (Traefik do Coolify) acrescenta o IP da conexão no FIM do X-Forwarded-For, e só esse último valor
+  // vale (trustProxy acima). O CF-Connecting-IP NÃO é usado: não há Cloudflare na frente do servidor,
+  // então quem mandasse esse cabeçalho escolhia o próprio IP e escapava do limite (conferido em
+  // produção em 10/12/2026). Se um dia a Cloudflare (proxy laranja) for ligada, reveja este ponto.
   // Atrás do proxy com HTTPS, quem chegar por http:// é mandado para https://.
   if (cfg.trustProxy && cfg.publicUrl.startsWith('https://')) {
     app.addHook('onRequest', async (req, reply) => {

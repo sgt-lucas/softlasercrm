@@ -400,10 +400,17 @@ test('limite de tentativas não é burlado trocando o X-Forwarded-For', async ()
   let codigos = [];
   for (let i = 0; i < 12; i++) codigos.push((await tentar(`203.0.113.${i}, 198.51.100.9`)).statusCode);
   assert.ok(codigos.includes(429), `esperava 429, veio ${codigos}`);
-  // Atrás da Cloudflare vale o CF-Connecting-IP (a Cloudflare substitui o que o navegador mandar).
-  codigos = [];
-  for (let i = 0; i < 12; i++) codigos.push((await tentar(`203.0.113.${i}`, '198.51.100.20')).statusCode);
-  assert.ok(codigos.includes(429), `esperava 429, veio ${codigos}`);
-  assert.equal((await tentar('1.1.1.1', '198.51.100.7')).statusCode, 401, 'outro IP real tem o próprio limite');
+  // Outro IP real (último salto) tem o próprio limite.
+  assert.equal((await tentar('1.1.1.1, 198.51.100.7')).statusCode, 401, 'outro IP real tem o próprio limite');
+  await a.close();
+});
+
+test('CF-Connecting-IP inventado não burla o limite nem troca o IP (não há Cloudflare na frente)', async () => {
+  const a = await criarApp(lerConfig({ dataDir: 'memory://', logger: false, trustProxy: true }));
+  // O proxy (Traefik do Coolify) acrescenta o IP real no fim do X-Forwarded-For; o CF-Connecting-IP vem do navegador.
+  const tentar = (cf) => a.inject({ method: 'POST', url: '/api/entrar', payload: { login: 'ninguem', senha: 'x' }, headers: { 'x-sl': '1', 'x-forwarded-for': '198.51.100.30', 'cf-connecting-ip': cf }, remoteAddress: '10.0.0.1' });
+  const codigos = [];
+  for (let i = 0; i < 12; i++) codigos.push((await tentar(`203.0.113.${i}`)).statusCode);
+  assert.ok(codigos.includes(429), `trocar o CF-Connecting-IP não pode escapar do limite; veio ${codigos}`);
   await a.close();
 });

@@ -4,6 +4,8 @@ Sistema da clínica Soft Laser (depilação a laser): agenda, clientes e anamnes
 
 Cada pessoa da equipe entra com usuário e senha próprios, e vê só o que a função dela permite (Administração, Gerência, Vendas, Aplicadora).
 
+**Em produção (10/12/2026):** `https://www.softlaserbsb.com.br`, num servidor próprio da Hostinger (VPS no Brasil) publicado pelo **Coolify** com o arquivo `docker-compose.vps.yml`. Cada atualização da `main` é publicada sozinha. E-mails automáticos pela Hostinger. Nota fiscal pausada até 24/12/2026. O Render não é mais usado (`render.yaml` ficou só como histórico). Detalhes em [CONFIGURAR.md](CONFIGURAR.md), seção 9.
+
 ---
 
 ## Testar no seu computador (Windows) — o jeito mais simples
@@ -70,21 +72,22 @@ Em **Configurações → Segurança → Baixar cópia de segurança**. Faça pel
 | Sem registro de alterações | **Histórico**: quem fez o quê e quando (Configurações → Segurança) |
 | Contrato assinado só no aparelho da clínica | Também por **link no celular da cliente** (WhatsApp), com data, hora, IP, aparelho e código do texto assinado |
 | Endereço digitado à mão | **CEP** preenche o endereço |
-| Baixa manual dos pagamentos | Pronto para **baixa automática** PagoLivre/Afinz (falta a documentação e as credenciais deles) |
+| Baixa manual dos pagamentos | **Baixa automática** pelo Mercado Pago (site e cobranças do sistema); Afinz, PagoLivre e pagamentos na clínica seguem com baixa manual |
 
 ### Pagamentos, nota fiscal, cópias e LGPD
 
 Veja o passo a passo em **[CONFIGURAR.md](CONFIGURAR.md)**:
 
 - **Mercado Pago**: link de pagamento (Pix, boleto, cartão), Pix copia e cola, cobrança recorrente no cartão e baixa automática.
-- **Nota fiscal (NFS-e)**: emissão direto no Emissor Nacional do governo (gratuito), com o certificado A1 da clínica e modo de teste.
+- **Nota fiscal (NFS-e)**: emissão direto no Emissor Nacional do governo (gratuito), com o certificado A1 da clínica e modo de teste. **Pausada até 24/12/2026** (a Receita ainda recusa com o erro E1235).
 - **Cópias de segurança** automáticas todo dia, com botão para restaurar.
 - **LGPD**: exportar ou anonimizar os dados de uma cliente.
 
 ### Ainda falta
 
-- **Hospedagem na internet** (quando decidir): o arquivo `render.yaml` já deixa pronto para subir no Render com banco gerenciado e HTTPS.
-- Envio automático de WhatsApp (hoje os botões abrem o WhatsApp com a mensagem pronta).
+- Robô do WhatsApp no número novo: pronto no sistema, falta ligar a conta da Meta (os botões de WhatsApp da equipe abrem o WhatsApp com a mensagem pronta).
+- Nota fiscal: retomar a partir de 24/12/2026.
+- Cópia de segurança fora do servidor (Cloudflare R2, variáveis `COPIA_S3_*`).
 
 ---
 
@@ -129,13 +132,13 @@ cp .env.exemplo .env      # ajuste POSTGRES_PASSWORD, PUBLIC_URL e segredos
 docker compose up -d
 ```
 
-**Configuração** (variáveis de ambiente ou arquivo `.env`, veja `.env.exemplo`): `PORT`, `DATABASE_URL`, `PUBLIC_URL`, `SESSAO_HORAS`, `SESSAO_MAX_DIAS` (padrão 7), `RESETAR_2FA` (emergência, veja SEGURANCA.md), `TRUST_PROXY`, `NODE_ENV`, `CODIGO_INSTALACAO`, `CHAVE_SEGREDOS`, `COPIA_*`, `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`. Credenciais do Mercado Pago e o certificado da NFS-e normalmente são cadastrados na tela (Configurações → Integrações) e ficam cifrados (AES-256-GCM) na tabela `segredos`; a chave fica em `CHAVE_SEGREDOS` ou no arquivo `dados/.chave-segredos`.
+**Configuração** (variáveis de ambiente ou arquivo `.env`, veja `.env.exemplo`): `PORT`, `DATABASE_URL`, `PUBLIC_URL`, `SESSAO_HORAS`, `SESSAO_MAX_DIAS` (padrão 7), `RESETAR_2FA` (emergência, veja SEGURANCA.md), `TRUST_PROXY`, `NODE_ENV`, `CODIGO_INSTALACAO`, `CHAVE_SEGREDOS`, `COPIA_*`, `MERCADOPAGO_ACCESS_TOKEN`, `MERCADOPAGO_WEBHOOK_SECRET`, `ANTHROPIC_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`. Atrás do proxy (Coolify/Traefik), `TRUST_PROXY=true` faz o sistema usar o IP real, que o proxy acrescenta no fim do `X-Forwarded-For` (o `CF-Connecting-IP` não é aceito). A senha do e-mail (Hostinger) é cadastrada na tela, em Configurações. Credenciais do Mercado Pago e o certificado da NFS-e normalmente são cadastrados na tela (Configurações → Integrações) e ficam cifrados (AES-256-GCM) na tabela `segredos`; a chave fica em `CHAVE_SEGREDOS` ou no arquivo `dados/.chave-segredos`.
 
 **Segurança, em resumo**
 
 - Senhas com scrypt; sessão em cookie `HttpOnly` + `SameSite=Strict` (e `Secure` com HTTPS); sessões encerradas ao trocar/redefinir senha ou desativar o login.
 - Toda requisição que altera dados exige o cabeçalho `X-SL` (bloqueia requisições forjadas de outros sites).
-- Content-Security-Policy sem scripts de terceiros; limite de tentativas no login e nas páginas públicas.
+- Content-Security-Policy: scripts de fora só o Meta Pixel e o Google Analytics, e só se configurados e se a visitante aceitar os cookies de medição; o VLibras (acessibilidade) é liberado à parte; limite de tentativas no login e nas páginas públicas.
 - Permissões por coleção e por campo aplicadas no servidor; o perfil de cada login vem da função da pessoa em *Equipe e acesso*. Quem não é administração não altera permissões nem funções.
 - Avisos do Mercado Pago conferidos pela assinatura `x-signature` (quando configurada) e sempre confirmados consultando a API do Mercado Pago antes de dar baixa; todos ficam registrados.
 - Primeiro acesso num servidor de produção exige o código de instalação (`CODIGO_INSTALACAO`).
