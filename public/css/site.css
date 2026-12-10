@@ -386,3 +386,5 @@ h1,h2,h3{overflow-wrap:break-word;hyphens:auto}
 .manequim.so-ver .mq-svg .parte{cursor:default}
 
 .cartao .rod{flex-wrap:nowrap}.cartao .rod>div:first-child{flex:1;min-width:0}.cartao .rod .mais{flex:none}
+
+.eco-vista{color:#1d6b3a;font-weight:600;white-space:nowrap}
