@@ -340,6 +340,7 @@ export default async function rotasConversas(app, ctx) {
       nunca: texto(b.nunca, 3000),
       phoneNumberId: soDig(b.phoneNumberId).slice(0, 30),
       lembrete: { ativo: !!b.lembrete?.ativo, modelo: String(b.lembrete?.modelo || '').replace(/[^a-z0-9_]/g, '').slice(0, 100), idioma: String(b.lembrete?.idioma || 'pt_BR').replace(/[^A-Za-z_]/g, '').slice(0, 10) || 'pt_BR', hora },
+      parcelaAviso: { ativo: !!b.parcelaAviso?.ativo, modelo: String(b.parcelaAviso?.modelo || '').replace(/[^a-z0-9_]/g, '').slice(0, 100), idioma: String(b.parcelaAviso?.idioma || 'pt_BR').replace(/[^A-Za-z_]/g, '').slice(0, 10) || 'pt_BR', diasMin: num(b.parcelaAviso?.diasMin, 1, 30, 1), diasMax: num(b.parcelaAviso?.diasMax, 1, 60, 30) },
     };
     if (robo.ativo && !(await (ctx.agentes ? ctx.agentes.chave('whatsapp') : segredos.ler('ANTHROPIC_API_KEY')))) return reply.code(400).send({ erro: 'Para ligar o robô, cole antes a chave da Anthropic.' });
     if (robo.ativo && !(robo.phoneNumberId && await segredos.ler('WHATSAPP_TOKEN'))) return reply.code(400).send({ erro: 'Para ligar o robô no WhatsApp, informe o ID do número e o token da Meta.' });
@@ -401,8 +402,52 @@ export default async function rotasConversas(app, ctx) {
     return n;
   }
   ctx.rodadaLembretesWhatsApp = rodadaLembretes;
+
+  // ---------- aviso de parcela em aberto (modelo aprovado pela Meta) ----------
+  // 1 aviso por parcela, só de 1 a 30 dias depois do vencimento (parcela antiga, como as vindas da migração, fica com a equipe),
+  // só em horário de atendimento, e nunca para quem já tem 4 ou mais parcelas vencidas (aí vale o aviso formal da cláusula 11.4).
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  async function rodadaParcelas(op = {}) {
+    const r = conf();
+    const pa = r.parcelaAviso;
+    if (!pa.ativo || !pa.modelo || !(await wa.configurado())) return 0;
+    if (!op.ignorarHorario && !situacaoClinica(store.config()).aberta) return 0;
+    const hoje = agoraLocal().data;
+    const de = somarDias(hoje, -Math.max(pa.diasMin, pa.diasMax)); const ate = somarDias(hoje, -Math.max(1, pa.diasMin));
+    const pend = (await store.listarPor('pagamentos', 'status', 'pendente')).map((x) => ({ id: x.id, ...x.data }));
+    const vencidas = pend.filter((p) => p.clienteId && p.vencimento && p.vencimento < hoje);
+    const porCliente = new Map();
+    for (const p of vencidas) porCliente.set(p.clienteId, (porCliente.get(p.clienteId) || 0) + 1);
+    const alvo = vencidas.filter((p) => p.vencimento >= de && p.vencimento <= ate && !p.avisoAtrasoWa && (porCliente.get(p.clienteId) || 0) < 4)
+      .sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento))).slice(0, 25);
+    let n = 0;
+    for (const p of alvo) {
+      if (ctx.agentes && !(await ctx.agentes.podeLembrete())) break;
+      const c = await store.obter('clientes', p.clienteId);
+      const tel = soDig(c?.tel);
+      if (!c || tel.length < 10) continue;
+      const para = tel.length <= 11 ? `55${tel}` : tel;
+      // Marca antes de enviar: se cair no meio, não manda duas vezes.
+      await store.gravar('pagamentos', p.id, (x) => ({ ...x, avisoAtrasoWa: new Date().toISOString() }), { usuario: ROBO, acao: 'aviso de parcela em aberto pelo WhatsApp' });
+      const [ano, mes] = String(p.vencimento).split('-').map(Number);
+      const parcela = `${MESES[(mes || 1) - 1]}/${ano}`;
+      const valor = `R$ ${(Math.round((+p.valor || 0) * 100) / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      const id = await idPorTel(para);
+      const resumo = `Aviso de parcela em aberto: ${primeiro(c.nome)}, ${parcela}, ${valor}`;
+      try {
+        const waId = await wa.modelo(para, pa.modelo, pa.idioma, [primeiro(c.nome), parcela, valor]);
+        await ctx.agentes?.somarLembrete();
+        await anexar(id, [{ de: 'robo', texto: resumo, waId, modelo: true }], (cv) => ({ canal: 'whatsapp', tel: cv.tel || para, telFmt: telBR(para), nome: cv.nome || c.nome || '', modo: cv.modo || 'robo', criadoEm: cv.criadoEm || new Date().toISOString() }));
+        n++;
+      } catch (e) {
+        await anexar(id, [{ de: 'robo', texto: resumo, erro: texto(e.message, 200), modelo: true }], (cv) => ({ canal: 'whatsapp', tel: cv.tel || para, telFmt: telBR(para), nome: cv.nome || c.nome || '', modo: cv.modo || 'robo', criadoEm: cv.criadoEm || new Date().toISOString() }));
+      }
+    }
+    return n;
+  }
+  ctx.rodadaParcelasWhatsApp = rodadaParcelas;
   if (cfg.dataDir !== 'memory://') {
-    const t = setInterval(() => rodadaLembretes().catch((e) => console.error('lembretes WhatsApp', e?.message || e)), 15 * 60e3);
+    const t = setInterval(() => { rodadaLembretes().catch((e) => console.error('lembretes WhatsApp', e?.message || e)); rodadaParcelas().catch((e) => console.error('avisos de parcela WhatsApp', e?.message || e)); }, 15 * 60e3);
     t.unref?.();
     app.addHook('onClose', async () => clearInterval(t));
   }

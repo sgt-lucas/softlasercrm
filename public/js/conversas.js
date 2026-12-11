@@ -123,6 +123,10 @@ function cardRobo() {
       <p style="margin:0 0 6px;color:var(--muted);max-width:80ch">Precisa de um modelo de mensagem aprovado pela Meta, com 3 campos no texto: {{1}} nome, {{2}} data, {{3}} hora, e botões de resposta rápida "Confirmar" e "Remarcar". Quem tocar em Confirmar fica confirmada na agenda.</p>
       <div class="fgrid">${fld("rb_lm", "Nome do modelo na Meta", `<input type="text" id="rb_lm" name="lembrete_modelo" value="${esc(r.lembrete?.modelo || "")}" placeholder="lembrete_sessao">`)}${fld("rb_lh", "Enviar a partir de", `<input type="time" id="rb_lh" name="lembrete_hora" value="${esc(r.lembrete?.hora || "10:00")}">`)}</div>
       ${chk("lembrete_ativo", "Enviar o lembrete da véspera para quem está com horário agendado", r.lembrete?.ativo)}
+      <h3 style="margin:10px 0 6px">7. Aviso de parcela em aberto (opcional)</h3>
+      <p style="margin:0 0 6px;color:var(--muted);max-width:80ch">Modelo da Meta com 3 campos: {{1}} nome, {{2}} mês da parcela, {{3}} valor. Sai 1 vez por parcela, a partir de 1 dia depois do vencimento e até ${esc(String(r.parcelaAviso?.diasMax || 30))} dias, só em horário de atendimento. Quem já tem 4 ou mais parcelas vencidas não recebe (vale o aviso formal do contrato).</p>
+      <div class="fgrid">${fld("rb_pm", "Nome do modelo na Meta", `<input type="text" id="rb_pm" name="parcela_modelo" value="${esc(r.parcelaAviso?.modelo || "")}" placeholder="parcela_em_aberto">`)}</div>
+      ${chk("parcela_ativo", "Avisar quem está com parcela em aberto", r.parcelaAviso?.ativo)}
       <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
       ${chk("ativo", "Ligar o robô no WhatsApp", r.ativo)}
       <div class="row" style="margin-top:10px"><button type="submit" class="btn primary">Salvar</button><a href="#conversas" class="btn" data-act="cvTab" data-t="teste">Testar o robô</a></div>
@@ -159,6 +163,8 @@ document.addEventListener("submit", async (e) => {
     for (const el of f.elements) { if (!el.name) continue; o[el.name] = el.type === "checkbox" ? el.checked : el.value; }
     o.lembrete = { ativo: o.lembrete_ativo, modelo: o.lembrete_modelo, hora: o.lembrete_hora, idioma: S._robo?.lembrete?.idioma || "pt_BR" };
     delete o.lembrete_ativo; delete o.lembrete_modelo; delete o.lembrete_hora;
+    o.parcelaAviso = { ativo: o.parcela_ativo, modelo: o.parcela_modelo, idioma: S._robo?.parcelaAviso?.idioma || "pt_BR", diasMin: S._robo?.parcelaAviso?.diasMin || 1, diasMax: S._robo?.parcelaAviso?.diasMax || 30 };
+    delete o.parcela_ativo; delete o.parcela_modelo;
     try { await api("POST", "/api/admin/robo", o); toast("Robô salvo"); S._robo = null; S._cRobo = false; render(); } catch (err) { toast(err.userMessage); }
   }
 });

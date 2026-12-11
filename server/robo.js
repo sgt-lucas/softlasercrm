@@ -51,6 +51,8 @@ export const ROBO_PADRAO = {
   nunca: '',
   phoneNumberId: '',
   lembrete: { ativo: false, modelo: '', idioma: 'pt_BR', hora: '10:00' },
+  // Aviso de parcela em aberto (modelo da Meta): 1 aviso por parcela, de 1 a 30 dias depois do vencimento, em horário de atendimento.
+  parcelaAviso: { ativo: false, modelo: '', idioma: 'pt_BR', diasMin: 1, diasMax: 30 },
 };
 
 export const ROBO = { id: null, nome: 'Robô do WhatsApp' };
@@ -67,6 +69,7 @@ const texto = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ')
 export const confRobo = (config) => {
   const r = { ...ROBO_PADRAO, ...(config.robo || {}) };
   r.lembrete = { ...ROBO_PADRAO.lembrete, ...(config.robo?.lembrete || {}) };
+  r.parcelaAviso = { ...ROBO_PADRAO.parcelaAviso, ...(config.robo?.parcelaAviso || {}) };
   if (!MODELOS[r.modelo]) r.modelo = ROBO_PADRAO.modelo;
   return r;
 };

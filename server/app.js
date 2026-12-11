@@ -257,6 +257,7 @@ export async function criarApp(cfg) {
   app.decorate('agentes', ctx.agentes);
   app.decorate('roboOcioso', () => ctx.roboOcioso());
   app.decorate('rodadaLembretesWhatsApp', () => ctx.rodadaLembretesWhatsApp());
+  app.decorate('rodadaParcelasWhatsApp', (op) => ctx.rodadaParcelasWhatsApp(op));
   app.decorate('rodadaMissoes', () => ctx.rodadaMissoes());
   // Rotinas e missões automáticas: confere a cada 15 minutos (e logo depois de ligar).
   if (cfg.dataDir !== 'memory://') {
