@@ -99,17 +99,16 @@ test('DPS segue o leiaute nacional e a assinatura confere', () => {
   // Produção restrita já usa o leiaute NT 009: finNFSe após tpEmit e indDest após toma.
   assert.match(xml, /<tpEmit>1<\/tpEmit><finNFSe>0<\/finNFSe><cLocEmi>/);
   assert.match(xml, /<\/toma><indDest>0<\/indDest><serv>/);
-  // Produção também no leiaute NT 009 desde 07/12/2026 (antes recusava com E1235).
+  assert.match(xml, /^<DPS [^>]*versao="1.02"/);
+  // Produção (endereços atuais) segue na versão 1.01 com o leiaute anterior: mandar 1.02 lá dá E1235.
   const prod = montarDps({ ...cfg, ambiente: 'producao' }, { numero: 1, valor: 1, descricao: 'x', tomador: { nome: 'J', cpf: '52998224725' } }).xml;
   assert.match(prod, /<tpAmb>1<\/tpAmb>/);
-  assert.match(prod, /^<DPS [^>]*versao="1.02"/);
-  assert.match(xml, /^<DPS [^>]*versao="1.02"/);
-  assert.match(prod, /<tpEmit>1<\/tpEmit><finNFSe>0<\/finNFSe><cLocEmi>/);
-  assert.match(prod, /<\/toma><indDest>0<\/indDest><serv>/);
-  // Leiaute anterior só se forçado.
-  const ant = montarDps({ ...cfg, ambiente: 'producao', leiaute: 'anterior' }, { numero: 1, valor: 1, descricao: 'x', tomador: { nome: 'J', cpf: '52998224725' } }).xml;
-  assert.doesNotMatch(ant, /finNFSe|indDest/);
-  assert.match(ant, /^<DPS [^>]*versao="1.01"/);
+  assert.match(prod, /^<DPS [^>]*versao="1.01"/);
+  assert.doesNotMatch(prod, /finNFSe|indDest/);
+  // Leiaute NT 009 na produção só se forçado.
+  const nova = montarDps({ ...cfg, ambiente: 'producao', leiaute: 'nt009' }, { numero: 1, valor: 1, descricao: 'x', tomador: { nome: 'J', cpf: '52998224725' } }).xml;
+  assert.match(nova, /^<DPS [^>]*versao="1.02"/);
+  assert.match(nova, /<tpEmit>1<\/tpEmit><finNFSe>0<\/finNFSe><cLocEmi>/);
   assert.match(montarDps({ ...cfg, cNBS: '123456789' }, { numero: 1, valor: 1, descricao: 'x', tomador: {} }).xml, /<\/cTribNac><cNBS>123456789<\/cNBS><xDescServ>/);
   assert.match(xml, /<vServ>350.00<\/vServ>/);
   assert.match(xml, /&lt;axila&gt; &amp; virilha/);
