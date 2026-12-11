@@ -47,6 +47,17 @@ export const SITE_PADRAO = {
   tituloGoogle: '', descricaoGoogle: '', // em branco = texto padrão com o bairro
 };
 
+// Perfil do Instagram no site (rodapé, contato e dados para o Google). Aceita "@perfil", "perfil" ou o link
+// do perfil colado em Configurações > Site. Em branco ou inválido, usa o perfil oficial da clínica, para o
+// rodapé nunca ficar sem o link.
+export const INSTAGRAM_PADRAO = 'softlaserclinic_';
+export function instagramDoSite(s) {
+  let t = String(s?.instagram || '').trim();
+  const m = t.match(/instagram\.com\/([^/?#\s]+)/i); if (m) t = m[1];
+  t = t.replace(/^@+/, '');
+  return /^[A-Za-z0-9._]{1,30}$/.test(t) ? t : INSTAGRAM_PADRAO;
+}
+
 // Bairro/cidade da clínica para os textos do Google: o campo próprio ou o trecho do endereço antes de "- Brasília".
 export function bairroDoSite(s) {
   if (String(s.bairro || '').trim()) return String(s.bairro).trim();
@@ -219,7 +230,7 @@ export default async function rotasSite(app, ctx) {
       ativo: s.ativo !== false,
       clinica: c.nome || 'Soft Laser',
       frase: s.frase, sobre: s.sobre,
-      contato: { whatsapp: s.whatsapp, telefone: s.telefone, email: s.email, instagram: s.instagram, endereco: s.endereco, mapa: s.mapa, razaoSocial: s.razaoSocial, cnpj: s.cnpj },
+      contato: { whatsapp: s.whatsapp, telefone: s.telefone, email: s.email, instagram: `@${instagramDoSite(s)}`, endereco: s.endereco, mapa: s.mapa, razaoSocial: s.razaoSocial, cnpj: s.cnpj },
       legal: {
         responsavelTecnico: s.responsavelTecnico, encarregadoNome: s.encarregadoNome, encarregadoEmail: s.encarregadoEmail, creditoImagens: s.creditoImagens,
         remarcarHoras: Math.max(0, +s.remarcarHoras || 0), faltaContaSessao: s.faltaContaSessao !== false, validadeMeses: Math.max(0, +s.validadeMeses || 0),
