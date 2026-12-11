@@ -9,7 +9,9 @@ import { SignedXml } from 'xml-crypto';
 
 export const AMBIENTES = {
   homologacao: { sefin: 'https://sefin.producaorestrita.nfse.gov.br/SefinNacional', adn: 'https://adn.producaorestrita.nfse.gov.br', tpAmb: '2', nome: 'Teste (produção restrita)', nt009: true },
-  producao: { sefin: 'https://sefin.nfse.gov.br/SefinNacional', adn: 'https://adn.nfse.gov.br', tpAmb: '1', nome: 'Produção', nt009: true },
+  // Produção: os endereços atuais (Ambiente 1) seguem na versão 1.01 (leiaute NT 004) durante a transição;
+  // a 1.02 (NT 009) só existe nos endereços novos /v2 (Ambiente 2). Mandar 1.02 aqui dá E1235 "versao invalid".
+  producao: { sefin: 'https://sefin.nfse.gov.br/SefinNacional', adn: 'https://adn.nfse.gov.br', tpAmb: '1', nome: 'Produção', nt009: false },
 };
 const NS = 'http://www.sped.fazenda.gov.br/nfse';
 export class ErroNfse extends Error {
@@ -66,7 +68,7 @@ export function idDps({ municipio, cnpj, serie, numero }) {
 }
 
 /**
- * Monta o XML da DPS (versão 1.02 no leiaute NT 009; 1.01 no anterior).
+ * Monta o XML da DPS (versão 1.02 no leiaute NT 009, usado na produção restrita; 1.01 no anterior, usado na produção).
  * cfg: { ambiente, cnpj, im, municipio, opSimpNac (1 não optante, 2 MEI, 3 ME/EPP), regApTribSN, pTotTribSN, cTribNac, cNBS, serie }
  * nota: { numero, valor, descricao, tomador: { cpf, cnpj, nome, email } }
  */
@@ -85,11 +87,12 @@ export function montarDps(cfg, nota) {
   const totTrib = op === '3'
     ? `<pTotTribSN>${dec(cfg.pTotTribSN || 6)}</pTotTribSN>`
     : '<pTotTrib><pTotTribFed>0.00</pTotTribFed><pTotTribEst>0.00</pTotTribEst><pTotTribMun>0.00</pTotTribMun></pTotTrib>';
-  // Leiaute NT 009 (Reforma Tributária): produção restrita desde 20/10/2026 e produção desde 07/12/2026
-  // (pacote XSD 20261124). Para voltar ao anterior em caso de emergência: cfg.leiaute = 'anterior'.
+  // Leiaute NT 009 (Reforma Tributária, versao="1.02"): a produção restrita exige desde 07/12/2026
+  // (conferido com o certificado real; com 1.01 recusa E1235 "TVerNFSe - The Pattern constraint failed").
   // Nele, finNFSe vem logo após tpEmit e indDest (0 = o destinatário é o próprio tomador) logo após toma.
-  // Desde 07/12/2026 a Sefin só aceita versao="1.02" com o leiaute NT 009 (com 1.01 recusa E1235
-  // "TVerNFSe - The Pattern constraint failed"); conferido na produção restrita com o certificado real.
+  // A produção, nos endereços atuais (Ambiente 1), continua só na 1.01 com o leiaute anterior (NT 004)
+  // até o fim da transição (adequação até 01/01/2027); a 1.02 lá só nos endereços novos /v2.
+  // Forçar um leiaute: cfg.leiaute = 'nt009' ou 'anterior'.
   const nt009 = cfg.leiaute ? cfg.leiaute === 'nt009' : !!amb.nt009;
   const xml = `<DPS xmlns="${NS}" versao="${nt009 ? '1.02' : '1.01'}"><infDPS Id="${id}">`
     + `<tpAmb>${amb.tpAmb}</tpAmb><dhEmi>${dh}</dhEmi><verAplic>softlasercrm-1</verAplic>`
