@@ -111,6 +111,7 @@ function cardRobo() {
       <div class="stack" style="margin-bottom:8px">${chk("agendaSozinho", "Agenda avaliações e sessões de pacote sozinho", r.agendaSozinho)}${chk("remarcaSozinho", "Remarca sozinho (com a antecedência abaixo)", r.remarcaSozinho)}${chk("cancelaSozinho", "Cancela horário sozinho", r.cancelaSozinho)}${chk("informaPrecos", "Informa os preços da tabela", r.informaPrecos)}</div>
       <div class="fgrid">${fld("rb_ant", "Antecedência mínima para remarcar (horas)", `<input type="number" id="rb_ant" name="antecedenciaRemarcar" min="0" max="168" value="${esc(r.antecedenciaRemarcar)}">`)}
         ${fld("rb_av", "Duração da avaliação (min)", `<input type="number" id="rb_av" name="duracaoAvaliacao" min="15" max="120" value="${esc(r.duracaoAvaliacao)}">`)}
+        ${fld("rb_volta", "Conversa com a equipe volta ao robô depois de (horas sem a equipe escrever; 0 = nunca)", `<input type="number" id="rb_volta" name="voltaRoboHoras" min="0" max="168" value="${esc(r.voltaRoboHoras ?? 12)}">`)}
         ${fld("rb_hr", "Quando o robô responde", `<select id="rb_hr" name="modoHorario">${opt("sempre", "24 horas por dia", r.modoHorario !== "foraDoHorario")}${opt("foraDoHorario", "Só fora do horário da clínica", r.modoHorario === "foraDoHorario")}</select>`)}</div>
       <h3 style="margin:6px 0">4. Limites de gasto</h3>
       <div class="fgrid">${fld("rb_teto", "Teto de gasto por mês (R$)", `<input type="number" id="rb_teto" name="tetoMensal" min="0" step="1" value="${esc(r.tetoMensal)}">`)}

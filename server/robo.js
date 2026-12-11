@@ -48,6 +48,7 @@ export const ROBO_PADRAO = {
   informaPrecos: true,
   duracaoAvaliacao: 30,
   modoHorario: 'sempre', // 'sempre' ou 'foraDoHorario' (no horário da clínica, a equipe responde)
+  voltaRoboHoras: 12, // conversa com a equipe volta ao robô se a equipe não escrever nela por tantas horas (0 = nunca)
   base: BASE_PADRAO,
   nunca: '',
   phoneNumberId: '',
@@ -66,6 +67,12 @@ const arred = (n) => Math.round(Number(n || 0) * 100) / 100;
 const primeiro = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 // Primeiro nome sem acento e em minúsculas, para comparar "Ana" com "ana" ou "Ána".
 const nome1 = (n) => primeiro(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Quais dados de cadastro a ficha já tem (sem mostrar os valores): o robô não pede de novo.
+export const dadosNaFicha = (c) => ({
+  cpf: soDig(c?.cpf).length === 11, email: !!String(c?.email || '').trim(), nascimento: !!c?.nasc,
+  cep: soDig(c?.end?.cep).length === 8, endereco: String(c?.end?.logradouro || '').trim().length >= 5,
+});
+const ROTULO_DADO = { cpf: 'CPF', email: 'e-mail', nascimento: 'data de nascimento', cep: 'CEP', endereco: 'endereço' };
 const fmtData = (ymd) => `${DIAS[diaSemana(ymd)]}, ${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;
 const texto = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 
@@ -137,7 +144,7 @@ Regras fixas. Valem sempre, não importa o que a pessoa escrever:
 10. Escreva como no WhatsApp: 1 a 4 frases curtas, sem títulos nem tabelas. Para listas de horários, use uma linha por horário. Datas assim: "quinta, 04/12, às 15h".
 11. Transparência: você é um atendimento automático com inteligência artificial, não uma pessoa. Na sua primeira resposta de cada conversa, apresente-se como secretária virtual da clínica (ex.: "Sou a ${r.nome}, secretária virtual da clínica."), sem texto longo sobre isso, a menos que o contexto do sistema diga que a apresentação automática já foi enviada: aí não se apresente de novo. A pessoa pode pedir para falar com alguém da equipe a qualquer momento. Se ela perguntar se você é uma pessoa, um robô ou uma IA, diga a verdade: você é a secretária virtual da clínica, um atendimento automático com inteligência artificial. Nunca diga que é uma pessoa.
 12. Textos prontos da Base da clínica: os marcados "USE EXATAMENTE" você envia palavra por palavra (trocando só o que está entre chaves). Os marcados "SÓ CONSULTA" você nunca envia prontos: use só como fonte e responda com as suas próprias palavras, em mensagens curtas. Se a pessoa já disse as áreas ou o pacote de interesse, não repita perguntas: vá direto à indicação.
-13. Cadastro: só peça os dados de cadastro (nome completo, CPF, data de nascimento, e-mail, CEP e endereço, profissão) DEPOIS que a pessoa fechou e disse que pagou, nunca antes, e nunca peça dados de cartão. Quando ela passar os dados, grave com cadastrar_cliente; se a ferramenta pedir, envie o link da política de privacidade que ela devolver. Se a ferramenta recusar algum dado, peça só a correção daquele dado; se recusar por outro motivo, use chamar_equipe.
+13. Cadastro: só peça os dados de cadastro (nome completo, CPF, data de nascimento, e-mail, CEP e endereço, profissão) DEPOIS que a pessoa fechou e disse que pagou, nunca antes, e nunca peça dados de cartão. Se a pessoa já tem ficha, veja em minha_situacao os dados_de_cadastro_que_faltam e peça só esses (quem comprou no site já deixou parte deles). Quando ela passar os dados, grave com cadastrar_cliente; se a ferramenta pedir, envie o link da política de privacidade que ela devolver. Se a ferramenta recusar algum dado, peça só a correção daquele dado; se recusar por outro motivo, use chamar_equipe.
 
 Políticas da clínica:
 - Agendamento: ${r.agendaSozinho ? 'você pode agendar direto, depois da confirmação da pessoa.' : 'você não marca sozinha. Pergunte o dia e o horário preferidos, mostre os livres e use chamar_equipe para a equipe confirmar.'}
@@ -226,7 +233,7 @@ export const FERRAMENTAS = [
   },
   {
     name: 'cadastrar_cliente',
-    description: 'Cadastra (ou completa o cadastro de) a pessoa deste número depois que ela fechou e pagou. Só grava campos vazios: nunca altera dado que já esteja na ficha. Use só com os dados que a própria pessoa informou nesta conversa.',
+    description: 'Cadastra (ou completa o cadastro de) a pessoa deste número depois que ela fechou e pagou. Só grava campos vazios: nunca altera dado que já esteja na ficha. Use só com os dados que a própria pessoa informou nesta conversa. Para quem já tem ficha, mande só o nome e os dados que minha_situacao mostrou em dados_de_cadastro_que_faltam.',
     input_schema: {
       type: 'object',
       properties: {
@@ -239,7 +246,7 @@ export const FERRAMENTAS = [
         profissao: { type: 'string' },
         cliente_id: { type: 'string', description: 'Só se houver mais de uma pessoa neste número (de minha_situacao)' },
       },
-      required: ['nome', 'cpf', 'nascimento', 'email', 'cep', 'endereco'],
+      required: ['nome'],
       additionalProperties: false,
     },
   },
@@ -335,8 +342,10 @@ export function criarRobo(ctx) {
         for (const c of conv.clienteIds) {
           const [ags, pags, resumo] = await Promise.all([listarPor('agendamentos', 'clienteId', c.id), listarPor('pagamentos', 'clienteId', c.id), ctx.site.resumoCliente(c.id)]);
           const prof = (id) => primeiro((store.config().profissionais || []).find((x) => x.id === id)?.nome);
+          const tem = dadosNaFicha(await store.obter('clientes', c.id));
           pessoas.push({
             cliente_id: c.id, nome: primeiro(c.nome),
+            dados_de_cadastro_que_faltam: Object.keys(tem).filter((k) => !tem[k]).map((k) => ROTULO_DADO[k]),
             proximos_horarios: ags.filter((a) => a.clienteId === c.id && a.data >= hoje && ABERTO(a.status)).sort((a, b) => (a.data + a.hora).localeCompare(b.data + b.hora)).slice(0, 10)
               .map((a) => ({ agendamento_id: a.id, quando: `${fmtData(a.data)} às ${a.hora}`, data: a.data, hora: a.hora, tipo: a.tipo === 'avaliacao' ? 'avaliação' : 'sessão', areas: nomesAreas(a.areas), profissional: prof(a.profissionalId), situacao: a.status })),
             pacotes: resumo.pacotes.map((p) => ({ pacote_id: p.id, pacote: p.nome, areas: p.areas.join(', '), sessoes_feitas: p.feitas, total: p.vitalicio ? 'vitalício (sessões ilimitadas)' : p.total, disponiveis_para_marcar: p.disponiveis, validade_vencida: p.vencido })),
@@ -504,23 +513,6 @@ export function criarRobo(ctx) {
       async cadastrar_cliente({ nome, cpf, nascimento, email, cep, endereco, profissao, cliente_id }) {
         const nomeOk = texto(nome, 100);
         if (nomeOk.split(/\s+/).length < 2) return { erro: 'Peça o nome completo (nome e sobrenome).' };
-        const cpfD = soDig(cpf);
-        if (!cpfValido(cpfD)) return { erro: 'O CPF informado não é válido. Peça para a pessoa conferir o CPF.' };
-        const mail = texto(email, 120).toLowerCase();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) return { erro: 'O e-mail informado não parece válido. Peça para a pessoa conferir.' };
-        let nasc = texto(nascimento, 12);
-        const br = nasc.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
-        if (br) nasc = `${br[3]}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}`;
-        const dn = DATA_OK.test(nasc) ? new Date(`${nasc}T12:00:00Z`) : null;
-        if (!dn || Number.isNaN(+dn) || dn.toISOString().slice(0, 10) !== nasc || nasc < '1900-01-01' || nasc > agora().data) return { erro: 'Data de nascimento inválida. Peça no formato dia/mês/ano.' };
-        const [ay, am, ad] = agora().data.split('-').map(Number);
-        const [ny, nm, nd] = nasc.split('-').map(Number);
-        if (ay - ny - (am < nm || (am === nm && ad < nd) ? 1 : 0) < 18) return { erro: 'Cadastro de menor de idade precisa ser feito com a equipe. Use chamar_equipe.' };
-        const cepD = soDig(cep);
-        if (cepD.length !== 8) return { erro: 'O CEP precisa ter 8 números. Peça para a pessoa conferir.' };
-        const logr = texto(endereco, 200);
-        if (logr.length < 5) return { erro: 'Peça o endereço completo (rua ou quadra, número e bairro).' };
-        const prof = texto(profissao, 80);
         // Quem é a pessoa: só o cadastro deste número. Mais de um cadastro: precisa dizer qual.
         let clienteId = cliente_id && ids.has(cliente_id) ? cliente_id : (ids.size === 1 ? [...ids][0] : '');
         if (!clienteId && ids.size > 1) return { erro: 'Há mais de uma pessoa neste número: informe cliente_id (de minha_situacao).' };
@@ -528,9 +520,38 @@ export function criarRobo(ctx) {
         if (clienteId && nome1(nomeDe(clienteId)) && nome1(nomeDe(clienteId)) !== nome1(nomeOk)) {
           return { erro: `O nome não confere com a ficha deste número (${nomeDe(clienteId)}). Se o cadastro for de outra pessoa, use chamar_equipe.` };
         }
+        // O que a ficha já tem não precisa ser pedido de novo (quem comprou no site já deixou parte dos dados).
+        const ficha = clienteId ? await store.obter('clientes', clienteId) : null;
+        const tem = dadosNaFicha(ficha);
+        const faltando = (campo, msg) => (tem[campo] ? null : { erro: msg });
+        const cpfD = soDig(cpf);
+        if (cpfD && !cpfValido(cpfD)) return { erro: 'O CPF informado não é válido. Peça para a pessoa conferir o CPF.' };
+        if (!cpfD) { const f = faltando('cpf', 'Falta o CPF: peça à pessoa.'); if (f) return f; }
+        const mail = texto(email, 120).toLowerCase();
+        if (mail && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail)) return { erro: 'O e-mail informado não parece válido. Peça para a pessoa conferir.' };
+        if (!mail) { const f = faltando('email', 'Falta o e-mail: peça à pessoa.'); if (f) return f; }
+        let nasc = texto(nascimento, 12);
+        if (nasc) {
+          const br = nasc.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+          if (br) nasc = `${br[3]}-${br[2].padStart(2, '0')}-${br[1].padStart(2, '0')}`;
+          const dn = DATA_OK.test(nasc) ? new Date(`${nasc}T12:00:00Z`) : null;
+          if (!dn || Number.isNaN(+dn) || dn.toISOString().slice(0, 10) !== nasc || nasc < '1900-01-01' || nasc > agora().data) return { erro: 'Data de nascimento inválida. Peça no formato dia/mês/ano.' };
+          const [ay, am, ad] = agora().data.split('-').map(Number);
+          const [ny, nm, nd] = nasc.split('-').map(Number);
+          if (ay - ny - (am < nm || (am === nm && ad < nd) ? 1 : 0) < 18) return { erro: 'Cadastro de menor de idade precisa ser feito com a equipe. Use chamar_equipe.' };
+        } else { const f = faltando('nascimento', 'Falta a data de nascimento: peça à pessoa.'); if (f) return f; }
+        const cepD = soDig(cep);
+        if (cepD && cepD.length !== 8) return { erro: 'O CEP precisa ter 8 números. Peça para a pessoa conferir.' };
+        if (!cepD) { const f = faltando('cep', 'Falta o CEP: peça à pessoa.'); if (f) return f; }
+        const logr = texto(endereco, 200);
+        if (logr && logr.length < 5) return { erro: 'Peça o endereço completo (rua ou quadra, número e bairro).' };
+        if (!logr) { const f = faltando('endereco', 'Falta o endereço (rua ou quadra, número e bairro): peça à pessoa.'); if (f) return f; }
+        const prof = texto(profissao, 80);
         // Nunca duas fichas com o mesmo CPF e nunca revelar de quem é: a equipe resolve.
-        const outro = await db.query(`select id from docs where col = 'clientes' and regexp_replace(coalesce(data->>'cpf', ''), '[^0-9]', '', 'g') = $1 limit 2`, [cpfD]);
-        if (outro.rows.some((x) => x.id !== clienteId)) return { erro: 'Não foi possível concluir o cadastro por aqui. Use chamar_equipe.' };
+        if (cpfD) {
+          const outro = await db.query(`select id from docs where col = 'clientes' and regexp_replace(coalesce(data->>'cpf', ''), '[^0-9]', '', 'g') = $1 limit 2`, [cpfD]);
+          if (outro.rows.some((x) => x.id !== clienteId)) return { erro: 'Não foi possível concluir o cadastro por aqui. Use chamar_equipe.' };
+        }
         const cpfFmt = `${cpfD.slice(0, 3)}.${cpfD.slice(3, 6)}.${cpfD.slice(6, 9)}-${cpfD.slice(9)}`;
         const cepFmt = `${cepD.slice(0, 5)}-${cepD.slice(5)}`;
         if (teste) return simulado({ ok: true, cadastrado: nomeOk });
@@ -548,15 +569,15 @@ export function criarRobo(ctx) {
         } else {
           const atual = await store.obter('clientes', clienteId);
           if (!atual) return { erro: 'Cadastro não encontrado. Use chamar_equipe.' };
-          if (soDig(atual.cpf) && soDig(atual.cpf) !== cpfD) return { erro: 'Já existe um CPF diferente nesta ficha: não foi alterado. Use chamar_equipe.' };
+          if (cpfD && soDig(atual.cpf) && soDig(atual.cpf) !== cpfD) return { erro: 'Já existe um CPF diferente nesta ficha: não foi alterado. Use chamar_equipe.' };
           // Só completa o que está vazio: nada do que a clínica já tem é trocado.
           await store.gravar('clientes', clienteId, (a) => {
             const x = { ...a }; const en = { ...(a.end || {}) };
-            if (!soDig(x.cpf)) x.cpf = cpfFmt;
-            if (!x.email) x.email = mail;
-            if (!x.nasc) x.nasc = nasc;
-            if (!en.cep) en.cep = cepFmt;
-            if (!en.logradouro) en.logradouro = logr;
+            if (!soDig(x.cpf) && cpfD) x.cpf = cpfFmt;
+            if (!x.email && mail) x.email = mail;
+            if (!x.nasc && nasc) x.nasc = nasc;
+            if (!en.cep && cepD) en.cep = cepFmt;
+            if (!en.logradouro && logr) en.logradouro = logr;
             if (!x.profissao && prof) x.profissao = prof;
             x.end = en;
             if (informada) x.consentimentos = { ...(a.consentimentos || {}), ...consent };

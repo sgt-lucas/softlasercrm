@@ -233,6 +233,17 @@ export default async function rotasConversas(app, ctx) {
         return;
       }
     }
+    // Conversa que ficou com a equipe e a equipe não escreve nela há muitas horas: volta para o robô,
+    // para a pessoa não ficar sem resposta. O robô ainda chama a equipe se o assunto for dela.
+    const horasVolta = +conf().voltaRoboHoras || 0;
+    if (c.modo === 'humano' && conf().ativo && horasVolta > 0 && !(conf().modoHorario === 'foraDoHorario' && situacaoClinica(store.config()).aberta)) {
+      const ultEquipe = [...(c.mensagens || [])].reverse().find((x) => x.de === 'equipe' || x.de === 'sistema');
+      const desde = ultEquipe?.em || c.passadaEm;
+      if (desde && Date.now() - new Date(desde).getTime() > horasVolta * 3600e3) {
+        await anexar(id, [{ de: 'sistema', texto: `Voltou para o robô: a equipe não escrevia nesta conversa havia mais de ${horasVolta} horas` }], { modo: 'robo', aguardando: false, atendente: null, motivo: '' });
+        c.modo = 'robo'; c.aguardando = false;
+      }
+    }
     // Áudio, foto ou arquivo: o robô não entende. Na primeira vez pede para escrever; se vier de novo
     // no mesmo dia, passa para a equipe. No modo "só fora do horário", a equipe responde no horário.
     if (m.tipo === 'outro' && c.modo !== 'humano' && conf().ativo) {
@@ -371,6 +382,7 @@ export default async function rotasConversas(app, ctx) {
       antecedenciaRemarcar: num(b.antecedenciaRemarcar, 0, 168, ROBO_PADRAO.antecedenciaRemarcar),
       duracaoAvaliacao: num(b.duracaoAvaliacao, 15, 120, ROBO_PADRAO.duracaoAvaliacao),
       modoHorario: b.modoHorario === 'foraDoHorario' ? 'foraDoHorario' : 'sempre',
+      voltaRoboHoras: num(b.voltaRoboHoras, 0, 168, ROBO_PADRAO.voltaRoboHoras),
       base: b.base === undefined ? conf().base : (texto(b.base, 20000) || BASE_PADRAO), // a base agora fica na Base da clínica
       nunca: texto(b.nunca, 3000),
       phoneNumberId: soDig(b.phoneNumberId).slice(0, 30),

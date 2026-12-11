@@ -494,3 +494,47 @@ test('áudio: na primeira vez pede para escrever; no segundo, passa para a equip
   assert.equal(c.aguardando, true);
   assert.equal(pedidosIA.length, 0);
 });
+
+test('cadastro parcial: quem já tem ficha manda só o que falta; o que falta aparece em minha_situacao', async () => {
+  await configurarRobo();
+  // Ficha que veio do site: nome, telefone, e-mail e CPF; faltam nascimento, CEP e endereço.
+  await req('PUT', '/api/dados/clientes/cSite', admin, { nome: 'Sara Site', tel: '(61) 96666-5555', email: 'sara@example.com', cpf: '390.533.447-05' });
+  let sit, res;
+  roteiro = [iaFerramenta('minha_situacao', {}), (c) => { sit = resultadoFerramenta(c); return iaTexto('Me passa sua data de nascimento, CEP e endereço?'); }];
+  await receber('5561966665555', 'comprei no site, e agora?');
+  const falta = sit.pessoas?.[0]?.dados_de_cadastro_que_faltam || sit.dados_de_cadastro_que_faltam;
+  assert.deepEqual([...falta].sort(), ['CEP', 'data de nascimento', 'endereço'], JSON.stringify(sit));
+  roteiro = [iaFerramenta('cadastrar_cliente', { nome: 'Sara Site' }), (c) => { res = resultadoFerramenta(c); return iaTexto('ok'); }];
+  await receber('5561966665555', 'Sara Site');
+  assert.match(res.erro, /nascimento/);
+  roteiro = [iaFerramenta('cadastrar_cliente', { nome: 'Sara Site', nascimento: '02/05/1988', cep: '73020-060', endereco: 'Quadra 8, casa 4, Sobradinho' }), (c) => { res = resultadoFerramenta(c); return iaTexto('Pronto!'); }];
+  await receber('5561966665555', '02/05/1988, 73020-060, Quadra 8 casa 4');
+  assert.equal(res.ok, true, JSON.stringify(res));
+  const cli = (await dados(admin)).clientes.find((c) => c.id === 'cSite');
+  assert.equal(cli.nasc, '1988-05-02');
+  assert.equal(cli.end.cep, '73020-060');
+  assert.equal(cli.email, 'sara@example.com', 'o que já estava fica');
+  assert.equal(cli.cpf, '390.533.447-05');
+});
+
+test('volta para o robô: conversa com a equipe e parada há mais horas que o configurado volta para o robô', async () => {
+  await configurarRobo({ voltaRoboHoras: 12 });
+  roteiro = [iaFerramenta('chamar_equipe', { motivo: 'Dúvida de preço especial' }), iaTexto('Vou chamar a equipe.')];
+  await receber('5561955554444', 'tem desconto pra família?');
+  assert.equal((await conversa('wa_5561955554444')).modo, 'humano');
+  // Ainda dentro das 12 horas: a IA não responde.
+  pedidosIA = [];
+  await receber('5561955554444', 'alô?');
+  assert.equal(pedidosIA.length, 0);
+  // A última mensagem da equipe/sistema foi há 13 horas.
+  const velho = new Date(Date.now() - 13 * 3600e3).toISOString();
+  await app.store.gravar('conversas', 'wa_5561955554444', (c) => ({ ...c, passadaEm: velho, mensagens: c.mensagens.map((m) => (m.de === 'cliente' ? m : { ...m, em: velho })) }), { semHistorico: true });
+  roteiro = [iaTexto('Oi de novo! Posso ajudar?')];
+  await receber('5561955554444', 'oi, alguém?');
+  const c = await conversa('wa_5561955554444');
+  assert.equal(c.modo, 'robo');
+  assert.ok(c.mensagens.some((m) => m.de === 'sistema' && /Voltou para o robô/.test(m.texto)));
+  assert.equal(pedidosIA.length, 1);
+  // Com 0 horas, a volta automática fica desligada.
+  await configurarRobo({ voltaRoboHoras: 0 });
+});
