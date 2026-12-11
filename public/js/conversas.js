@@ -111,6 +111,7 @@ function cardRobo() {
       <div class="stack" style="margin-bottom:8px">${chk("agendaSozinho", "Agenda avaliações e sessões de pacote sozinho", r.agendaSozinho)}${chk("remarcaSozinho", "Remarca sozinho (com a antecedência abaixo)", r.remarcaSozinho)}${chk("cancelaSozinho", "Cancela horário sozinho", r.cancelaSozinho)}${chk("informaPrecos", "Informa os preços da tabela", r.informaPrecos)}</div>
       <div class="fgrid">${fld("rb_ant", "Antecedência mínima para remarcar (horas)", `<input type="number" id="rb_ant" name="antecedenciaRemarcar" min="0" max="168" value="${esc(r.antecedenciaRemarcar)}">`)}
         ${fld("rb_av", "Duração da avaliação (min)", `<input type="number" id="rb_av" name="duracaoAvaliacao" min="15" max="120" value="${esc(r.duracaoAvaliacao)}">`)}
+        ${fld("rb_volta", "Conversa com a equipe volta ao robô depois de (horas sem a equipe escrever; 0 = nunca)", `<input type="number" id="rb_volta" name="voltaRoboHoras" min="0" max="168" value="${esc(r.voltaRoboHoras ?? 12)}">`)}
         ${fld("rb_hr", "Quando o robô responde", `<select id="rb_hr" name="modoHorario">${opt("sempre", "24 horas por dia", r.modoHorario !== "foraDoHorario")}${opt("foraDoHorario", "Só fora do horário da clínica", r.modoHorario === "foraDoHorario")}</select>`)}</div>
       <h3 style="margin:6px 0">4. Limites de gasto</h3>
       <div class="fgrid">${fld("rb_teto", "Teto de gasto por mês (R$)", `<input type="number" id="rb_teto" name="tetoMensal" min="0" step="1" value="${esc(r.tetoMensal)}">`)}
@@ -124,7 +125,7 @@ function cardRobo() {
       <div class="fgrid">${fld("rb_lm", "Nome do modelo na Meta", `<input type="text" id="rb_lm" name="lembrete_modelo" value="${esc(r.lembrete?.modelo || "")}" placeholder="lembrete_sessao">`)}${fld("rb_lh", "Enviar a partir de", `<input type="time" id="rb_lh" name="lembrete_hora" value="${esc(r.lembrete?.hora || "10:00")}">`)}</div>
       ${chk("lembrete_ativo", "Enviar o lembrete da véspera para quem está com horário agendado", r.lembrete?.ativo)}
       <h3 style="margin:10px 0 6px">7. Aviso de parcela em aberto (opcional)</h3>
-      <p style="margin:0 0 6px;color:var(--muted);max-width:80ch">Modelo da Meta com 3 campos: {{1}} nome, {{2}} mês da parcela, {{3}} valor. Sai 1 vez por parcela, a partir de 1 dia depois do vencimento e até ${esc(String(r.parcelaAviso?.diasMax || 30))} dias, só em horário de atendimento. Quem já tem 4 ou mais parcelas vencidas não recebe (vale o aviso formal do contrato).</p>
+      <p style="margin:0 0 6px;color:var(--muted);max-width:80ch">Modelo da Meta com 3 campos: {{1}} nome, {{2}} mês da parcela, {{3}} valor. Sai 1 vez por parcela, a partir de 2 dias depois do vencimento (tempo para a clínica conferir e dar baixa) e até ${esc(String(r.parcelaAviso?.diasMax || 30))} dias, só em horário de atendimento. Quem já tem 4 ou mais parcelas vencidas não recebe (vale o aviso formal do contrato). Parcelas no cartão de crédito, débito ou dinheiro não recebem este aviso.</p>
       <div class="fgrid">${fld("rb_pm", "Nome do modelo na Meta", `<input type="text" id="rb_pm" name="parcela_modelo" value="${esc(r.parcelaAviso?.modelo || "")}" placeholder="parcela_em_aberto">`)}</div>
       ${chk("parcela_ativo", "Avisar quem está com parcela em aberto", r.parcelaAviso?.ativo)}
       <hr style="border:0;border-top:1px solid var(--line);margin:14px 0">

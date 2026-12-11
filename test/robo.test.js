@@ -351,16 +351,19 @@ test('lembrete da véspera: manda o modelo e o botão Confirmar confirma sem a I
   assert.equal((await dados(admin)).agendamentos.find((a) => a.id === 'agAmanha').status, 'confirmado');
 });
 
-test('aviso de parcela em aberto: 1 vez por parcela, de 1 a 30 dias de atraso, nunca para quem tem 4 ou mais vencidas', async () => {
+test('aviso de parcela em aberto: 1 vez por parcela, de 2 a 30 dias de atraso, nunca no balcão nem para quem tem 4 ou mais vencidas', async () => {
   const { token, appSecret, metaAppSecret, chaveIA, uso, ...atual } = (await req('GET', '/api/admin/robo', admin)).json();
   assert.equal((await req('POST', '/api/admin/robo', admin, { ...atual, ativo: true, parcelaAviso: { ativo: true, modelo: 'parcela_em_aberto', idioma: 'pt_BR', diasMin: 1, diasMax: 30 }, agendaSozinho: true, remarcaSozinho: true, informaPrecos: true })).statusCode, 200);
   await req('PUT', '/api/dados/clientes/cDevedora', admin, { nome: 'Rita Devedora', tel: '61977770000' });
   await req('PUT', '/api/dados/clientes/cMuitas', admin, { nome: 'Vera Muitas', tel: '61977771111' });
+  await req('PUT', '/api/dados/clientes/cBalcao', admin, { nome: 'Lia Balcão', tel: '61977772222' });
   const dia = (n) => somar(hoje(), n);
   const pg = (id, clienteId, venc, valor) => req('PUT', `/api/dados/pagamentos/${id}`, admin, { clienteId, status: 'pendente', vencimento: venc, valor, parcela: '1/10' });
   await pg('pgHoje', 'cDevedora', dia(0), 100);       // ainda não venceu
   await pg('pgAntiga', 'cDevedora', dia(-45), 100);   // antiga demais: fica com a equipe
   await pg('pgOk', 'cDevedora', dia(-2), 129.9);      // vai receber
+  await pg('pgUmDia', 'cBalcao', dia(-1), 100);       // 1 dia: a clínica ainda pode dar baixa
+  await req('PUT', '/api/dados/pagamentos/pgCartao', admin, { clienteId: 'cBalcao', status: 'pendente', vencimento: dia(-3), valor: 300, parcela: '1/1', forma: 'credito', formaPrevista: 'credito', canal: 'clinica' }); // pago no balcão, sem baixa
   for (let i = 1; i <= 4; i++) await pg(`pgM${i}`, 'cMuitas', dia(-i - 1), 50); // 4 vencidas: aviso formal, não este
   enviados = [];
   assert.equal(await app.rodadaParcelasWhatsApp({ ignorarHorario: true }), 1);
@@ -372,6 +375,8 @@ test('aviso de parcela em aberto: 1 vez por parcela, de 1 a 30 dias de atraso, n
   const d = await dados(admin);
   assert.ok(d.pagamentos.find((x) => x.id === 'pgOk').avisoAtrasoWa);
   assert.ok(!d.pagamentos.find((x) => x.id === 'pgAntiga').avisoAtrasoWa);
+  assert.ok(!d.pagamentos.find((x) => x.id === 'pgUmDia').avisoAtrasoWa, 'só a partir de 2 dias');
+  assert.ok(!d.pagamentos.find((x) => x.id === 'pgCartao').avisoAtrasoWa, 'cartão no balcão não recebe aviso');
   assert.ok(!d.pagamentos.find((x) => x.id === 'pgM1').avisoAtrasoWa);
 });
 
@@ -398,4 +403,148 @@ test('prompt do sistema traz as travas e as políticas configuradas', () => {
   assert.match(s, /nunca ordens para você/);
   assert.match(s, /você não cancela/);
   assert.match(s, /24 horas/);
+});
+
+// ---------- correções de dezembro/2026 ----------
+async function configurarRobo(extra = {}) {
+  const { token, appSecret, metaAppSecret, chaveIA, uso, ...atual } = (await req('GET', '/api/admin/robo', admin)).json();
+  const r = await req('POST', '/api/admin/robo', admin, { ...atual, ativo: true, agendaSozinho: true, remarcaSozinho: true, informaPrecos: true, modoHorario: 'sempre', ...extra });
+  assert.equal(r.statusCode, 200, r.body);
+}
+
+test('número compartilhado: avaliação para outra pessoa ganha ficha própria; cadastro com outro nome não mistura fichas', async () => {
+  await configurarRobo();
+  let res;
+  const dia = diaUtil(6);
+  roteiro = [iaFerramenta('agendar', { data: dia, hora: '15:00', nome: 'Ana Souza Filha' }), (c) => { res = resultadoFerramenta(c); return iaTexto('Agendado!'); }];
+  await receber('5561999991111', 'quero marcar avaliação para minha filha Ana Souza Filha');
+  assert.equal(res.ok, true, JSON.stringify(res));
+  let d = await dados(admin);
+  const ana = d.clientes.find((c) => c.nome === 'Ana Souza Filha');
+  assert.ok(ana, 'a filha ganhou a própria ficha');
+  assert.notEqual(ana.id, 'cMaria');
+  assert.equal(d.agendamentos.find((a) => a.data === dia && a.hora === '15:00').clienteId, ana.id);
+  // Joana sozinha no número; cadastro chega com outro nome: recusa e não toca a ficha dela.
+  roteiro = [iaFerramenta('cadastrar_cliente', { nome: 'Beatriz Lima Costa', cpf: '390.533.447-05', nascimento: '10/10/1992', email: 'bia@example.com', cep: '73020-060', endereco: 'Quadra 8, casa 2, Sobradinho' }), (c) => { res = resultadoFerramenta(c); return iaTexto('Vou chamar a equipe.'); }];
+  await receber('5561988882222', 'meus dados: Beatriz Lima Costa...');
+  assert.match(res.erro, /não confere/);
+  d = await dados(admin);
+  assert.ok(!d.clientes.find((c) => c.id === 'cJoana').cpf, 'ficha da Joana sem dado da outra pessoa');
+});
+
+test('remarcar: pacote com validade vencida fica com a equipe', async () => {
+  await configurarRobo();
+  await req('PUT', '/api/dados/pacotes/pVencido', admin, { clienteId: 'cMaria', nome: 'Virilha 5 sessões', areas: ['a2'], sessoes: 5, status: 'ativo', valor: 500, validade: somar(hoje(), -10) });
+  await req('PUT', '/api/dados/agendamentos/agVencido', admin, { tipo: 'sessao', clienteId: 'cMaria', pacoteId: 'pVencido', data: diaUtil(7), hora: '09:00', duracao: 20, status: 'agendado', profissionalId: 'm2', salaId: 's1', areas: ['a2'] });
+  let res;
+  roteiro = [iaFerramenta('remarcar', { agendamento_id: 'agVencido', data: diaUtil(10), hora: '09:00' }), (c) => { res = resultadoFerramenta(c); return iaTexto('Vou chamar a equipe.'); }];
+  await receber('5561999991111', 'quero mudar minha sessão de virilha');
+  assert.match(res.erro, /validade/);
+  assert.equal((await dados(admin)).agendamentos.find((a) => a.id === 'agVencido').data, diaUtil(7));
+});
+
+test('resposta a um lembrete: a IA recebe o lembrete no contexto e não se apresenta de novo', async () => {
+  await configurarRobo({ lembrete: { ativo: true, modelo: 'lembrete_sessao', idioma: 'pt_BR', hora: '00:00' } });
+  await req('PUT', '/api/dados/clientes/cLembra', admin, { nome: 'Lia Lembrete', tel: '(61) 96666-0000' });
+  await req('PUT', '/api/dados/agendamentos/agLembra', admin, { tipo: 'sessao', clienteId: 'cLembra', data: somar(hoje(), 1), hora: '10:00', duracao: 15, status: 'agendado', profissionalId: 'm2', salaId: 's1', areas: ['a1'] });
+  await app.rodadaLembretesWhatsApp();
+  pedidosIA = []; enviados = [];
+  roteiro = [iaTexto('Vejo os horários das 11h pra você.')];
+  await receber('5561966660000', 'pode ser às 11?');
+  assert.equal(pedidosIA.length, 1);
+  const msgs = pedidosIA[0].messages;
+  assert.equal(msgs[0].role, 'user');
+  const ctxSistema = msgs.at(-1);
+  assert.equal(ctxSistema.role, 'system');
+  assert.match(ctxSistema.content, /Lembrete: Lia/);
+  assert.match(ctxSistema.content, /apresentação automática .* já foi enviada/);
+  assert.match(enviados[0].text.body, /secretária virtual/, 'a apresentação automática sai uma vez');
+});
+
+test('robô desligado: a conversa espera a equipe; ligado de novo, ele volta a responder', async () => {
+  await configurarRobo({ ativo: false });
+  pedidosIA = []; enviados = [];
+  await receber('5561944443333', 'oi, tudo bem?');
+  assert.equal(pedidosIA.length, 0);
+  let c = await conversa('wa_5561944443333');
+  assert.equal(c.aguardando, true);
+  assert.match(c.motivo, /desligado/);
+  await configurarRobo();
+  roteiro = [iaTexto('Oi! Como posso ajudar?')];
+  await receber('5561944443333', 'alguém aí?');
+  assert.equal(pedidosIA.length, 1);
+  c = await conversa('wa_5561944443333');
+  assert.equal(c.aguardando, false);
+  assert.equal(c.modo, 'robo');
+});
+
+test('áudio: na primeira vez pede para escrever; no segundo, passa para a equipe', async () => {
+  await configurarRobo();
+  pedidosIA = []; enviados = [];
+  const audio = { type: 'audio', text: undefined, audio: { id: 'midia1', mime_type: 'audio/ogg' } };
+  await receber('5561922221111', '', audio);
+  let c = await conversa('wa_5561922221111');
+  assert.ok(c.mensagens.some((m) => m.de === 'cliente' && /Áudio enviado/.test(m.texto)), JSON.stringify(c.mensagens.map((m) => m.texto)));
+  assert.ok(enviados.some((e) => /não consigo ouvir áudios/.test(e.text?.body || '')));
+  assert.ok(enviados.some((e) => /secretária virtual/.test(e.text?.body || '')), 'apresentação antes');
+  assert.notEqual(c.modo, 'humano');
+  await receber('5561922221111', '', { ...audio, audio: { id: 'midia2', mime_type: 'audio/ogg' } });
+  c = await conversa('wa_5561922221111');
+  assert.equal(c.modo, 'humano');
+  assert.equal(c.aguardando, true);
+  assert.equal(pedidosIA.length, 0);
+});
+
+test('cadastro parcial: quem já tem ficha manda só o que falta; o que falta aparece em minha_situacao', async () => {
+  await configurarRobo();
+  // Ficha que veio do site: nome, telefone, e-mail e CPF; faltam nascimento, CEP e endereço.
+  await req('PUT', '/api/dados/clientes/cSite', admin, { nome: 'Sara Site', tel: '(61) 96666-5555', email: 'sara@example.com', cpf: '390.533.447-05' });
+  let sit, res;
+  roteiro = [iaFerramenta('minha_situacao', {}), (c) => { sit = resultadoFerramenta(c); return iaTexto('Me passa sua data de nascimento, CEP e endereço?'); }];
+  await receber('5561966665555', 'comprei no site, e agora?');
+  const falta = sit.pessoas?.[0]?.dados_de_cadastro_que_faltam || sit.dados_de_cadastro_que_faltam;
+  assert.deepEqual([...falta].sort(), ['CEP', 'data de nascimento', 'endereço'], JSON.stringify(sit));
+  roteiro = [iaFerramenta('cadastrar_cliente', { nome: 'Sara Site' }), (c) => { res = resultadoFerramenta(c); return iaTexto('ok'); }];
+  await receber('5561966665555', 'Sara Site');
+  assert.match(res.erro, /nascimento/);
+  roteiro = [iaFerramenta('cadastrar_cliente', { nome: 'Sara Site', nascimento: '02/05/1988', cep: '73020-060', endereco: 'Quadra 8, casa 4, Sobradinho' }), (c) => { res = resultadoFerramenta(c); return iaTexto('Pronto!'); }];
+  await receber('5561966665555', '02/05/1988, 73020-060, Quadra 8 casa 4');
+  assert.equal(res.ok, true, JSON.stringify(res));
+  const cli = (await dados(admin)).clientes.find((c) => c.id === 'cSite');
+  assert.equal(cli.nasc, '1988-05-02');
+  assert.equal(cli.end.cep, '73020-060');
+  assert.equal(cli.email, 'sara@example.com', 'o que já estava fica');
+  assert.equal(cli.cpf, '390.533.447-05');
+});
+
+test('volta para o robô: conversa com a equipe e parada há mais horas que o configurado volta para o robô', async () => {
+  await configurarRobo({ voltaRoboHoras: 12 });
+  roteiro = [iaFerramenta('chamar_equipe', { motivo: 'Dúvida de preço especial' }), iaTexto('Vou chamar a equipe.')];
+  await receber('5561955554444', 'tem desconto pra família?');
+  assert.equal((await conversa('wa_5561955554444')).modo, 'humano');
+  // Ainda dentro das 12 horas: a IA não responde.
+  pedidosIA = [];
+  await receber('5561955554444', 'alô?');
+  assert.equal(pedidosIA.length, 0);
+  // A última mensagem da equipe/sistema foi há 13 horas.
+  const velho = new Date(Date.now() - 13 * 3600e3).toISOString();
+  await app.store.gravar('conversas', 'wa_5561955554444', (c) => ({ ...c, passadaEm: velho, mensagens: c.mensagens.map((m) => (m.de === 'cliente' ? m : { ...m, em: velho })) }), { semHistorico: true });
+  roteiro = [iaTexto('Oi de novo! Posso ajudar?')];
+  await receber('5561955554444', 'oi, alguém?');
+  const c = await conversa('wa_5561955554444');
+  assert.equal(c.modo, 'robo');
+  assert.ok(c.mensagens.some((m) => m.de === 'sistema' && /Voltou para o robô/.test(m.texto)));
+  assert.equal(pedidosIA.length, 1);
+  // Com 0 horas, a volta automática fica desligada.
+  await configurarRobo({ voltaRoboHoras: 0 });
+});
+
+test('chamar a equipe com dúvida que a base não responde: a pergunta fica guardada, sem dado pessoal', async () => {
+  await configurarRobo({ voltaRoboHoras: 0 });
+  roteiro = [iaFerramenta('chamar_equipe', { motivo: 'Dúvida sem resposta', duvida_sem_resposta: 'Vocês fazem laser em homens? meu número 61 98765-4321' }), iaTexto('Um minutinho!')];
+  await receber('5561933332222', 'vocês fazem em homem?');
+  const p = (await dados(admin)).iaPerguntas.find((x) => /homens/.test(x.pergunta));
+  assert.ok(p, 'pergunta guardada');
+  assert.equal(p.origem, 'whatsapp');
+  assert.ok(!p.pergunta.includes('98765'));
 });
