@@ -152,7 +152,7 @@ test('pessoa nova pergunta preço: aviso automático + preço da tabela, com cus
   assert.equal(p.system[0].cache_control.type, 'ephemeral');
   assert.equal(p.messages.at(-1).role, 'system', 'contexto vai como mensagem do sistema');
   assert.match(p.messages.at(-1).content, /sem cadastro/);
-  assert.match(enviados[0].text.body, /assistente virtual/);
+  assert.match(enviados[0].text.body, /secretária virtual/);
   assert.match(enviados[0].text.body, /privacidade/);
   assert.equal(enviados[1].text.body, 'A axila avulsa sai por R$ 100.');
   const c = await conversa('wa_5561977776666');
@@ -236,6 +236,41 @@ test('agendar avaliação para pessoa nova cria cliente, lead e horário', async
   assert.equal(ag.data, dia);
   const lead = d.leads.find((l) => l.id === cli.leadId);
   assert.equal(lead.etapa, 'agendado');
+});
+
+test('cadastrar_cliente: só depois de dados válidos; CPF repetido e menor são recusados; nunca troca dado existente', async () => {
+  const antes = (await dados(admin)).clientes.length;
+  const dadosOk = { nome: 'Marina Cadastro Teste', cpf: '111.444.777-35', nascimento: '15/03/1990', email: 'marina.teste@example.com', cep: '73020-060', endereco: 'Quadra 6, casa 10, Sobradinho', profissao: 'Professora' };
+  let res;
+  roteiro = [iaFerramenta('cadastrar_cliente', { ...dadosOk, cpf: '111.111.111-11' }), (c) => { res = resultadoFerramenta(c); return iaTexto('Confere o CPF?'); }];
+  await receber('5561911112222', 'paguei, meus dados...');
+  assert.match(res.erro, /CPF/);
+  assert.equal((await dados(admin)).clientes.length, antes, 'CPF inválido não grava');
+  roteiro = [iaFerramenta('cadastrar_cliente', { ...dadosOk, nascimento: '15/03/2015' }), (c) => { res = resultadoFerramenta(c); return iaTexto('ok'); }];
+  await receber('5561911112222', 'meus dados');
+  assert.match(res.erro, /menor/);
+  roteiro = [iaFerramenta('cadastrar_cliente', dadosOk), (c) => { res = resultadoFerramenta(c); return iaTexto('Cadastro feito!'); }];
+  await receber('5561911112222', 'meus dados completos');
+  assert.equal(res.ok, true, JSON.stringify(res));
+  const d = await dados(admin);
+  const cli = d.clientes.find((c) => c.nome === 'Marina Cadastro Teste');
+  assert.equal(cli.cpf, '111.444.777-35');
+  assert.equal(cli.nasc, '1990-03-15');
+  assert.equal(cli.end.cep, '73020-060');
+  assert.equal(cli.profissao, 'Professora');
+  assert.equal(cli.origem, 'WhatsApp');
+  // Segunda tentativa com outro número e o mesmo CPF: recusa sem revelar de quem é.
+  roteiro = [iaFerramenta('cadastrar_cliente', { ...dadosOk, nome: 'Outra Pessoa Silva' }), (c) => { res = resultadoFerramenta(c); return iaTexto('ok'); }];
+  await receber('5561933334444', 'meus dados');
+  assert.match(res.erro, /chamar_equipe/);
+  assert.ok(!JSON.stringify(res).includes('Marina'));
+  assert.equal((await dados(admin)).clientes.filter((c) => c.cpf === '111.444.777-35').length, 1);
+  // Mesma pessoa de novo: não troca o que já está na ficha.
+  roteiro = [iaFerramenta('cadastrar_cliente', { ...dadosOk, email: 'outro@example.com', endereco: 'Outro endereço 99' }), (c) => { res = resultadoFerramenta(c); return iaTexto('ok'); }];
+  await receber('5561911112222', 'mudei meus dados');
+  const cli2 = (await dados(admin)).clientes.find((c) => c.id === cli.id);
+  assert.equal(cli2.email, 'marina.teste@example.com');
+  assert.equal(cli2.end.logradouro, 'Quadra 6, casa 10, Sobradinho');
 });
 
 test('chamar a equipe: robô para, equipe é avisada e responde; devolve para o robô', async () => {
