@@ -6,7 +6,7 @@ import http from 'node:http';
 import { lerConfig } from '../server/config.js';
 import { criarApp } from '../server/app.js';
 import { livresNoDia } from '../server/agenda.js';
-import { cpfValido } from '../server/routes/site.js';
+import { cpfValido, instagramDoSite } from '../server/routes/site.js';
 
 const H = { 'x-sl': '1' };
 const TOKEN = 'TEST-1234567890123456789012345678901234';
@@ -92,6 +92,7 @@ test('catálogo público mostra só o que está à venda, sem dados internos', a
   assert.equal(c.pacotes[0].economia, 1200 - 900);
   assert.equal(c.pagamentoOnline, false);
   assert.equal(c.contato.whatsapp, '(61) 99999-0000');
+  assert.equal(c.contato.instagram, '@softlaserclinic_', 'rodapé sempre com o Instagram da clínica');
   assert.ok(!JSON.stringify(c).includes('ct1'), 'não expõe contas');
 });
 
@@ -555,4 +556,14 @@ test('como chegar: botões do Maps/Waze, mapa só após o clique e política de 
   for (const u of ['/', '/termos', '/perguntas-frequentes']) {
     assert.doesNotMatch(String((await app.inject({ method: 'GET', url: u })).headers['content-security-policy']), /www\.google\.com/, u);
   }
+});
+
+test('Instagram do site: aceita @perfil, perfil ou link e nunca fica vazio', () => {
+  assert.equal(instagramDoSite({ instagram: '@softlaserclinic_' }), 'softlaserclinic_');
+  assert.equal(instagramDoSite({ instagram: 'softlaserclinic_' }), 'softlaserclinic_');
+  assert.equal(instagramDoSite({ instagram: 'https://www.instagram.com/softlaserclinic_/?hl=pt-br' }), 'softlaserclinic_');
+  assert.equal(instagramDoSite({ instagram: '' }), 'softlaserclinic_', 'em branco usa o perfil oficial');
+  assert.equal(instagramDoSite({ instagram: '@' }), 'softlaserclinic_');
+  assert.equal(instagramDoSite({ instagram: 'perfil com espaço' }), 'softlaserclinic_', 'inválido usa o perfil oficial');
+  assert.equal(instagramDoSite({}), 'softlaserclinic_');
 });

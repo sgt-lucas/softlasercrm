@@ -5,7 +5,7 @@ import path from 'node:path';
 import { ROOT } from './config.js';
 import crypto from 'node:crypto';
 import { PAGINAS_CONTEUDO, llmsTxt } from './conteudo.js';
-import { SITE_PADRAO, VERSAO_POLITICAS, bairroDoSite, codigoVerificacao } from './routes/site.js';
+import { SITE_PADRAO, VERSAO_POLITICAS, bairroDoSite, codigoVerificacao, instagramDoSite } from './routes/site.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const soDig = (s) => String(s || '').replace(/\D/g, '');
@@ -57,7 +57,7 @@ export default async function rotasPaginas(app, ctx) {
       const k = `${h.ini}-${h.fim}`; if (!grupos.has(k)) grupos.set(k, { ini: h.ini, fim: h.fim, dias: [] }); grupos.get(k).dias.push(DIAS_LD[h.dia]);
     }
     const atendidas = String(s.areasAtendidas || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
-    const sameAs = [s.instagram && `https://www.instagram.com/${s.instagram.replace(/^@/, '')}/`, d.google?.perfil].filter(Boolean);
+    const sameAs = [`https://www.instagram.com/${instagramDoSite(s)}/`, d.google?.perfil].filter(Boolean);
     const oferta = (nomeItem, preco, descItem) => ({ '@type': 'Offer', price: preco.toFixed(2), priceCurrency: 'BRL', itemOffered: { '@type': 'Service', name: nomeItem, ...(descItem ? { description: descItem } : {}) } });
     const empresa = {
       '@type': 'BeautySalon', '@id': `${url}/#clinica`, name: nome, url: `${url}/`, description: desc,
