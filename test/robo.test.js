@@ -356,13 +356,14 @@ test('aviso de parcela em aberto: 1 vez por parcela, de 2 a 30 dias de atraso, n
   assert.equal((await req('POST', '/api/admin/robo', admin, { ...atual, ativo: true, parcelaAviso: { ativo: true, modelo: 'parcela_em_aberto', idioma: 'pt_BR', diasMin: 1, diasMax: 30 }, agendaSozinho: true, remarcaSozinho: true, informaPrecos: true })).statusCode, 200);
   await req('PUT', '/api/dados/clientes/cDevedora', admin, { nome: 'Rita Devedora', tel: '61977770000' });
   await req('PUT', '/api/dados/clientes/cMuitas', admin, { nome: 'Vera Muitas', tel: '61977771111' });
+  await req('PUT', '/api/dados/clientes/cBalcao', admin, { nome: 'Lia Balcão', tel: '61977772222' });
   const dia = (n) => somar(hoje(), n);
   const pg = (id, clienteId, venc, valor) => req('PUT', `/api/dados/pagamentos/${id}`, admin, { clienteId, status: 'pendente', vencimento: venc, valor, parcela: '1/10' });
   await pg('pgHoje', 'cDevedora', dia(0), 100);       // ainda não venceu
   await pg('pgAntiga', 'cDevedora', dia(-45), 100);   // antiga demais: fica com a equipe
   await pg('pgOk', 'cDevedora', dia(-2), 129.9);      // vai receber
-  await pg('pgUmDia', 'cDevedora', dia(-1), 100);     // 1 dia: a clínica ainda pode dar baixa
-  await req('PUT', '/api/dados/pagamentos/pgCartao', admin, { clienteId: 'cDevedora', status: 'pendente', vencimento: dia(-3), valor: 300, parcela: '1/1', forma: 'credito', formaPrevista: 'credito', canal: 'clinica' }); // pago no balcão, sem baixa
+  await pg('pgUmDia', 'cBalcao', dia(-1), 100);       // 1 dia: a clínica ainda pode dar baixa
+  await req('PUT', '/api/dados/pagamentos/pgCartao', admin, { clienteId: 'cBalcao', status: 'pendente', vencimento: dia(-3), valor: 300, parcela: '1/1', forma: 'credito', formaPrevista: 'credito', canal: 'clinica' }); // pago no balcão, sem baixa
   for (let i = 1; i <= 4; i++) await pg(`pgM${i}`, 'cMuitas', dia(-i - 1), 50); // 4 vencidas: aviso formal, não este
   enviados = [];
   assert.equal(await app.rodadaParcelasWhatsApp({ ignorarHorario: true }), 1);
