@@ -358,7 +358,7 @@ test('estratégia: relatório do mês com números agregados (sem dado pessoal) 
   assert.match(erroAcao, /promete resultado/);
   assert.equal(rel.acoes.length, 2, JSON.stringify(rel));
   assert.equal(pedidosIA[0].model, 'claude-sonnet-5-5');
-  const enviado = JSON.stringify(pedidosIA[0].messages);
+  const enviado = pedidosIA[0].messages[0].content;
   assert.match(enviado, /"vendas":\{"quantidade":1,"total":900/);
   assert.match(enviado, /"faltaram":1/);
   for (const pessoal of ['Rita', 'Carla', '977776666', 'Devedora']) assert.ok(!enviado.includes(pessoal), `sem ${pessoal}`);
