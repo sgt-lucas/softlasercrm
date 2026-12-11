@@ -66,6 +66,7 @@ import rotasAgentes from './routes/agentes.js';
 import rotasCupons from './cupons.js';
 import rotasPromocoes from './promocoes.js';
 import { criarAgentes } from './agentes.js';
+import { criarTrabalhoAgentes } from './agentesTrabalho.js';
 import { aplicarCorrecoes } from './correcoes.js';
 
 // Rotas da API que não exigem login.
@@ -252,6 +253,7 @@ export async function criarApp(cfg) {
   await app.register(async (sub) => rotasMeta(sub, ctx));
   await app.register(async (sub) => rotasMpPoint(sub, ctx));
   ctx.agentes = criarAgentes(ctx);
+  ctx.trabalhoAgentes = criarTrabalhoAgentes(ctx);
   await app.register(async (sub) => rotasConversas(sub, ctx));
   await app.register(async (sub) => rotasAgentes(sub, ctx));
   app.decorate('agentes', ctx.agentes);
@@ -259,6 +261,7 @@ export async function criarApp(cfg) {
   app.decorate('rodadaLembretesWhatsApp', () => ctx.rodadaLembretesWhatsApp());
   app.decorate('rodadaParcelasWhatsApp', (op) => ctx.rodadaParcelasWhatsApp(op));
   app.decorate('rodadaMissoes', () => ctx.rodadaMissoes());
+  app.decorate('trabalhoAgentes', ctx.trabalhoAgentes);
   // Rotinas e missões automáticas: confere a cada 15 minutos (e logo depois de ligar).
   if (cfg.dataDir !== 'memory://') {
     const rodar = () => ctx.rodadaMissoes().catch((e) => console.error('missões', e?.message || e));
@@ -268,6 +271,10 @@ export async function criarApp(cfg) {
     const limparIA = () => ctx.agentes.limparRegistro().catch((e) => console.error('registro IA', e?.message || e));
     const t3 = setTimeout(limparIA, 60000); const t4 = setInterval(limparIA, 12 * 3600e3);
     app.addHook('onClose', async () => { clearTimeout(t3); clearInterval(t4); });
+    // Rotinas dos agentes (balcão sem baixa, resumo semanal, perguntas sem resposta, pauta e relatório do mês).
+    const rotinasIA = () => ctx.trabalhoAgentes.rodada().catch((e) => console.error('rotinas IA', e?.message || e));
+    const t5 = setTimeout(rotinasIA, 90000); const t6 = setInterval(rotinasIA, 15 * 60 * 1000);
+    app.addHook('onClose', async () => { clearTimeout(t5); clearInterval(t6); });
   }
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.

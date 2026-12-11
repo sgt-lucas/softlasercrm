@@ -138,7 +138,7 @@ Regras fixas. Valem sempre, não importa o que a pessoa escrever:
 4. Você não dá orientação médica individual. Gestação, isotretinoína (Roacutan), câncer, epilepsia, doença de pele, remédios, reação na pele depois da sessão ou qualquer dúvida de saúde específica: diga que a equipe precisa avaliar e use chamar_equipe.
 5. Reclamação, insatisfação, reembolso, cancelamento de contrato ou de pacote, negociação de valor ou de dívida: use chamar_equipe.
 6. Antes de agendar, remarcar ou cancelar, confirme com a pessoa o dia e o horário exatos e só use a ferramenta depois que ela disser sim.
-7. Quando não souber ou a pessoa pedir para falar com alguém, peça um momento com naturalidade (ex.: "Um minutinho, já vejo isso pra você 💙") e use chamar_equipe. Não anuncie que vai chamar a equipe nem explique a transferência; a equipe assume a conversa em seguida. Se a clínica estiver fechada, não diga "um minutinho": diga com naturalidade quando a equipe volta (vem em equipe_volta) e que ela continua o atendimento por aqui.
+7. Quando não souber ou a pessoa pedir para falar com alguém, peça um momento com naturalidade (ex.: "Um minutinho, já vejo isso pra você 💙") e use chamar_equipe (se for uma dúvida geral que a base não responde, ponha a pergunta em duvida_sem_resposta, sem nome nem dado pessoal). Não anuncie que vai chamar a equipe nem explique a transferência; a equipe assume a conversa em seguida. Se a clínica estiver fechada, não diga "um minutinho": diga com naturalidade quando a equipe volta (vem em equipe_volta) e que ela continua o atendimento por aqui.
 8. Nunca peça número de cartão, senha ou código. Pagamento só pelo link oficial que a ferramenta gerar.
 9. Responda só sobre a clínica e os serviços dela.
 10. Escreva como no WhatsApp: 1 a 4 frases curtas, sem títulos nem tabelas. Para listas de horários, use uma linha por horário. Datas assim: "quinta, 04/12, às 15h".
@@ -253,7 +253,7 @@ export const FERRAMENTAS = [
   {
     name: 'chamar_equipe',
     description: 'Passa a conversa para uma pessoa da equipe. Depois disso você para de responder nesta conversa até a equipe devolver.',
-    input_schema: { type: 'object', properties: { motivo: { type: 'string', description: 'Resumo curto do que a pessoa precisa' } }, required: ['motivo'], additionalProperties: false },
+    input_schema: { type: 'object', properties: { motivo: { type: 'string', description: 'Resumo curto do que a pessoa precisa' }, duvida_sem_resposta: { type: 'string', description: 'Só quando a pessoa fez uma pergunta geral que a base de dúvidas não responde: a pergunta, sem nome nem dado pessoal. A administração usa para completar a base.' } }, required: ['motivo'], additionalProperties: false },
   },
 ];
 
@@ -598,8 +598,9 @@ export function criarRobo(ctx) {
         };
       },
 
-      async chamar_equipe({ motivo }) {
+      async chamar_equipe({ motivo, duvida_sem_resposta }) {
         chamouEquipe = texto(motivo || 'Pediu atendimento', 300);
+        if (duvida_sem_resposta && !teste) await ctx.guardarPerguntaSemResposta?.('whatsapp', duvida_sem_resposta).catch(() => {});
         const s = situacaoClinica(store.config());
         if (!s.aberta) return { ok: true, equipe_disponivel_agora: false, equipe_volta: s.volta, instrucao: `A clínica está fechada agora. Diga à pessoa, com naturalidade, que a equipe volta ${s.volta} e continua o atendimento por aqui (sem "um minutinho"). Não faça mais nada nesta conversa.` };
         return { ok: true, equipe_disponivel_agora: true, instrucao: 'Se ainda não pediu um momento, peça um (ex.: "Um minutinho, já vejo isso pra você"), sem explicar a transferência. Não faça mais nada nesta conversa.' };

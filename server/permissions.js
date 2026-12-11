@@ -76,6 +76,11 @@ export const COLECOES = {
   iaUso:         { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
   iaRegistro:    { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
   iaAprovacoes:  { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  // Relatórios dos agentes, perguntas que a base não respondeu, pautas do Instagram aprovadas e marcas das rotinas.
+  iaRelatorios:  { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  iaPerguntas:   { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  iaConteudo:    { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  iaRotinas:     { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
 };
 
 // Documento visível para esta pessoa (coleções com linha: true).

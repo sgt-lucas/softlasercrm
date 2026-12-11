@@ -538,3 +538,13 @@ test('volta para o robô: conversa com a equipe e parada há mais horas que o co
   // Com 0 horas, a volta automática fica desligada.
   await configurarRobo({ voltaRoboHoras: 0 });
 });
+
+test('chamar a equipe com dúvida que a base não responde: a pergunta fica guardada, sem dado pessoal', async () => {
+  await configurarRobo({ voltaRoboHoras: 0 });
+  roteiro = [iaFerramenta('chamar_equipe', { motivo: 'Dúvida sem resposta', duvida_sem_resposta: 'Vocês fazem laser em homens? meu número 61 98765-4321' }), iaTexto('Um minutinho!')];
+  await receber('5561933332222', 'vocês fazem em homem?');
+  const p = (await dados(admin)).iaPerguntas.find((x) => /homens/.test(x.pergunta));
+  assert.ok(p, 'pergunta guardada');
+  assert.equal(p.origem, 'whatsapp');
+  assert.ok(!p.pergunta.includes('98765'));
+});
