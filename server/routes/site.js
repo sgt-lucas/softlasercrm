@@ -60,7 +60,7 @@ export function codigoVerificacao(v) {
 }
 // Versão das políticas do site (termos, privacidade, cancelamento, cookies). Mude ao alterar os textos:
 // cada compra e cada consentimento guardam a versão que a cliente aceitou.
-export const VERSAO_POLITICAS = '2026-12-10';
+export const VERSAO_POLITICAS = '2026-12-11';
 export const IDADE_MINIMA = 18;
 // Lead de quem começou a compra no site e não pagou (desistiu nos dados, na revisão ou no pagamento).
 export const ORIGEM_ABANDONO = 'Site - carrinho abandonado';
