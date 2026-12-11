@@ -351,6 +351,30 @@ test('lembrete da véspera: manda o modelo e o botão Confirmar confirma sem a I
   assert.equal((await dados(admin)).agendamentos.find((a) => a.id === 'agAmanha').status, 'confirmado');
 });
 
+test('aviso de parcela em aberto: 1 vez por parcela, de 1 a 30 dias de atraso, nunca para quem tem 4 ou mais vencidas', async () => {
+  const { token, appSecret, metaAppSecret, chaveIA, uso, ...atual } = (await req('GET', '/api/admin/robo', admin)).json();
+  assert.equal((await req('POST', '/api/admin/robo', admin, { ...atual, ativo: true, parcelaAviso: { ativo: true, modelo: 'parcela_em_aberto', idioma: 'pt_BR', diasMin: 1, diasMax: 30 }, agendaSozinho: true, remarcaSozinho: true, informaPrecos: true })).statusCode, 200);
+  await req('PUT', '/api/dados/clientes/cDevedora', admin, { nome: 'Rita Devedora', tel: '61977770000' });
+  await req('PUT', '/api/dados/clientes/cMuitas', admin, { nome: 'Vera Muitas', tel: '61977771111' });
+  const dia = (n) => somar(hoje(), n);
+  const pg = (id, clienteId, venc, valor) => req('PUT', `/api/dados/pagamentos/${id}`, admin, { clienteId, status: 'pendente', vencimento: venc, valor, parcela: '1/10' });
+  await pg('pgHoje', 'cDevedora', dia(0), 100);       // ainda não venceu
+  await pg('pgAntiga', 'cDevedora', dia(-45), 100);   // antiga demais: fica com a equipe
+  await pg('pgOk', 'cDevedora', dia(-2), 129.9);      // vai receber
+  for (let i = 1; i <= 4; i++) await pg(`pgM${i}`, 'cMuitas', dia(-i - 1), 50); // 4 vencidas: aviso formal, não este
+  enviados = [];
+  assert.equal(await app.rodadaParcelasWhatsApp({ ignorarHorario: true }), 1);
+  assert.equal(enviados.length, 1);
+  assert.equal(enviados[0].template.name, 'parcela_em_aberto');
+  assert.equal(enviados[0].template.components[0].parameters[0].text, 'Rita');
+  assert.match(enviados[0].template.components[0].parameters[2].text, /129,90/);
+  assert.equal(await app.rodadaParcelasWhatsApp({ ignorarHorario: true }), 0, 'não manda duas vezes');
+  const d = await dados(admin);
+  assert.ok(d.pagamentos.find((x) => x.id === 'pgOk').avisoAtrasoWa);
+  assert.ok(!d.pagamentos.find((x) => x.id === 'pgAntiga').avisoAtrasoWa);
+  assert.ok(!d.pagamentos.find((x) => x.id === 'pgM1').avisoAtrasoWa);
+});
+
 test('registrar o número e conferir a conexão: só administração, PIN não fica guardado', async () => {
   assert.equal((await req('POST', '/api/admin/robo/registrar', vendas, { pin: '123456' })).statusCode, 403);
   assert.equal((await req('POST', '/api/admin/robo/registrar', admin, { pin: '12a' })).statusCode, 400);
