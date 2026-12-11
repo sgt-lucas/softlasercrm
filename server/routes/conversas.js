@@ -94,15 +94,39 @@ export default async function rotasConversas(app, ctx) {
     }
   }
 
+  // Texto para a cliente quando a conversa passa para a equipe: fora do horário, diz quando a equipe volta.
+  function avisoEquipe() {
+    const s = situacaoClinica(store.config());
+    return s.aberta ? 'Vou chamar uma pessoa da equipe para continuar com você por aqui.' : `Nossa equipe volta ${s.volta} e continua com você por aqui.`;
+  }
+
+  // Apresentação automática (transparência: atendimento automático). Sai uma vez por conversa.
+  async function apresentar(id, c) {
+    if (!c || c.teste || c.avisoInicial) return false;
+    const r = conf();
+    const clinica = store.config().nome || 'Soft Laser';
+    const priv = cfg.publicUrl ? ` Como cuidamos dos seus dados: ${cfg.publicUrl}/privacidade` : '';
+    await enviar(id, `Olá! Aqui é ${r.nome}, secretária virtual da ${clinica}. Este atendimento é automático e, se preferir falar com alguém da equipe, é só pedir.${priv}`);
+    await gravar(id, (a) => ({ ...a, avisoInicial: true }));
+    return true;
+  }
+
   // ---------- resposta do robô ----------
   async function responder(id) {
     const c = await store.obter('conversas', id);
     if (!c || c.modo === 'humano') return;
     const r = conf();
-    if (!c.teste && !r.ativo) return;
     // Só responde se a última mensagem for da cliente.
     const ult = [...(c.mensagens || [])].reverse().find((m) => m.de !== 'sistema');
     if (!ult || ult.de !== 'cliente') return;
+    // Robô desligado: a mensagem fica esperando a equipe e a equipe é avisada (uma vez por espera).
+    if (!c.teste && !r.ativo) {
+      if (!c.aguardando) {
+        await gravar(id, (a) => ({ ...a, aguardando: true, motivo: 'Robô desligado: a equipe responde', passadaEm: new Date().toISOString() }));
+        await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'WhatsApp: cliente aguardando a equipe', corpo: `${c.nome || telBR(c.tel)} · robô desligado`, url: '/sistema#conversas', tag: `wa_${id}` });
+      }
+      return;
+    }
     if (!c.teste && r.modoHorario === 'foraDoHorario' && situacaoClinica(store.config()).aberta) {
       return passarParaEquipe(id, 'Mensagem no horário de atendimento (a equipe responde)');
     }
@@ -112,13 +136,15 @@ export default async function rotasConversas(app, ctx) {
     // Atualiza quem é a pessoa (pode ter sido cadastrada desde a última mensagem).
     const ident = c.teste && c.simulaTel === '' ? { clientes: [], lead: null } : await robo.identificar(c.tel);
     const conv = { ...c, id, clienteIds: ident.clientes, lead: ident.lead };
-    if (!c.teste && !c.avisoInicial) {
-      const clinica = store.config().nome || 'Soft Laser';
-      const priv = cfg.publicUrl ? ` Como cuidamos dos seus dados: ${cfg.publicUrl}/privacidade` : '';
-      await enviar(id, `Olá! Aqui é ${r.nome}, secretária virtual da ${clinica}. Este atendimento é automático e, se preferir falar com alguém da equipe, é só pedir.${priv}`);
-      await gravar(id, (a) => ({ ...a, avisoInicial: true }));
-    }
+    // Esperava a equipe só porque o robô estava desligado: com o robô ligado de novo, ele volta a atender.
+    if (c.aguardando && c.modo !== 'humano') await gravar(id, (a) => ({ ...a, aguardando: false, motivo: '' }));
+    if (await apresentar(id, c)) conv.avisoInicial = true;
     const res = await robo.pensar(conv, { teste: !!c.teste });
+    if (conv._conferirPagamento && !c.teste) {
+      const { clienteId, nome } = conv._conferirPagamento;
+      await anexar(id, [{ de: 'sistema', texto: `Cadastro pelo WhatsApp: confira o pagamento de ${primeiro(nome)} e ligue a venda.` }]);
+      await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'WhatsApp: confira um pagamento', corpo: `${texto(nome, 80)} se cadastrou pelo WhatsApp dizendo que já pagou. Confira o pagamento e ligue a venda.`, url: '/sistema#conversas', tag: `cad_${clienteId}` });
+    }
     await gravar(id, (a) => ({ ...a, clienteIds: (conv.clienteIds || []).map((x) => ({ id: x.id, nome: x.nome })), leadId: conv.lead?.id || a.leadId || '' }));
     if (res.erro) {
       if (res.erro === 'teto') {
@@ -141,7 +167,7 @@ export default async function rotasConversas(app, ctx) {
     if (res.texto) await enviar(id, res.texto);
     if (res.acoes?.length) await anexar(id, res.acoes.map((t) => ({ de: 'sistema', texto: `Robô: ${t}` })));
     if (res.chamouEquipe) {
-      await passarParaEquipe(id, res.chamouEquipe, { avisarCliente: res.texto ? '' : 'Vou chamar uma pessoa da equipe para continuar com você por aqui.' });
+      await passarParaEquipe(id, res.chamouEquipe, { avisarCliente: res.texto ? '' : avisoEquipe() });
     }
   }
 
@@ -186,7 +212,7 @@ export default async function rotasConversas(app, ctx) {
     if (antes?.mensagens?.some((x) => x.waId === m.waId)) return; // a Meta reenviou o mesmo aviso
     const hoje = agoraLocal().data;
     const conteudo = m.tipo === 'outro'
-      ? `[${m.tipoOriginal === 'audio' ? 'Áudio' : m.tipoOriginal === 'image' ? 'Foto' : m.tipoOriginal === 'document' ? 'Arquivo' : 'Mensagem'} enviada pelo WhatsApp: abra no celular da clínica]`
+      ? `[${m.tipoOriginal === 'audio' ? 'Áudio enviado' : m.tipoOriginal === 'image' ? 'Foto enviada' : m.tipoOriginal === 'document' ? 'Arquivo enviado' : 'Mensagem enviada'} pelo WhatsApp: abra no celular da clínica]`
       : m.texto;
     // Primeira conversa de um número desconhecido: cadastra o lead sozinho (origem WhatsApp).
     if (!antes) await leadAutomatico(id, m).catch((e) => console.error('whatsapp lead automático', e?.message || e));
@@ -207,8 +233,17 @@ export default async function rotasConversas(app, ctx) {
         return;
       }
     }
+    // Áudio, foto ou arquivo: o robô não entende. Na primeira vez pede para escrever; se vier de novo
+    // no mesmo dia, passa para a equipe. No modo "só fora do horário", a equipe responde no horário.
     if (m.tipo === 'outro' && c.modo !== 'humano' && conf().ativo) {
+      if (conf().modoHorario === 'foraDoHorario' && situacaoClinica(store.config()).aberta) return passarParaEquipe(id, 'Mensagem no horário de atendimento (a equipe responde)');
+      const rotulo = m.tipoOriginal === 'audio' ? 'um áudio' : m.tipoOriginal === 'image' ? 'uma foto' : m.tipoOriginal === 'document' ? 'um arquivo' : 'uma mensagem que o robô não lê';
+      if (c.avisoMidiaEm && Date.now() - new Date(c.avisoMidiaEm) < 864e5) {
+        return passarParaEquipe(id, `Mandou ${rotulo} de novo (o robô não ouve áudio nem vê foto)`, { avisarCliente: avisoEquipe() });
+      }
+      await apresentar(id, c);
       await enviar(id, 'Ainda não consigo ouvir áudios nem ver fotos por aqui. Pode me escrever? Se preferir, peço para alguém da equipe ver sua mensagem.');
+      await gravar(id, (a) => ({ ...a, avisoMidiaEm: new Date().toISOString() }));
       return;
     }
     if (c.modo === 'humano') {
@@ -404,7 +439,7 @@ export default async function rotasConversas(app, ctx) {
   ctx.rodadaLembretesWhatsApp = rodadaLembretes;
 
   // ---------- aviso de parcela em aberto (modelo aprovado pela Meta) ----------
-  // 1 aviso por parcela, só de 1 a 30 dias depois do vencimento (parcela antiga, como as vindas da migração, fica com a equipe),
+  // 1 aviso por parcela, só de 2 a 30 dias depois do vencimento (2 dias para a clínica conferir e dar baixa) (parcela antiga, como as vindas da migração, fica com a equipe),
   // só em horário de atendimento, e nunca para quem já tem 4 ou mais parcelas vencidas (aí vale o aviso formal da cláusula 11.4).
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   async function rodadaParcelas(op = {}) {
@@ -413,12 +448,15 @@ export default async function rotasConversas(app, ctx) {
     if (!pa.ativo || !pa.modelo || !(await wa.configurado())) return 0;
     if (!op.ignorarHorario && !situacaoClinica(store.config()).aberta) return 0;
     const hoje = agoraLocal().data;
-    const de = somarDias(hoje, -Math.max(pa.diasMin, pa.diasMax)); const ate = somarDias(hoje, -Math.max(1, pa.diasMin));
+    const de = somarDias(hoje, -Math.max(pa.diasMin, pa.diasMax)); const ate = somarDias(hoje, -Math.max(2, pa.diasMin));
     const pend = (await store.listarPor('pagamentos', 'status', 'pendente')).map((x) => ({ id: x.id, ...x.data }));
     const vencidas = pend.filter((p) => p.clienteId && p.vencimento && p.vencimento < hoje);
     const porCliente = new Map();
     for (const p of vencidas) porCliente.set(p.clienteId, (porCliente.get(p.clienteId) || 0) + 1);
-    const alvo = vencidas.filter((p) => p.vencimento >= de && p.vencimento <= ate && !p.avisoAtrasoWa && (porCliente.get(p.clienteId) || 0) < 4)
+    // Cartão de crédito, débito e dinheiro são pagos na hora, no balcão: se ficaram "pendentes", falta a
+    // baixa da equipe, não o pagamento. Esses nunca recebem o aviso. O recorrente continua recebendo.
+    const pagoNoBalcao = (p) => ['credito', 'debito', 'dinheiro'].includes(p.formaPrevista || p.forma);
+    const alvo = vencidas.filter((p) => !pagoNoBalcao(p) && p.vencimento >= de && p.vencimento <= ate && !p.avisoAtrasoWa && (porCliente.get(p.clienteId) || 0) < 4)
       .sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento))).slice(0, 25);
     let n = 0;
     for (const p of alvo) {

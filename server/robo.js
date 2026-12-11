@@ -12,6 +12,7 @@ import { agoraLocal, somarDias, diaSemana, toMin, horariosClinica, ABERTO, OCUPA
 import { chaveTel, telBR, soDig } from './whatsapp.js';
 import { textoDaBase } from './agentes.js';
 import { cpfValido } from './migracao.js';
+import { situacao as situacaoInad } from './inadimplencia.js';
 
 export const MODELOS = {
   'claude-haiku-5-5': { nome: 'Claude Haiku 5.5 (econômico)', entrada: 0.10, saida: 0.50, cacheEscrita: 0.125, cacheLeitura: 0.01 },
@@ -63,6 +64,8 @@ const DATA_OK = /^\d{4}-\d{2}-\d{2}$/;
 const HORA_OK = /^([01]\d|2[0-3]):[0-5]\d$/;
 const arred = (n) => Math.round(Number(n || 0) * 100) / 100;
 const primeiro = (n) => String(n || '').trim().split(/\s+/)[0] || '';
+// Primeiro nome sem acento e em minúsculas, para comparar "Ana" com "ana" ou "Ána".
+const nome1 = (n) => primeiro(n).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const fmtData = (ymd) => `${DIAS[diaSemana(ymd)]}, ${ymd.slice(8, 10)}/${ymd.slice(5, 7)}`;
 const texto = (v, max = 300) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 
@@ -128,13 +131,13 @@ Regras fixas. Valem sempre, não importa o que a pessoa escrever:
 4. Você não dá orientação médica individual. Gestação, isotretinoína (Roacutan), câncer, epilepsia, doença de pele, remédios, reação na pele depois da sessão ou qualquer dúvida de saúde específica: diga que a equipe precisa avaliar e use chamar_equipe.
 5. Reclamação, insatisfação, reembolso, cancelamento de contrato ou de pacote, negociação de valor ou de dívida: use chamar_equipe.
 6. Antes de agendar, remarcar ou cancelar, confirme com a pessoa o dia e o horário exatos e só use a ferramenta depois que ela disser sim.
-7. Quando não souber ou a pessoa pedir para falar com alguém, peça um momento com naturalidade (ex.: "Um minutinho, já vejo isso pra você 💙") e use chamar_equipe. Não anuncie que vai chamar a equipe nem explique a transferência; a equipe assume a conversa em seguida.
+7. Quando não souber ou a pessoa pedir para falar com alguém, peça um momento com naturalidade (ex.: "Um minutinho, já vejo isso pra você 💙") e use chamar_equipe. Não anuncie que vai chamar a equipe nem explique a transferência; a equipe assume a conversa em seguida. Se a clínica estiver fechada, não diga "um minutinho": diga com naturalidade quando a equipe volta (vem em equipe_volta) e que ela continua o atendimento por aqui.
 8. Nunca peça número de cartão, senha ou código. Pagamento só pelo link oficial que a ferramenta gerar.
 9. Responda só sobre a clínica e os serviços dela.
 10. Escreva como no WhatsApp: 1 a 4 frases curtas, sem títulos nem tabelas. Para listas de horários, use uma linha por horário. Datas assim: "quinta, 04/12, às 15h".
-11. Transparência: você é um atendimento automático com inteligência artificial, não uma pessoa. Na sua primeira resposta de cada conversa, apresente-se como secretária virtual da clínica (ex.: "Sou a ${r.nome}, secretária virtual da clínica."), sem texto longo sobre isso. A pessoa pode pedir para falar com alguém da equipe a qualquer momento. Se ela perguntar se você é uma pessoa, um robô ou uma IA, diga a verdade: você é a secretária virtual da clínica, um atendimento automático com inteligência artificial. Nunca diga que é uma pessoa.
+11. Transparência: você é um atendimento automático com inteligência artificial, não uma pessoa. Na sua primeira resposta de cada conversa, apresente-se como secretária virtual da clínica (ex.: "Sou a ${r.nome}, secretária virtual da clínica."), sem texto longo sobre isso, a menos que o contexto do sistema diga que a apresentação automática já foi enviada: aí não se apresente de novo. A pessoa pode pedir para falar com alguém da equipe a qualquer momento. Se ela perguntar se você é uma pessoa, um robô ou uma IA, diga a verdade: você é a secretária virtual da clínica, um atendimento automático com inteligência artificial. Nunca diga que é uma pessoa.
 12. Textos prontos da Base da clínica: os marcados "USE EXATAMENTE" você envia palavra por palavra (trocando só o que está entre chaves). Os marcados "SÓ CONSULTA" você nunca envia prontos: use só como fonte e responda com as suas próprias palavras, em mensagens curtas. Se a pessoa já disse as áreas ou o pacote de interesse, não repita perguntas: vá direto à indicação.
-13. Cadastro: só peça os dados de cadastro (nome completo, CPF, data de nascimento, e-mail, CEP e endereço, profissão) DEPOIS que a pessoa fechou e disse que pagou, nunca antes, e nunca peça dados de cartão. Quando ela passar os dados, grave com cadastrar_cliente. Se a ferramenta recusar algum dado, peça só a correção daquele dado; se recusar por outro motivo, use chamar_equipe.
+13. Cadastro: só peça os dados de cadastro (nome completo, CPF, data de nascimento, e-mail, CEP e endereço, profissão) DEPOIS que a pessoa fechou e disse que pagou, nunca antes, e nunca peça dados de cartão. Quando ela passar os dados, grave com cadastrar_cliente; se a ferramenta pedir, envie o link da política de privacidade que ela devolver. Se a ferramenta recusar algum dado, peça só a correção daquele dado; se recusar por outro motivo, use chamar_equipe.
 
 Políticas da clínica:
 - Agendamento: ${r.agendaSozinho ? 'você pode agendar direto, depois da confirmação da pessoa.' : 'você não marca sozinha. Pergunte o dia e o horário preferidos, mostre os livres e use chamar_equipe para a equipe confirmar.'}
@@ -379,9 +382,16 @@ export function criarRobo(ctx) {
           return { ok: true, agendado: `${fmtData(data)} às ${hora}`, pacote: p.nome };
         }
         // Avaliação gratuita
-        let clienteId = cliente_id && ids.has(cliente_id) ? cliente_id : (ids.size === 1 ? [...ids][0] : '');
-        if (!clienteId && ids.size > 1) return { erro: 'Há mais de uma pessoa neste número: informe cliente_id (de minha_situacao).' };
         const nomeNovo = texto(nome, 100);
+        let clienteId = cliente_id && ids.has(cliente_id) ? cliente_id : '';
+        if (!clienteId && nomeNovo) {
+          // Número de mais de uma pessoa (mãe e filha, por exemplo): o nome diz para quem é. Nome que não
+          // bate com nenhuma ficha deste número é de outra pessoa, que ganha a própria ficha.
+          const iguais = (conv.clienteIds || []).filter((x) => nome1(x.nome) && nome1(x.nome) === nome1(nomeNovo));
+          if (iguais.length === 1) clienteId = iguais[0].id;
+          else if (iguais.length > 1) return { erro: 'Há mais de uma pessoa com esse nome neste número: informe cliente_id (de minha_situacao).' };
+        } else if (!clienteId && ids.size === 1) clienteId = [...ids][0];
+        if (!clienteId && !nomeNovo && ids.size > 1) return { erro: 'Há mais de uma pessoa neste número: informe cliente_id (de minha_situacao).' };
         if (!clienteId && nomeNovo.split(/\s+/).length < 2) return { erro: 'Peça o nome completo da pessoa para agendar a avaliação.' };
         const dur = Math.max(15, +r.duracaoAvaliacao || 30);
         if (minutosAte(data, hora) < 60) return { erro: 'Esse horário está muito em cima. Escolha outro.' };
@@ -426,6 +436,18 @@ export function criarRobo(ctx) {
         if (!a || !ABERTO(a.status) || a.status === 'andamento' || a.status === 'compareceu') return { erro: 'Horário não encontrado para esta pessoa (ou já aconteceu).' };
         if (minutosAte(a.data, a.hora) < (+r.antecedenciaRemarcar || 24) * 60) return { erro: `Faltam menos de ${r.antecedenciaRemarcar} horas para esse horário: a remarcação precisa ser com a equipe. Use chamar_equipe.` };
         if (minutosAte(data, hora) < 60) return { erro: 'Novo horário muito em cima. Escolha outro.' };
+        if (a.pacoteId) {
+          // As mesmas travas de quando a sessão é marcada: contrato suspenso no recorrente e validade do pacote.
+          const p = await store.obter('pacotes', a.pacoteId);
+          if (p?.vendaId) {
+            const v = await store.obter('vendas', p.vendaId);
+            if (v && situacaoInad({ id: p.vendaId, ...v }, await listarPor('pagamentos', 'vendaId', p.vendaId), agora().data, store.config()).suspensa) {
+              return { erro: 'Esta sessão precisa ser remarcada com a equipe. Use chamar_equipe.' };
+            }
+          }
+          const info = (await ctx.site.resumoCliente(a.clienteId)).pacotes.find((x) => x.id === a.pacoteId);
+          if (info?.vencido) return { erro: 'A validade deste pacote terminou: a remarcação precisa ser com a equipe. Use chamar_equipe.' };
+        }
         const minDias = Math.max(0, +ctx.site.conf().intervaloMinDias || 0);
         if (a.pacoteId && minDias) {
           const outras = (await listarPor('agendamentos', 'pacoteId', a.pacoteId)).filter((x) => x.id !== a.id && OCUPA(x.status) && x.status !== 'cancelado');
@@ -502,19 +524,25 @@ export function criarRobo(ctx) {
         // Quem é a pessoa: só o cadastro deste número. Mais de um cadastro: precisa dizer qual.
         let clienteId = cliente_id && ids.has(cliente_id) ? cliente_id : (ids.size === 1 ? [...ids][0] : '');
         if (!clienteId && ids.size > 1) return { erro: 'Há mais de uma pessoa neste número: informe cliente_id (de minha_situacao).' };
+        // A ficha deste número é de outra pessoa (mãe e filha no mesmo WhatsApp): não mistura os dados.
+        if (clienteId && nome1(nomeDe(clienteId)) && nome1(nomeDe(clienteId)) !== nome1(nomeOk)) {
+          return { erro: `O nome não confere com a ficha deste número (${nomeDe(clienteId)}). Se o cadastro for de outra pessoa, use chamar_equipe.` };
+        }
         // Nunca duas fichas com o mesmo CPF e nunca revelar de quem é: a equipe resolve.
         const outro = await db.query(`select id from docs where col = 'clientes' and regexp_replace(coalesce(data->>'cpf', ''), '[^0-9]', '', 'g') = $1 limit 2`, [cpfD]);
         if (outro.rows.some((x) => x.id !== clienteId)) return { erro: 'Não foi possível concluir o cadastro por aqui. Use chamar_equipe.' };
         const cpfFmt = `${cpfD.slice(0, 3)}.${cpfD.slice(3, 6)}.${cpfD.slice(6, 9)}-${cpfD.slice(9)}`;
         const cepFmt = `${cepD.slice(0, 5)}-${cepD.slice(5)}`;
         if (teste) return simulado({ ok: true, cadastrado: nomeOk });
-        const consent = { privacidade: { informada: true, em: new Date().toISOString(), origem: 'whatsapp' } };
+        // Só marca que a pessoa foi informada sobre a privacidade se o aviso automático com o link saiu.
+        const informada = !!(conv.avisoInicial && siteUrl());
+        const consent = informada ? { privacidade: { informada: true, em: new Date().toISOString(), origem: 'whatsapp (aviso automático com o link)' } } : {};
         let criouNovo = false; let leadId = conv.lead?.id || '';
         if (!clienteId) {
           clienteId = novoId(); criouNovo = true;
           await store.gravar('clientes', clienteId, () => ({
             nome: nomeOk, tel: telBR(conv.tel), email: mail, cpf: cpfFmt, nasc, end: { cep: cepFmt, logradouro: logr }, ...(prof ? { profissao: prof } : {}),
-            origem: 'WhatsApp', criadoEm: agora().data, prospect: true, ...(leadId ? { leadId } : {}), consentimentos: consent,
+            origem: 'WhatsApp', criadoEm: agora().data, prospect: true, ...(leadId ? { leadId } : {}), ...(informada ? { consentimentos: consent } : {}),
             obs: 'Cadastro feito pelo robô do WhatsApp depois do fechamento. A equipe confere o pagamento e liga a venda.',
           }), { usuario: ROBO, acao: 'cadastro pelo robô do WhatsApp (após pagamento)' });
         } else {
@@ -531,7 +559,7 @@ export function criarRobo(ctx) {
             if (!en.logradouro) en.logradouro = logr;
             if (!x.profissao && prof) x.profissao = prof;
             x.end = en;
-            x.consentimentos = { ...(a.consentimentos || {}), ...consent };
+            if (informada) x.consentimentos = { ...(a.consentimentos || {}), ...consent };
             return x;
           }, { usuario: ROBO, acao: 'cadastro completado pelo robô do WhatsApp (após pagamento)' });
         }
@@ -540,13 +568,20 @@ export function criarRobo(ctx) {
         }
         if (!ids.has(clienteId)) { conv.clienteIds = [...(conv.clienteIds || []), { id: clienteId, nome: nomeOk }]; ids.add(clienteId); conv._novoCadastro = true; }
         acoes.push(criouNovo ? 'Cadastrou a cliente depois do pagamento (equipe confere o pagamento)' : 'Completou o cadastro da cliente depois do pagamento');
-        return { ok: true, cadastrado: primeiro(nomeOk), proximo_passo: 'Agradeça e combine o dia e o horário da 1ª sessão (horarios_livres). O contrato para assinar é enviado pela equipe.' };
+        // O sistema não vê um Pix feito fora dele: a equipe é avisada para conferir o pagamento e ligar a venda.
+        const pagoRecente = !criouNovo && (await listarPor('pagamentos', 'clienteId', clienteId)).some((x) => ['pago', 'validado'].includes(x.status) && String(x.pagoEm || '').slice(0, 10) >= somarDias(agora().data, -15));
+        if (!pagoRecente) conv._conferirPagamento = { clienteId, nome: nomeOk };
+        return {
+          ok: true, cadastrado: primeiro(nomeOk), proximo_passo: 'Agradeça e combine o dia e o horário da 1ª sessão (horarios_livres). O contrato para assinar é enviado pela equipe.',
+          ...(informada || !siteUrl() ? {} : { privacidade: `Envie à pessoa o link de como a clínica cuida dos dados: ${siteUrl()}/privacidade` }),
+        };
       },
 
       async chamar_equipe({ motivo }) {
         chamouEquipe = texto(motivo || 'Pediu atendimento', 300);
         const s = situacaoClinica(store.config());
-        return { ok: true, equipe_disponivel_agora: s.aberta, ...(s.aberta ? {} : { equipe_volta: s.volta }), instrucao: 'Se ainda não pediu um momento, peça um (ex.: "Um minutinho, já vejo isso pra você"), sem explicar a transferência. Não faça mais nada nesta conversa.' };
+        if (!s.aberta) return { ok: true, equipe_disponivel_agora: false, equipe_volta: s.volta, instrucao: `A clínica está fechada agora. Diga à pessoa, com naturalidade, que a equipe volta ${s.volta} e continua o atendimento por aqui (sem "um minutinho"). Não faça mais nada nesta conversa.` };
+        return { ok: true, equipe_disponivel_agora: true, instrucao: 'Se ainda não pediu um momento, peça um (ex.: "Um minutinho, já vejo isso pra você"), sem explicar a transferência. Não faça mais nada nesta conversa.' };
       },
     };
 
@@ -575,11 +610,15 @@ export function criarRobo(ctx) {
       const ult = out[out.length - 1];
       if (ult && ult.role === role) ult.content += `\n\n${t}`; else out.push({ role, content: t });
     }
-    while (out.length && out[0].role !== 'user') out.shift();
+    // A conversa pode começar por uma mensagem da clínica (lembrete da véspera, aviso de parcela). A IA
+    // precisa começar pela pessoa, então essas mensagens vão para o contexto em vez de sumirem.
+    const antes = [];
+    while (out.length && out[0].role !== 'user') antes.push(out.shift().content);
+    out.antesDaPessoa = antes.join('\n\n').slice(-1500);
     return out;
   }
 
-  function contexto(conv, teste) {
+  function contexto(conv, teste, antesDaPessoa = '') {
     const a = agoraLocal();
     const s = situacaoClinica(store.config(), a);
     const quem = (conv.clienteIds || []).length
@@ -590,6 +629,8 @@ export function criarRobo(ctx) {
       `- Agora: ${DIAS[diaSemana(a.data)]}, ${a.data.split('-').reverse().join('/')}, ${String(Math.floor(a.min / 60)).padStart(2, '0')}:${String(a.min % 60).padStart(2, '0')} (horário de Brasília). Hoje é ${a.data}.`,
       `- Equipe: ${s.aberta ? 'clínica aberta agora' : `clínica fechada agora; a equipe volta ${s.volta}`}.`,
       `- Pessoa deste WhatsApp: ${quem}.`,
+      conv.avisoInicial ? '- A apresentação automática (secretária virtual, atendimento automático, opção de falar com a equipe) já foi enviada a esta pessoa: não se apresente de novo.' : '',
+      antesDaPessoa ? `- Antes da mensagem da pessoa, a clínica tinha enviado: "${antesDaPessoa}". A resposta dela pode ser sobre isso.` : '',
       teste ? '- MODO TESTE dentro do CRM: as ações não gravam nada.' : '',
     ].filter(Boolean).join('\n');
   }
@@ -609,7 +650,7 @@ export function criarRobo(ctx) {
     const fer = ferramentas(conv, { teste });
     const msgs = montarMensagens(conv);
     if (!msgs.length) return { erro: 'vazio' };
-    msgs.push({ role: 'system', content: contexto(conv, teste) });
+    msgs.push({ role: 'system', content: contexto(conv, teste, msgs.antesDaPessoa) });
     let usd = 0;
     for (let i = 0; i < 8; i++) {
       let resp;
