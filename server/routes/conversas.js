@@ -115,7 +115,7 @@ export default async function rotasConversas(app, ctx) {
     if (!c.teste && !c.avisoInicial) {
       const clinica = store.config().nome || 'Soft Laser';
       const priv = cfg.publicUrl ? ` Como cuidamos dos seus dados: ${cfg.publicUrl}/privacidade` : '';
-      await enviar(id, `Olá! Aqui é ${r.nome}, assistente virtual da ${clinica}. Este atendimento é automático e, se preferir falar com alguém da equipe, é só pedir.${priv}`);
+      await enviar(id, `Olá! Aqui é ${r.nome}, secretária virtual da ${clinica}. Este atendimento é automático e, se preferir falar com alguém da equipe, é só pedir.${priv}`);
       await gravar(id, (a) => ({ ...a, avisoInicial: true }));
     }
     const res = await robo.pensar(conv, { teste: !!c.teste });
