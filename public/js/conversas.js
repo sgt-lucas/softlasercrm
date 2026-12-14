@@ -1,6 +1,7 @@
 /* Conversas do WhatsApp (Dia a dia → Conversas) e o cartão do robô em Configurações → Agentes de IA → WhatsApp.
    - A equipe vê as conversas, assume, responde e devolve para o robô.
    - "Testar o robô": conversa com o robô dentro do CRM, sem WhatsApp (nada é gravado).
+   - "Assistente de respostas": a recepção cola a conversa, a IA escreve e a recepção envia pelo número de sempre.
    Carregado antes de app.js; o app chama window.SLConversas(ctx). */
 "use strict";
 window.SLConversas = function (X) {
@@ -68,15 +69,39 @@ function tabTeste() {
     <form id="cvTesteForm" class="cv-form"><textarea id="cvTexto" name="texto" rows="2" placeholder="Ex.: Quanto custa axila? / Quero remarcar minha sessão" aria-label="Mensagem de teste"></textarea><button type="submit" class="btn primary" ${S._cvTestando ? "disabled" : ""}>${S._cvTestando ? "Pensando…" : "Enviar"}</button></form></div>`;
 }
 
+/* Assistente de respostas: a recepção cola a conversa, a IA escreve, a recepção confere e envia pelo WhatsApp da clínica. */
+function telWa(t) { let d = String(t || "").replace(/\D/g, ""); if (d.length === 10 || d.length === 11) d = "55" + d; return d.length >= 12 ? d : ""; }
+function tabAssistente() {
+  const a = S.cvAss || {};
+  const r = S._cvAssRes;
+  const tel = telWa(a.tel);
+  return `<div class="card"><div class="card-head"><h2>Assistente de respostas</h2>${r || a.conversa ? `<button type="button" class="btn sm ghost" data-act="cvAssLimpar">Limpar</button>` : ""}</div>
+    <p style="margin:0 0 10px;color:var(--muted);max-width:80ch">Cole a conversa do WhatsApp (ou só a última mensagem da cliente). A IA escreve a resposta com os preços, os horários livres e a Base da clínica. <b>Você confere e envia</b> pelo WhatsApp de sempre. Nada é agendado nem cobrado sozinho.</p>
+    <form id="cvAssForm">
+      ${fld("cvAssConv", "Conversa da cliente", `<textarea id="cvAssConv" name="conversa" rows="6" maxlength="20000" placeholder="Ex.: Oi, quanto fica o pacote de axila? Tem horário sexta à tarde?">${esc(a.conversa || "")}</textarea>`)}
+      <div class="fgrid">${fld("cvAssTel", "WhatsApp da cliente (opcional: mostra as sessões e pacotes dela)", `<input type="tel" id="cvAssTel" name="tel" value="${esc(a.tel || "")}" placeholder="(61) 99999-1111">`)}</div>
+      <small style="display:block;color:var(--muted);margin:4px 0 10px">CPF e número de cartão são apagados antes de ir para a IA. Não cole fotos nem documentos.</small>
+      <button type="submit" class="btn primary" ${S._cvAssPensando ? "disabled" : ""}>${S._cvAssPensando ? "Escrevendo…" : r ? "Escrever outra resposta" : "Sugerir resposta"}</button>
+    </form>
+    ${r ? `<hr style="border:0;border-top:1px solid var(--line);margin:14px 0">
+      ${r.cliente ? `<small style="color:var(--muted)">Cliente encontrada no cadastro: ${esc(r.cliente)}</small>` : ""}
+      ${fld("cvAssTxt", "Resposta sugerida (pode editar)", `<textarea id="cvAssTxt" rows="5">${esc(r.texto || "")}</textarea>`)}
+      ${r.nota ? `<div class="note warn" style="margin:0 0 10px"><b>Para a recepção:</b> ${esc(r.nota)}</div>` : ""}
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" data-act="cvAssCopiar">Copiar</button>${tel ? `<button type="button" class="btn" data-act="cvAssWa">Abrir no WhatsApp</button>` : ""}</div>
+      <small style="display:block;color:var(--muted);margin-top:6px">Confira preço, data e horário antes de enviar. Se a cliente escolher um horário, marque na Agenda.</small>` : ""}</div>`;
+}
+
 function viewConversas() {
-  const tab = S.cvTab || "conversas";
-  const podeTestar = pode("config");
   const r = S.config.robo || {};
-  const aviso = !r.ativo ? `<div class="note info" style="margin-bottom:12px">O robô ainda não está ligado no WhatsApp. ${papelReal() === "admin" ? `Configure em <a href="#config" data-act="cfgGo" data-t="agentes">Configurações → Agentes de IA → WhatsApp</a> e use <b>Testar o robô</b> antes de ligar.` : "A administração liga em Configurações."}</div>` : "";
+  const podeTestar = pode("config");
+  const tab = S.cvTab || (r.ativo ? "conversas" : "assistente");
+  const aviso = !r.ativo && tab !== "assistente" ? `<div class="note info" style="margin-bottom:12px">O robô ainda não está ligado no WhatsApp. ${papelReal() === "admin" ? `Configure em <a href="#config" data-act="cfgGo" data-t="agentes">Configurações → Agentes de IA → WhatsApp</a> e use <b>Testar o robô</b> antes de ligar.` : "A administração liga em Configurações."}</div>` : "";
   if (tab === "teste") focarDepois(null);
-  return `<div class="page-head"><div><h1>Conversas</h1><p>WhatsApp da clínica: o robô atende e chama a equipe quando precisa.</p></div></div>
-    ${aviso}${podeTestar ? `<div class="tabs" role="tablist" style="margin-bottom:12px"><button type="button" class="tab ${tab === "conversas" ? "on" : ""}" data-act="cvTab" data-t="conversas">Conversas</button><button type="button" class="tab ${tab === "teste" ? "on" : ""}" data-act="cvTab" data-t="teste">Testar o robô</button></div>` : ""}
-    ${tab === "teste" && podeTestar ? tabTeste() : tabConversas()}`;
+  const abas = [["assistente", "Assistente de respostas"], ["conversas", "Conversas do robô"], ...(podeTestar ? [["teste", "Testar o robô"]] : [])];
+  const corpo = tab === "assistente" ? tabAssistente() : tab === "teste" && podeTestar ? tabTeste() : tabConversas();
+  return `<div class="page-head"><div><h1>Conversas</h1><p>${r.ativo ? "WhatsApp da clínica: o robô atende e chama a equipe quando precisa." : "WhatsApp da clínica: a IA escreve a resposta e a recepção envia."}</p></div></div>
+    ${aviso}<div class="tabs" role="tablist" style="margin-bottom:12px">${abas.map(([k, l]) => `<button type="button" class="tab ${tab === k ? "on" : ""}" data-act="cvTab" data-t="${k}">${esc(l)}</button>`).join("")}</div>
+    ${corpo}`;
 }
 
 /* ---------- Configurações → Agentes de IA → WhatsApp ---------- */
@@ -141,6 +166,17 @@ async function enviarResposta(f) {
   catch (e) { toast(e.userMessage); }
   finally { S._cvEnviando = false; }
 }
+async function sugerirResposta(f) {
+  const conversa = f.conversa.value.trim();
+  S.cvAss = { conversa: f.conversa.value, tel: f.tel.value };
+  if (!conversa) { toast("Cole a conversa ou a última mensagem da cliente."); return; }
+  if (S._cvAssPensando) return;
+  S._cvAssPensando = true; render();
+  try { S._cvAssRes = await api("POST", "/api/conversas/assistente", { conversa, tel: f.tel.value }); }
+  catch (e) { toast(e.userMessage); }
+  finally { S._cvAssPensando = false; render(); }
+}
+const textoSugerido = () => (document.getElementById("cvAssTxt")?.value ?? S._cvAssRes?.texto ?? "").trim();
 async function enviarTeste(f) {
   const t = f.texto.value.trim();
   if (!t || S._cvTestando) return;
@@ -157,6 +193,7 @@ document.addEventListener("submit", async (e) => {
   const f = e.target;
   if (f.id === "cvForm") { e.preventDefault(); await enviarResposta(f); }
   else if (f.id === "cvTesteForm") { e.preventDefault(); await enviarTeste(f); }
+  else if (f.id === "cvAssForm") { e.preventDefault(); await sugerirResposta(f); }
   else if (f.id === "roboForm") {
     e.preventDefault();
     const o = {};
@@ -185,6 +222,17 @@ Object.assign(A, {
     try { await api("POST", "/api/admin/robo/registrar", { pin }); if (campo) campo.value = ""; toast("Número registrado na Meta"); A.roboSituacao(); } catch (e) { toast(e.userMessage); }
   },
   roboSituacao: async () => { try { S._roboSit = await api("GET", "/api/admin/robo/situacao"); } catch (e) { S._roboSit = { erro: e.userMessage }; } render(); },
+  cvAssLimpar: () => { S.cvAss = {}; S._cvAssRes = null; render(); },
+  cvAssCopiar: async () => {
+    const t = textoSugerido(); if (!t) return;
+    try { await navigator.clipboard.writeText(t); toast("Resposta copiada. Cole no WhatsApp e envie."); }
+    catch (e) { const el = document.getElementById("cvAssTxt"); if (el) { el.select(); document.execCommand("copy"); toast("Resposta copiada."); } }
+  },
+  cvAssWa: () => {
+    const tel = telWa(S.cvAss?.tel); const t = textoSugerido();
+    if (!tel || !t) return;
+    window.open(`https://wa.me/${tel}?text=${encodeURIComponent(t)}`, "_blank", "noopener");
+  },
   cvAbrir: (d) => { S.cvSel = d.id || null; S._cvFoco = undefined; render(); },
   cvFiltro: (d) => { S.cvFiltro = d.f; render(); },
   cvTab: (d) => { S.cvTab = d.t; if (location.hash !== "#conversas") location.hash = "conversas"; else render(); },
