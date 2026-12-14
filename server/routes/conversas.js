@@ -300,26 +300,6 @@ export default async function rotasConversas(app, ctx) {
     return { ok: true, conversa: await store.obter('conversas', id) };
   });
 
-  // ---------- assistente de respostas (a IA escreve, a recepção envia pelo WhatsApp da clínica) ----------
-  // Funciona com o robô desligado: a mensagem sai pelo número de sempre, mandada por uma pessoa.
-  app.post('/api/conversas/assistente', { preHandler: atendente, config: { rateLimit: { max: 40, timeWindow: '10 minutes' } } }, async (req, reply) => {
-    const b = req.body || {};
-    const conversa = String(b.conversa ?? '');
-    if (!conversa.trim()) return reply.code(400).send({ erro: 'Cole a conversa ou a última mensagem da cliente.' });
-    const r = await robo.sugerir({ conversa, tel: b.tel, usuario: req.usuario });
-    if (r.erro) {
-      const msg = {
-        vazio: 'Cole a conversa ou a última mensagem da cliente.',
-        sem_chave: 'Falta a chave da Anthropic (Configurações → Agentes de IA).',
-        teto: 'O teto de gasto do mês do WhatsApp foi atingido (Configurações → Agentes de IA).',
-        pausa: 'Os agentes de IA estão pausados (Configurações → Agentes de IA).',
-      }[r.erro] || 'A IA não respondeu agora. Tente de novo em instantes.';
-      return reply.code(r.erro === 'vazio' ? 400 : 503).send({ erro: msg });
-    }
-    if (!r.texto) return reply.code(503).send({ erro: 'A IA não conseguiu escrever uma resposta para este caso. Responda você mesma.', nota: r.nota || '' });
-    return { texto: r.texto, nota: r.nota, cliente: r.cliente };
-  });
-
   // ---------- configuração (administração) ----------
   app.get('/api/admin/robo', { preHandler: soAdmin }, async (req) => ({
     ...conf(),

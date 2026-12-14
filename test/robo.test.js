@@ -335,32 +335,6 @@ test('modo teste: conversa dentro do CRM sem gravar agendamento', async () => {
   assert.equal((await req('POST', '/api/conversas/teste', admin, { limpar: true })).statusCode, 200);
 });
 
-test('assistente de respostas: recepção cola a conversa, IA só consulta, CPF e cartão não vão para a IA', async () => {
-  pedidosIA = []; enviados = [];
-  const antes = (await dados(admin)).agendamentos.length;
-  roteiro = [
-    iaFerramenta('minha_situacao', {}),
-    () => iaFerramenta('agendar', { data: diaUtil(6), hora: '16:00' }),
-    (corpo) => iaTexto(resultadoFerramenta(corpo).erro ? 'Oi, Maria! Sua próxima sessão já está marcada. Quer outro horário?\nNOTA: confirmar na Agenda antes de mudar.' : 'Agendei!'),
-  ];
-  assert.equal((await req('POST', '/api/conversas/assistente', aplicadora, { conversa: 'oi' })).statusCode, 403, 'aplicadora não atende');
-  assert.equal((await req('POST', '/api/conversas/assistente', vendas, { conversa: '   ' })).statusCode, 400);
-  const r = await req('POST', '/api/conversas/assistente', vendas, { conversa: 'Maria: oi, meu cpf é 529.982.247-25 e o cartão 4111 1111 1111 1111. Quero remarcar', tel: '(61) 99999-1111' });
-  assert.equal(r.statusCode, 200, r.body);
-  const j = r.json();
-  assert.equal(j.texto, 'Oi, Maria! Sua próxima sessão já está marcada. Quer outro horário?');
-  assert.equal(j.nota, 'confirmar na Agenda antes de mudar.');
-  assert.equal(j.cliente, 'Maria');
-  const corpo = JSON.stringify(pedidosIA[0]);
-  assert.ok(!corpo.includes('529.982.247-25') && !corpo.includes('4111 1111'), 'CPF e cartão saem antes da IA');
-  assert.ok(corpo.includes('[CPF removido]'));
-  assert.deepEqual(pedidosIA[0].tools.map((t) => t.name).sort(), ['consultar_precos', 'horarios_livres', 'minha_situacao']);
-  assert.match(pedidosIA[0].system[0].text, /assistente de redação da recepção/);
-  assert.equal((await dados(admin)).agendamentos.length, antes, 'assistente nunca agenda');
-  assert.equal(enviados.length, 0, 'nada vai para o WhatsApp');
-  assert.ok(!(await dados(admin)).conversas.some((c) => /assistente/.test(c.id || '')), 'não grava conversa');
-});
-
 test('lembrete da véspera: manda o modelo e o botão Confirmar confirma sem a IA', async () => {
   const { token, appSecret, metaAppSecret, chaveIA, uso, ...atual } = (await req('GET', '/api/admin/robo', admin)).json();
   assert.equal((await req('POST', '/api/admin/robo', admin, { ...atual, ativo: true, lembrete: { ativo: true, modelo: 'lembrete_sessao', idioma: 'pt_BR', hora: '00:00' }, agendaSozinho: true, remarcaSozinho: true, informaPrecos: true })).statusCode, 200);
