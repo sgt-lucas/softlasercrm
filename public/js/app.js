@@ -1634,9 +1634,10 @@ function leadsFiltrados(){const q=S.comQ.trim().toLowerCase();const lim=S.ldPer=
 V.comercial=function(){const t=today();const per=S.comPer;const mes=mesAtual();
   const leadsMes=S.leads.filter(l=>(l.criadoEm||"").startsWith(mes));const convMes=S.leads.filter(l=>(l.convertidoEm||"").startsWith(mes));
   const vend=vendasDe("mes");const tot=vend.reduce((s,p)=>s+(+p.valor||0),0);
-  if(S.comTab==="vendas")S.comTab="funil";const tabs=[["funil","Funil de leads"],["lista","Lista de leads"],["orcamentos","Orçamentos"],["indicadores","Indicadores"],...(XT&&XT.viewPromocoes?[["cupons","Promoções e cupons"]]:[])];
+  if(S.comTab==="vendas")S.comTab="funil";const tabs=[["funil","Funil de leads"],["lista","Lista de leads"],["orcamentos","Orçamentos"],["indicadores","Indicadores"],...(XT&&XT.viewPromocoes?[["cupons","Promoções e cupons"]]:[]),...(XA&&["admin","gerente"].includes(papel())?[["instagram","Instagram"]]:[])];
   let body="";
-  if(S.comTab==="cupons"&&XT&&XT.viewPromocoes){body=XT.viewPromocoes();}
+  if(S.comTab==="instagram"&&XA&&["admin","gerente"].includes(papel())){body=XA.viewInstagram();}
+  else if(S.comTab==="cupons"&&XT&&XT.viewPromocoes){body=XT.viewPromocoes();}
   else if(S.comTab==="funil"){const q=S.comQ.trim().toLowerCase();
     const ls=S.leads.filter(l=>(!S.comResp||l.responsavelId===S.comResp)&&(!q||(l.nome||"").toLowerCase().includes(q)||digits(l.tel).includes(digits(q)||"x")));
     body=`<div class="row" style="margin-bottom:12px"><input type="search" id="comQ" placeholder="Buscar lead" value="${esc(S.comQ)}" style="max-width:260px"><select id="comResp" style="width:auto" aria-label="Responsável"><option value="">Todas as responsáveis</option>${equipeVendas().map(x=>opt(x.id,x.nome,S.comResp===x.id)).join("")}</select></div>

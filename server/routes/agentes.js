@@ -3,6 +3,7 @@
 import { papelDoUsuario } from '../permissions.js';
 import { AGENTES, IDS_AGENTES, segredoDe, confAgentes, baseDaClinica, limparSecoes, SECOES_PADRAO } from '../agentes.js';
 import { MODELOS } from '../robo.js';
+import { confSocial } from '../social.js';
 
 const num = (v, min, max, pad) => { const n = Number(v); return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : pad; };
 const CHAVE_OK = /^sk-ant-[A-Za-z0-9_-]{20,300}$/;
@@ -23,7 +24,7 @@ export default async function rotasAgentes(app, ctx) {
       const u = await ag.uso(id);
       lista.push({
         id, nome: a.nome, resumo: a.resumo, etapa: a.etapa, sozinho: a.sozinho, aprovacao: a.aprovacao, nunca: a.nunca,
-        disponivel: id === 'whatsapp', // os outros chegam nas próximas etapas do plano
+        disponivel: ['whatsapp', 'social'].includes(id), // os outros chegam nas próximas etapas do plano
         ativo: ag.ativo(id, config), teto: ag.tetoDe(id, config),
         modelo: id === 'whatsapp' ? (config.robo?.modelo || a.modelo) : c.por[id].modelo,
         ...(a.tetoFotos ? { tetoFotos: c.por[id].tetoFotos } : {}),
@@ -33,7 +34,7 @@ export default async function rotasAgentes(app, ctx) {
     }
     const pendentes = (await ag.listarAprovacoes({ status: 'pendente' })).length;
     return {
-      pausaGeral: c.pausaGeral, cotacaoDolar: c.cotacaoDolar, meta: c.meta,
+      pausaGeral: c.pausaGeral, cotacaoDolar: c.cotacaoDolar, meta: c.meta, social: confSocial(config),
       chaveGeral: await segredos.resumo('ANTHROPIC_API_KEY'),
       modelos: Object.entries(MODELOS).map(([id, m]) => ({ id, nome: m.nome })),
       agentes: lista, aprovacoesPendentes: pendentes,
@@ -59,7 +60,7 @@ export default async function rotasAgentes(app, ctx) {
       const x = b.por?.[id] || {};
       const p = atual.por[id];
       por[id] = {
-        ativo: false, // liga na etapa de cada agente
+        ativo: id === 'social' ? (x.ativo === undefined ? p.ativo : !!x.ativo) : false, // os demais ligam na etapa de cada um
         teto: num(x.teto, 0, 100000, p.teto),
         modelo: MODELOS[x.modelo] ? x.modelo : p.modelo,
         ...(p.tetoFotos !== undefined ? { tetoFotos: num(x.tetoFotos, 0, 100000, p.tetoFotos) } : {}),
@@ -70,6 +71,7 @@ export default async function rotasAgentes(app, ctx) {
       cotacaoDolar: num(b.cotacaoDolar, 1, 20, atual.cotacaoDolar),
       meta: { teto: num(b.meta?.teto, 0, 100000, atual.meta.teto), custoLembreteUSD: num(b.meta?.custoLembreteUSD, 0, 1, atual.meta.custoLembreteUSD) },
       por,
+      social: b.social ? { dias: (Array.isArray(b.social.dias) ? b.social.dias : []).map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6), hora: /^([01]\d|2[0-3]):[0-5]\d$/.test(b.social.hora || '') ? b.social.hora : '07:00', porDia: num(b.social.porDia, 1, 3, 1) } : (store.config().agentes?.social || undefined),
     };
     const tetoWa = b.tetoWhatsapp === undefined ? null : num(b.tetoWhatsapp, 0, 100000, 50);
     await store.gravar('config', 'clinica', (a) => {

@@ -85,12 +85,12 @@ test('visão geral: os 5 agentes com os tetos do plano; só o WhatsApp disponív
   const g = (await req('GET', '/api/admin/agentes', admin)).json();
   const por = Object.fromEntries(g.agentes.map((a) => [a.id, a]));
   assert.deepEqual(Object.keys(por), ['whatsapp', 'cerebro', 'social', 'financeiro', 'estrategia']);
-  assert.deepEqual([por.whatsapp.teto, por.cerebro.teto, por.social.teto, por.financeiro.teto, por.estrategia.teto], [50, 10, 15, 10, 30]);
+  assert.deepEqual([por.whatsapp.teto, por.cerebro.teto, por.social.teto, por.financeiro.teto, por.estrategia.teto], [50, 10, 40, 10, 30]);
   assert.equal(por.social.tetoFotos, 25);
   assert.equal(g.meta.teto, 40);
   assert.equal(por.estrategia.modelo, 'claude-sonnet-5-5');
   assert.equal(por.cerebro.modelo, 'claude-haiku-5-5');
-  assert.deepEqual(g.agentes.filter((a) => a.disponivel).map((a) => a.id), ['whatsapp']);
+  assert.deepEqual(g.agentes.filter((a) => a.disponivel).map((a) => a.id), ['whatsapp', 'social']);
   assert.equal(g.pausaGeral, false);
   assert.ok(por.social.aprovacao.some((x) => /Publicar/.test(x)), 'publicar no Instagram precisa de aprovação');
 });

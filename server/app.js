@@ -63,6 +63,7 @@ import rotasMeta from './meta.js';
 import rotasMpPoint, { criarMpPoint } from './mpPoint.js';
 import rotasConversas from './routes/conversas.js';
 import rotasAgentes from './routes/agentes.js';
+import rotasSocial from './routes/social.js';
 import rotasCupons from './cupons.js';
 import rotasPromocoes from './promocoes.js';
 import { criarAgentes } from './agentes.js';
@@ -254,6 +255,8 @@ export async function criarApp(cfg) {
   ctx.agentes = criarAgentes(ctx);
   await app.register(async (sub) => rotasConversas(sub, ctx));
   await app.register(async (sub) => rotasAgentes(sub, ctx));
+  await app.register(async (sub) => rotasSocial(sub, ctx));
+  app.decorate('rodadaSocial', () => ctx.social.rodadaDiaria());
   app.decorate('agentes', ctx.agentes);
   app.decorate('roboOcioso', () => ctx.roboOcioso());
   app.decorate('rodadaLembretesWhatsApp', () => ctx.rodadaLembretesWhatsApp());
@@ -261,7 +264,11 @@ export async function criarApp(cfg) {
   app.decorate('rodadaMissoes', () => ctx.rodadaMissoes());
   // Rotinas e missões automáticas: confere a cada 15 minutos (e logo depois de ligar).
   if (cfg.dataDir !== 'memory://') {
-    const rodar = () => ctx.rodadaMissoes().catch((e) => console.error('missões', e?.message || e));
+    const rodar = () => {
+      ctx.rodadaMissoes().catch((e) => console.error('missões', e?.message || e));
+      // Agente de social media: rascunhos do dia (só ligado, nos dias e horário marcados, uma vez por dia).
+      ctx.social.rodadaDiaria().catch((e) => console.error('social media', e?.message || e));
+    };
     const t1 = setTimeout(rodar, 30000); const t2 = setInterval(rodar, 15 * 60 * 1000);
     app.addHook('onClose', async () => { clearTimeout(t1); clearInterval(t2); });
     // Registro das chamadas dos agentes de IA: guardado por 90 dias.

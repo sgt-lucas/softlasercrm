@@ -76,6 +76,8 @@ export const COLECOES = {
   iaUso:         { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
   iaRegistro:    { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
   iaAprovacoes:  { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  // Rascunhos do agente de social media: só pelas rotas de /api/social (administração e gerência).
+  socialPosts:   { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
 };
 
 // Documento visível para esta pessoa (coleções com linha: true).

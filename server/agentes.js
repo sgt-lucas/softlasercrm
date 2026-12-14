@@ -37,9 +37,9 @@ export const AGENTES = {
     nunca: ['Mudar preço, pacote ou política', 'Mostrar dado que o perfil da pessoa não vê', 'Responder com o que não está na base'],
   },
   social: {
-    nome: 'Designer e social media', etapa: 5, teto: 15, tetoFotos: 25, modelo: 'claude-haiku-5-5',
-    resumo: 'Sugere o calendário do Instagram, escreve legendas e monta artes na marca. Nada é publicado sem aprovação.',
-    sozinho: ['Montar o calendário do mês', 'Escrever legendas e hashtags', 'Montar a arte na marca (azul-marinho e dourado)', 'Pedir fotos ao gerador de imagens dentro do limite'],
+    nome: 'Social media (Instagram)', etapa: 1, teto: 40, tetoFotos: 25, modelo: 'claude-sonnet-5-5',
+    resumo: 'Escreve rascunhos de posts, carrosséis, reels e stories (gancho, legenda, roteiro, arte e hashtags) em Comercial → Instagram. Nada é publicado: a administração aprova e a equipe posta.',
+    sozinho: ['Rascunhos nos dias e horário marcados (padrão: segunda, quarta e sexta, 7h)', 'Escrever legendas, roteiros e hashtags com os preços do site', 'Descrever a arte na marca (azul-marinho e dourado)', 'Marcar o que precisa da responsável técnica'],
     aprovacao: ['Publicar qualquer post, carrossel ou story', 'Usar foto real de cliente (só com termo de imagem)'],
     nunca: ['Publicar sem aprovação', 'Inventar resultado, antes e depois ou depoimento', 'Prometer resultado garantido', 'Responder comentários ou direct'],
   },
