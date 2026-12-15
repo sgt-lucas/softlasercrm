@@ -566,3 +566,22 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--rosa);bo
 .seg.wrap{flex-wrap:wrap;margin-bottom:10px}
 .filtros-box{background:var(--surface-2);border-radius:14px;padding:10px 12px}
 @media (max-width:700px){.menu-mais .menu-box{right:auto;left:0}.acoes{flex-wrap:wrap}}
+.subtabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin:-4px 0 14px;overflow-x:auto}
+.subtabs button{border:0;background:none;padding:8px 2px;color:var(--muted);font-weight:500;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;margin-bottom:-1px}
+.subtabs button.on{color:var(--fg);border-bottom-color:var(--beam);font-weight:600}
+/* Configurações: lista lateral por assunto + sanfonas */
+.cfg-lay{display:grid;grid-template-columns:210px minmax(0,1fr);gap:20px;align-items:start}
+.cfg-nav{display:flex;flex-direction:column;gap:2px;position:sticky;top:12px}
+.cfg-nav button{border:0;background:transparent;text-align:left;padding:8px 12px;border-radius:10px;cursor:pointer;color:var(--muted);font-weight:500;display:flex;justify-content:space-between;align-items:center}
+.cfg-nav button:hover{background:var(--surface-2);color:var(--fg)}
+.cfg-nav button.on{background:var(--accent-weak);color:var(--fg);font-weight:600}
+.cfg-nav .nav-g{padding:12px 12px 4px}
+details.acc{padding:0}
+details.acc>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:12px;padding:14px 18px}
+details.acc>summary::-webkit-details-marker{display:none}
+details.acc>summary::after{content:"▸";color:var(--muted);margin-left:auto;flex:none}
+details.acc[open]>summary::after{content:"▾"}
+details.acc>summary span{color:var(--muted);font-size:.85rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+details.acc>summary b{font-family:var(--f-display);font-size:1.05rem;white-space:nowrap}
+.acc-body{padding:0 18px 18px}
+@media (max-width:900px){.cfg-lay{grid-template-columns:1fr}.cfg-nav{position:static;flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:6px}.cfg-nav .nav-g{display:none}.cfg-nav button{white-space:nowrap;flex:none}details.acc>summary span{display:none}}
