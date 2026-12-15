@@ -67,6 +67,8 @@ import rotasCupons from './cupons.js';
 import rotasPromocoes from './promocoes.js';
 import { criarAgentes } from './agentes.js';
 import { aplicarCorrecoes } from './correcoes.js';
+import rotasRh, { migrarDadosEquipe } from './routes/rh.js';
+import rotasContab from './routes/contab.js';
 
 // Rotas da API que não exigem login.
 const PUBLICAS = ['/api/estado', '/api/configurar', '/api/entrar', '/api/sair', '/api/publico/', '/api/webhooks/', '/api/saude'];
@@ -85,6 +87,7 @@ export async function criarApp(cfg) {
 
   // Correções únicas do catálogo (preços, parcelas e nomes padronizados de 09/12/2026). Roda uma vez só.
   await aplicarCorrecoes(store).catch((e) => console.error('correção do catálogo', e?.message || e));
+  await migrarDadosEquipe(store).catch((e) => console.error('dados da equipe', e?.message || e));
 
   // Servidor na internet sem código de instalação definido: gera um e mostra no registro (log)
   // enquanto ninguém configurou o sistema. Assim só quem tem acesso ao painel da hospedagem cria a administração.
@@ -248,6 +251,8 @@ export async function criarApp(cfg) {
   await app.register(async (sub) => { await rotasAdmin(sub, ctx); await rotasMigracao(sub, ctx); });
   await app.register(async (sub) => rotasMissoes(sub, ctx));
   await app.register(async (sub) => rotasEquipe(sub, ctx));
+  await app.register(async (sub) => rotasRh(sub, ctx));
+  await app.register(async (sub) => rotasContab(sub, ctx));
   await app.register(async (sub) => rotasEmail(sub, ctx));
   await app.register(async (sub) => rotasMeta(sub, ctx));
   await app.register(async (sub) => rotasMpPoint(sub, ctx));
@@ -268,6 +273,10 @@ export async function criarApp(cfg) {
     const limparIA = () => ctx.agentes.limparRegistro().catch((e) => console.error('registro IA', e?.message || e));
     const t3 = setTimeout(limparIA, 60000); const t4 = setInterval(limparIA, 12 * 3600e3);
     app.addHook('onClose', async () => { clearTimeout(t3); clearInterval(t4); });
+    // Pacote do contador: confere de hora em hora se já é dia de enviar o mês anterior (se ligado).
+    const contab = () => ctx.rodadaContab().catch((e) => console.error('contabilidade', e?.message || e));
+    const t5 = setTimeout(contab, 90000); const t6 = setInterval(contab, 3600e3);
+    app.addHook('onClose', async () => { clearTimeout(t5); clearInterval(t6); });
   }
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.
