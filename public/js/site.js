@@ -120,8 +120,25 @@
   const nomeCurto = (n) => (String(n).includes(" · ") ? String(n).split(" · ")[0].trim() : null) || String(n).replace(/^\s*áreas\s+(femininas|masculinas)\s*-\s*/i, "").replace(/\s*\(\s*\d+\s*sess(ões|oes|ão|ao)\s*\)\s*$/i, "").replace(/\s*-\s*(masculino|feminino)\b/i, "").trim() || n;
   const ICONE_OK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4L19 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
+  // Se o servidor estiver trocando de versão (alguns segundos), tenta de novo sozinho antes de mostrar erro.
+  // 502/503 do proxy = o pedido nem chegou ao sistema, então repetir não duplica compra. Sem resposta nenhuma
+  // (rede caiu), só repete leituras (GET): um envio pode já ter chegado e não deve ser feito duas vezes.
+  const ESPERAS = [1000, 2000, 3000, 4000];
+  // Resposta do proxy da hospedagem (texto puro), não do sistema: o sistema sempre responde em JSON,
+  // e um 502 dele (ex.: "a Meta recusou") não pode ser repetido.
+  const doProxy = (r, metodo) => (r.status === 502 || r.status === 503 || (r.status === 504 && metodo === "GET")) && !/json/i.test(r.headers.get("content-type") || "");
   async function api(metodo, url, corpo) {
-    const r = await fetch(url, { method: metodo, headers: corpo ? { "Content-Type": "application/json" } : {}, body: corpo ? JSON.stringify(corpo) : undefined });
+    let r;
+    for (let i = 0; ; i++) {
+      try {
+        r = await fetch(url, { method: metodo, headers: corpo ? { "Content-Type": "application/json" } : {}, body: corpo ? JSON.stringify(corpo) : undefined });
+        if (doProxy(r, metodo) && i < ESPERAS.length) { await new Promise((ok) => setTimeout(ok, ESPERAS[i])); continue; }
+        break;
+      } catch (e) {
+        if (metodo === "GET" && i < ESPERAS.length) { await new Promise((ok) => setTimeout(ok, ESPERAS[i])); continue; }
+        throw new Error("A conexão oscilou. Seu carrinho continua salvo: tente de novo em alguns segundos.");
+      }
+    }
     let j = {};
     try { j = await r.json(); } catch { /* sem corpo */ }
     if (!r.ok) throw new Error(j.erro || "Não foi possível falar com o servidor. Tente de novo.");

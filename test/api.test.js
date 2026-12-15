@@ -325,6 +325,16 @@ test('saúde confere o banco', async () => {
   assert.equal(r.json().ok, true);
 });
 
+test('saúde responde 503 quando a cópia está desligando (atualização sem parada)', async () => {
+  app.encerrando = true;
+  try {
+    const r = await app.inject({ method: 'GET', url: '/api/saude' });
+    assert.equal(r.statusCode, 503);
+    assert.equal(r.json().ok, false);
+  } finally { app.encerrando = false; }
+  assert.equal((await app.inject({ method: 'GET', url: '/api/saude' })).statusCode, 200);
+});
+
 test('servidor na internet exige código de instalação no primeiro acesso', async () => {
   const outro = await criarApp(lerConfig({ databaseUrl: '', dataDir: 'memory://', logger: false, codigoInstalacao: 'codigo-secreto' }));
   try {

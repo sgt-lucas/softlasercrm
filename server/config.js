@@ -39,6 +39,8 @@ export function lerConfig(over = {}) {
       afinz: over.webhookAfinz ?? e.WEBHOOK_SECRET_AFINZ ?? '',
     },
     logger: over.logger ?? (e.LOG === 'debug' ? { level: 'debug' } : { level: 'warn' }),
+    // Ao receber SIGTERM (atualização), segue atendendo por este tempo antes de fechar (ms).
+    esperaDesligarMs: Number(over.esperaDesligarMs ?? e.ESPERA_DESLIGAR_MS ?? 5000),
     trustProxy: over.trustProxy ?? (e.TRUST_PROXY ? e.TRUST_PROXY === 'true' : !!e.RENDER),
     // Código exigido para criar a primeira conta de administração num servidor na internet
     // (sem ele, qualquer pessoa que achasse o endereço antes de você poderia virar administradora).
