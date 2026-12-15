@@ -143,7 +143,7 @@ function cardMinhaArea() {
   // Comissão parcial
   if (+m.comissao > 0 || m.perfilComissaoId) {
     const r = comissaoCalc(m, de, t); const pf = proximaFaixa(m, r.base);
-    blocos.push(`<div class="li"><div class="who"><b>Minha comissão até hoje: ${BRL(r.valor)}</b><small>${esc(r.pct)}% sobre ${BRL(r.base)} · ${esc(tipoBaseTxt(r.tipo, r.itens.length))}${pf ? ` · faltam ${BRL(pf.falta)} para subir para ${esc(pf.pct)}%` : ""}</small></div></div>`);
+    blocos.push(`<div class="li"><div class="who"><b>Minha comissão até hoje: ${BRL(r.valor)}</b><small>${r.porForma ? "média de " : ""}${esc(r.pct)}% sobre ${BRL(r.base)} · ${esc(tipoBaseTxt(r.tipo, r.itens.length))}${pf ? ` · faltam ${BRL(pf.falta)} para subir para ${esc(pf.pct)}%` : ""}</small></div></div>`);
   }
   // Comissões fechadas aguardando "de acordo"
   for (const c of (S._rhMinhas || []).filter((x) => !x.ciencia).slice(0, 2)) {
