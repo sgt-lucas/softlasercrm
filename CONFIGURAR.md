@@ -277,13 +277,17 @@ Formato novo (depois da troca):
 - **Banco**: continua no recurso Docker Compose de hoje, mas lendo `docker-compose.banco.yml` (só o Postgres,
   mesmo volume, nenhum dado copiado). "Connect To Predefined Network" ligado; deploy automático desligado.
 - **Sistema**: recurso novo "Dockerfile" do mesmo repositório (branch `main`), porta 3000, domínio
-  `https://www.softlaserbsb.com.br`, health check `/api/saude` (porta 3000), limite de memória 3 GB,
+  `https://www.softlaserbsb.com.br`, health check HTTP `GET` em host **`127.0.0.1`** (com "localhost" falha: o
+  wget do Alpine tenta IPv6), porta 3000, caminho `/api/saude`, intervalo 2 s, tempo limite 2 s, 3 tentativas,
+  início 10 s; limite de memória 3 GB,
   as mesmas variáveis do compose (`DATABASE_URL` apontando para `banco-<id do recurso do banco>`).
   Nada de porta publicada no servidor, nem nome fixo de contêiner (isso desliga a troca sem parada).
 
 Como fica cada atualização: o Coolify liga a versão nova ao lado da antiga, espera `/api/saude` responder,
 passa os visitantes para ela e só então manda a antiga desligar. A antiga responde 503 na saúde, continua
-atendendo por 5 s (`ESPERA_DESLIGAR_MS`), termina o que estava em andamento e fecha. O site e o sistema
+atendendo por 15 s (`ESPERA_DESLIGAR_MS`), termina o que estava em andamento e fecha. Nesse tempo o
+Docker a marca como "unhealthy" e o proxy (Traefik) para de mandar visitantes para ela **enquanto ela ainda está
+ligada** (se ela saísse antes, o proxy ainda mandaria alguns pedidos para um contêiner que já não existe). O site e o sistema
 tentam de novo sozinhos se pegarem o proxy no meio da troca (só quando o pedido nem chegou ao sistema).
 
 **Regra para mudanças no banco (obrigatória):** por alguns segundos as duas versões rodam juntas no mesmo
