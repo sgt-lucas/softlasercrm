@@ -331,6 +331,7 @@ test('saúde responde 503 quando a cópia está desligando (atualização sem pa
     const r = await app.inject({ method: 'GET', url: '/api/saude' });
     assert.equal(r.statusCode, 503);
     assert.equal(r.json().ok, false);
+    assert.equal((await app.inject({ method: 'GET', url: '/' })).headers.connection, 'close');
   } finally { app.encerrando = false; }
   assert.equal((await app.inject({ method: 'GET', url: '/api/saude' })).statusCode, 200);
 });

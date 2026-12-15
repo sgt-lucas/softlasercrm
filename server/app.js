@@ -128,6 +128,9 @@ export async function criarApp(cfg) {
   // Ligado quando a hospedagem pede para esta cópia desligar (versão nova assumindo):
   // a verificação de saúde passa a responder 503 para o proxy parar de mandar visitantes para cá.
   app.decorate('encerrando', false);
+  // Desligando: cada resposta fecha a ligação com o proxy, para ele não reaproveitar uma ligação
+  // com esta cópia no instante em que ela fecha (o próximo visitante já abre ligação com a nova).
+  app.addHook('onSend', async (req, reply, payload) => { if (app.encerrando) reply.header('Connection', 'close'); return payload; });
 
   // IP real de quem acessa (usado no limite de tentativas e no histórico): o proxy da hospedagem
   // (Traefik do Coolify) acrescenta o IP da conexão no FIM do X-Forwarded-For, e só esse último valor
