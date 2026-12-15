@@ -545,3 +545,24 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--rosa);bo
 .vivo-feed time{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .vivo-nota{font-size:.8rem;margin:14px 0 0;color:var(--muted)}
 .card-head:has(.vivo-chk){flex-wrap:wrap;justify-content:flex-start}
+
+/* ---- Reorganização das telas (leva 1): ações em "⋯", bloco "Precisa de você agora", filtros recolhidos ---- */
+.menu-mais{position:relative;display:inline-block}
+.menu-mais>summary{list-style:none;cursor:pointer;user-select:none}
+.menu-mais>summary::-webkit-details-marker{display:none}
+.menu-mais .menu-box{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:210px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column}
+.menu-mais .menu-box button{border:0;background:transparent;text-align:left;padding:9px 12px;border-radius:9px;cursor:pointer;font-weight:500;white-space:nowrap;display:flex;gap:8px;align-items:center;justify-content:space-between}
+.menu-mais .menu-box button:hover,.menu-mais .menu-box button:focus-visible{background:var(--surface-2)}
+.acoes{flex-wrap:nowrap;gap:6px;justify-content:flex-end}
+.mm-vazio{display:inline-block;width:34px}
+.agora{margin-bottom:16px;border-left:4px solid var(--beam)}
+.agora .li .who small{white-space:normal}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
+.dot.bad{background:var(--bad)}.dot.warn{background:#D69A2B}
+.cnt{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--beam);color:#fff;font-size:.75rem;font-weight:700;vertical-align:middle;font-family:var(--f-body)}
+.more{display:flex;gap:8px;justify-content:center;padding-top:8px;border-top:1px solid var(--line);flex-wrap:wrap}
+.chip-aviso{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--bad-weak);color:var(--bad);border-radius:99px;padding:6px 8px 6px 14px;width:max-content;max-width:100%;margin-bottom:12px;font-size:.88rem}
+.chip-aviso .btn{background:var(--surface)}
+.seg.wrap{flex-wrap:wrap;margin-bottom:10px}
+.filtros-box{background:var(--surface-2);border-radius:14px;padding:10px 12px}
+@media (max-width:700px){.menu-mais .menu-box{right:auto;left:0}.acoes{flex-wrap:wrap}}
