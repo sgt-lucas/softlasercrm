@@ -546,6 +546,50 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--rosa);bo
 .vivo-nota{font-size:.8rem;margin:14px 0 0;color:var(--muted)}
 .card-head:has(.vivo-chk){flex-wrap:wrap;justify-content:flex-start}
 
+/* ---- Reorganização das telas (leva 1): ações em "⋯", bloco "Precisa de você agora", filtros recolhidos ---- */
+.menu-mais{position:relative;display:inline-block}
+.menu-mais>summary{list-style:none;cursor:pointer;user-select:none}
+.menu-mais>summary::-webkit-details-marker{display:none}
+.menu-mais .menu-box{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:210px;background:var(--surface);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column}
+.menu-mais .menu-box button{border:0;background:transparent;text-align:left;padding:9px 12px;border-radius:9px;cursor:pointer;font-weight:500;white-space:nowrap;display:flex;gap:8px;align-items:center;justify-content:space-between}
+.menu-mais .menu-box button:hover,.menu-mais .menu-box button:focus-visible{background:var(--surface-2)}
+.acoes{flex-wrap:nowrap;gap:6px;justify-content:flex-end}
+.mm-vazio{display:inline-block;width:34px}
+.agora{margin-bottom:16px;border-left:4px solid var(--beam)}
+.agora .li .who small{white-space:normal}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--muted);flex:none}
+.dot.bad{background:var(--bad)}.dot.warn{background:#D69A2B}
+.cnt{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--beam);color:#fff;font-size:.75rem;font-weight:700;vertical-align:middle;font-family:var(--f-body)}
+.more{display:flex;gap:8px;justify-content:center;padding-top:8px;border-top:1px solid var(--line);flex-wrap:wrap}
+.chip-aviso{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--bad-weak);color:var(--bad);border-radius:99px;padding:6px 8px 6px 14px;width:max-content;max-width:100%;margin-bottom:12px;font-size:.88rem}
+.chip-aviso .btn{background:var(--surface)}
+.seg.wrap{flex-wrap:wrap;margin-bottom:10px}
+.filtros-box{background:var(--surface-2);border-radius:14px;padding:10px 12px}
+@media (max-width:700px){.menu-mais .menu-box{right:auto;left:0}.acoes{flex-wrap:wrap}}
+.subtabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin:-4px 0 14px;overflow-x:auto}
+.subtabs button{border:0;background:none;padding:8px 2px;color:var(--muted);font-weight:500;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;margin-bottom:-1px}
+.subtabs button.on{color:var(--fg);border-bottom-color:var(--beam);font-weight:600}
+/* Configurações: lista lateral por assunto + sanfonas */
+.cfg-lay{display:grid;grid-template-columns:210px minmax(0,1fr);gap:20px;align-items:start}
+.cfg-nav{display:flex;flex-direction:column;gap:2px;position:sticky;top:12px}
+.cfg-nav button{border:0;background:transparent;text-align:left;padding:8px 12px;border-radius:10px;cursor:pointer;color:var(--muted);font-weight:500;display:flex;justify-content:space-between;align-items:center}
+.cfg-nav button:hover{background:var(--surface-2);color:var(--fg)}
+.cfg-nav button.on{background:var(--accent-weak);color:var(--fg);font-weight:600}
+.cfg-nav .nav-g{padding:12px 12px 4px}
+details.acc{padding:0}
+details.acc>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;gap:12px;padding:14px 18px}
+details.acc>summary::-webkit-details-marker{display:none}
+details.acc>summary::after{content:"▸";color:var(--muted);margin-left:auto;flex:none}
+details.acc[open]>summary::after{content:"▾"}
+details.acc>summary span{color:var(--muted);font-size:.85rem;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+details.acc>summary b{font-family:var(--f-display);font-size:1.05rem;white-space:nowrap}
+.acc-body{padding:0 18px 18px}
+@media (max-width:900px){.cfg-lay{grid-template-columns:1fr}.cfg-nav{position:static;flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:6px}.cfg-nav .nav-g{display:none}.cfg-nav button{white-space:nowrap;flex:none}details.acc>summary span{display:none}}
+.faixa-alertas{margin:4px 0 12px}.faixa-alertas .notes{display:flex;flex-direction:column;gap:6px}
+/* Celular: indicadores em 2 colunas para o "Precisa de você agora" aparecer na primeira tela */
+@media (max-width:700px){.kpis{grid-template-columns:1fr 1fr!important;gap:8px}.kpi{padding:10px 12px}.kpi b{font-size:1.1rem}.kpi small{font-size:.72rem}.agora .li{flex-wrap:wrap}}
+.agora .li .who b{white-space:normal;overflow:visible}
+@media (max-width:700px){.agora .card-head span{display:none}}
 /* Vender mais (crescer.js): oferta no atendimento e e-mails para as clientes */
 .oferta-box{border:1px solid var(--line,#e6dcd6);border-left:4px solid var(--warn,#c98a1b);border-radius:10px;padding:12px 14px;margin:8px 0 12px;background:var(--surface)}
 .oferta-tit{display:flex;flex-direction:column;gap:2px;margin-bottom:6px}
