@@ -585,3 +585,8 @@ details.acc>summary span{color:var(--muted);font-size:.85rem;min-width:0;overflo
 details.acc>summary b{font-family:var(--f-display);font-size:1.05rem;white-space:nowrap}
 .acc-body{padding:0 18px 18px}
 @media (max-width:900px){.cfg-lay{grid-template-columns:1fr}.cfg-nav{position:static;flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:6px}.cfg-nav .nav-g{display:none}.cfg-nav button{white-space:nowrap;flex:none}details.acc>summary span{display:none}}
+.faixa-alertas{margin:4px 0 12px}.faixa-alertas .notes{display:flex;flex-direction:column;gap:6px}
+/* Celular: indicadores em 2 colunas para o "Precisa de você agora" aparecer na primeira tela */
+@media (max-width:700px){.kpis{grid-template-columns:1fr 1fr!important;gap:8px}.kpi{padding:10px 12px}.kpi b{font-size:1.1rem}.kpi small{font-size:.72rem}.agora .li{flex-wrap:wrap}}
+.agora .li .who b{white-space:normal;overflow:visible}
+@media (max-width:700px){.agora .card-head span{display:none}}
