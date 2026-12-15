@@ -65,6 +65,9 @@ import rotasConversas from './routes/conversas.js';
 import rotasAgentes from './routes/agentes.js';
 import rotasCupons from './cupons.js';
 import rotasPromocoes from './promocoes.js';
+import rotasVales from './vales.js';
+import rotasRegua from './regua.js';
+import rotasAnuncios from './anuncios.js';
 import { criarAgentes } from './agentes.js';
 import { aplicarCorrecoes } from './correcoes.js';
 import rotasRh, { migrarDadosEquipe } from './routes/rh.js';
@@ -240,6 +243,7 @@ export async function criarApp(cfg) {
   await app.register(async (sub) => rotasInadimplencia(sub, ctx));
   await app.register(async (sub) => rotasCupons(sub, ctx));
   await app.register(async (sub) => rotasPromocoes(sub, ctx));
+  await app.register(async (sub) => rotasVales(sub, ctx));
   await app.register(async (sub) => rotasSite(sub, ctx));
   await app.register(async (sub) => rotasMetricas(sub, ctx));
   app.decorate('rodadaPedidosSite', () => ctx.site.rodada());
@@ -254,6 +258,8 @@ export async function criarApp(cfg) {
   await app.register(async (sub) => rotasRh(sub, ctx));
   await app.register(async (sub) => rotasContab(sub, ctx));
   await app.register(async (sub) => rotasEmail(sub, ctx));
+  await app.register(async (sub) => rotasRegua(sub, ctx));
+  await app.register(async (sub) => rotasAnuncios(sub, ctx));
   await app.register(async (sub) => rotasMeta(sub, ctx));
   await app.register(async (sub) => rotasMpPoint(sub, ctx));
   ctx.agentes = criarAgentes(ctx);

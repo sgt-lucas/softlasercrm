@@ -22,11 +22,11 @@ const PAGINAS = {
   '/cookies': { titulo: (n) => `Política de cookies · ${n}`, desc: 'Quais cookies o site usa e como mudar as suas preferências.' },
 };
 // Áreas que não devem aparecer no Google (recebem o cabeçalho X-Robots-Tag: noindex).
-export const NAO_INDEXAR = ['/sistema', '/entrar', '/assinar/', '/resumo/', '/pedido/', '/api/'];
+export const NAO_INDEXAR = ['/sistema', '/entrar', '/assinar/', '/resumo/', '/pedido/', '/vale/', '/c/', '/api/'];
 // Destas, o robots.txt bloqueia só a API e os links com código (o Google precisa abrir /sistema e /entrar
 // para ler o "noindex"; se o robots.txt bloquear, ele pode listar o endereço sem descrição).
 for (const [k, v] of Object.entries(PAGINAS_CONTEUDO)) PAGINAS[k] = v;
-const BLOQUEAR_ROBOS = ['/api/', '/assinar/', '/resumo/', '/pedido/'];
+const BLOQUEAR_ROBOS = ['/api/', '/assinar/', '/resumo/', '/pedido/', '/vale/', '/c/'];
 const DIAS_LD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DIAS_PT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const BRL = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });

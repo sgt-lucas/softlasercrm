@@ -284,6 +284,13 @@
       </div>
     </div></section>
 
+    ${C.vale ? `<section class="bloco presente" id="presente"><div class="secao"><div class="presente-caixa">
+      <div class="presente-texto"><span class="sobre-titulo">Vale-presente</span><h2>${esc(C.vale.titulo)}</h2><p>${esc(C.vale.texto)}</p>
+        <ul class="presente-lista"><li>Você escolhe o valor e escreve uma mensagem</li><li>O vale chega no seu e-mail na hora, pronto para imprimir ou mandar pelo WhatsApp</li><li>${C.vale.validadeMeses ? `Vale por ${C.vale.validadeMeses} meses` : "Sem prazo para usar"}, em qualquer área ou pacote</li></ul></div>
+      <div class="presente-valores">${C.vale.valores.map((v) => `<button type="button" class="presente-valor" data-vale="${v}"><small>Vale</small>${BRL(v)}</button>`).join("")}
+        ${C.vale.livre ? `<button type="button" class="presente-valor outro" data-vale=""><small>Outro valor</small>de ${BRL(C.vale.minimo)} a ${BRL(C.vale.maximo)}</button>` : ""}</div>
+    </div></div></section>` : ""}
+
     <section class="bloco" id="como"><div class="secao"><div class="passos-cli">
       <h2>Do primeiro “oi” à última sessão</h2>
       <div><h3>Escolha</h3><p>Monte o carrinho com o pacote ou as áreas que deseja e veja o valor na hora.</p></div>
@@ -409,6 +416,7 @@
     window.desenharManequim = filtrarTudo;
     LISTAS.forEach(([grade, , busca, mais]) => { $(busca)?.addEventListener("input", filtrarTudo); $(`${mais} button`)?.addEventListener("click", () => { abertas.add(grade); filtrarTudo(); }); });
     document.querySelector("[data-so-promo]")?.toggleAttribute("hidden", !document.getElementById("promocoes"));
+    document.querySelector("[data-so-vale]")?.toggleAttribute("hidden", !document.getElementById("presente"));
     filtrarTudo();
     marcarBotoes();
     if (online()) clienteEntrar();
@@ -742,7 +750,12 @@
       const zapPago = zapLink(`Olá! Sou ${p.nome} e acabei de comprar pelo site: ${p.itens.map((x) => x.nome).join(" + ")}. Gostaria de agendar minha primeira sessão.`);
       const itens = `<div class="resumo">${p.itens.map((x) => `<div><span>${esc(x.nome)}</span><b>${BRL(x.valor)}</b></div>`).join("")}${p.cupom ? `<div><span>Cupom ${esc(p.cupom)}</span><b>− ${BRL(p.desconto)}</b></div>` : ""}<div class="t"><span>Total</span><span>${BRL(p.total)}</span></div></div>`;
       let html;
-      if (p.status === "pago") {
+      if (p.status === "pago" && p.tipo === "vale") {
+        html = `<div class="icone-status ok">${ICONE_OK.replace("<svg", '<svg width="34" height="34"')}</div><h1>Vale-presente pronto, ${esc(p.nome)}!</h1>
+          ${p.vale?.codigo ? `<div class="msg ok">Código do vale para <b>${esc(p.vale.para)}</b>: <b class="codigo-vale">${esc(p.vale.codigo)}</b>${p.vale.validade ? `<br>Válido até ${esc(p.vale.validade.split("-").reverse().join("/"))}` : ""}</div>` : ""}
+          ${itens}<p class="parcela">Mandamos o vale para o seu e-mail. Você pode imprimir ou enviar o link para quem vai ganhar. Para usar, a pessoa fala com a clínica e informa o código.</p>
+          <div class="acoes-janela">${p.vale?.link ? `<a class="btn dourado" href="${esc(p.vale.link)}" target="_blank" rel="noopener">Ver e imprimir o vale</a>` : ""}<a class="btn" href="/">Voltar ao site</a></div>`;
+      } else if (p.status === "pago") {
         html = `<div class="icone-status ok">${ICONE_OK.replace("<svg", '<svg width="34" height="34"')}</div><h1>Pagamento aprovado, ${esc(p.nome)}!</h1>
           ${p.horario ? `<div class="msg ok">Sua sessão está confirmada para <b>${esc(fmtData(p.horario.data))}, às ${esc(p.horario.hora)}</b>${p.horario.profissional ? ` com ${esc(p.horario.profissional)}` : ""}.</div>` : p.semHorario ? `<div class="msg alerta">O horário escolhido foi liberado porque o pagamento demorou. A equipe vai falar com você pelo WhatsApp para marcar outro.</div>` : online() ? `<div class="msg info">Agora é só marcar sua primeira sessão em <a href="/#cliente">Já sou cliente</a>, com seu CPF e data de nascimento.</div>` : `<div class="msg info">Agora é só agendar a sua primeira sessão com a nossa equipe pelo WhatsApp.</div>`}
           ${itens}<p class="parcela">Chegue 10 minutos antes, com a área depilada 1 dia antes. O comprovante do pagamento foi enviado para o seu e-mail.</p>
@@ -763,6 +776,70 @@
     };
     main.innerHTML = `<div class="carregando">Conferindo o pagamento…</div>`;
     mostrar();
+  }
+
+  // ---------- Vale-presente: compra pelo site ----------
+  // Uma janela só: valor, para quem, mensagem e os dados de quem compra. O valor é conferido no servidor.
+  function comprarVale(valorPre) {
+    const V = C.vale; if (!V) return;
+    const d = (() => { try { return JSON.parse(sessionStorage.getItem("sl_dados") || "{}"); } catch { return {}; } })();
+    abrirJanela("Vale-presente"); passos(1, 1); passoVivo("vale");
+    medir("InitiateCheckout", { currency: "BRL", value: +valorPre || V.valores[0] || V.minimo, content_name: "Vale-presente" });
+    $("#janelaCorpo").innerHTML = `
+      <form class="form" id="fVale" novalidate>
+        <fieldset class="campo"><legend>Valor do vale</legend><div class="chips" role="group" aria-label="Valor do vale">${V.valores.map((v) => `<button type="button" data-vvalor="${v}" aria-pressed="${+valorPre === v}">${BRL(v)}</button>`).join("")}${V.livre ? `<button type="button" data-vvalor="" aria-pressed="${!valorPre || !V.valores.includes(+valorPre)}">Outro valor</button>` : ""}</div>
+          ${V.livre ? `<div class="campo" id="vOutro" ${valorPre && V.valores.includes(+valorPre) ? "hidden" : ""}><label for="vValor">Valor em reais (de ${V.minimo} a ${V.maximo})</label><input id="vValor" type="number" inputmode="numeric" min="${V.minimo}" max="${V.maximo}" step="1" value="${valorPre && !V.valores.includes(+valorPre) ? esc(valorPre) : ""}"></div>` : ""}</fieldset>
+        <div class="duas">
+          <div class="campo"><label for="vPara">Para quem é o presente</label><input id="vPara" name="para" maxlength="100" required placeholder="Nome de quem vai ganhar"></div>
+          <div class="campo"><label for="vMsg">Mensagem (opcional)</label><input id="vMsg" name="mensagem" maxlength="300" placeholder="Ex.: Feliz Natal! Você merece."></div>
+        </div>
+        <h3 class="sub-form">Seus dados (de quem compra)</h3>
+        <div class="campo"><label for="vNome">Nome completo</label><input id="vNome" name="nome" autocomplete="name" required value="${esc(d.nome || "")}"></div>
+        <div class="duas">
+          <div class="campo"><label for="vTel">WhatsApp com DDD</label><input id="vTel" name="tel" type="tel" inputmode="tel" autocomplete="tel" required value="${esc(d.tel || "")}"></div>
+          <div class="campo"><label for="vEmail">E-mail (o vale chega nele)</label><input id="vEmail" name="email" type="email" autocomplete="email" required value="${esc(d.email || "")}"></div>
+        </div>
+        <div class="duas">
+          <div class="campo"><label for="vCpf">CPF</label><input id="vCpf" name="cpf" inputmode="numeric" placeholder="000.000.000-00" required value="${esc(d.cpf || "")}"></div>
+          <div class="campo"><label for="vNasc">Data de nascimento</label><input id="vNasc" name="nasc" type="date" autocomplete="bday" required value="${esc(d.nasc || "")}"></div>
+        </div>
+        <label class="chk"><input type="checkbox" name="aceite"> <span>Li e aceito os <a href="/termos#vale" target="_blank">termos de uso e compra</a> (inclusive as regras do vale-presente) e a <a href="/privacidade" target="_blank">política de privacidade</a>.</span></label>
+        <label class="chk"><input type="checkbox" name="marketing"> <span>Quero receber novidades e promoções da clínica por WhatsApp e e-mail (opcional).</span></label>
+        <p class="parcela">${V.validadeMeses ? `O vale vale por ${V.validadeMeses} meses a partir da compra.` : "O vale não tem prazo para ser usado."} Ele vira crédito no cadastro de quem ganhou e não é trocado por dinheiro. Você pode desistir em até 7 dias, com devolução integral, se ele ainda não tiver sido usado.</p>
+        <div id="eVale" class="msg erro" role="alert" hidden></div>
+        <div class="acoes-janela"><button type="button" class="btn" id="vCancelar">Cancelar</button><button class="btn dourado" id="vPagar">Ir para o pagamento</button></div>
+        <p class="parcela" style="text-align:center">Na próxima tela você paga com Pix ou cartão, em ambiente seguro.</p>
+      </form>`;
+    let valor = +valorPre || 0;
+    mascaraCpf($("#vCpf")); mascaraTel($("#vTel"));
+    $("#fVale").querySelectorAll("[data-vvalor]").forEach((b) => b.addEventListener("click", () => {
+      $("#fVale").querySelectorAll("[data-vvalor]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      valor = +b.dataset.vvalor || 0; const o = $("#vOutro"); if (o) { o.hidden = !!valor; if (!valor) $("#vValor").focus(); }
+    }));
+    $("#vCancelar").onclick = fecharJanela;
+    $("#fVale").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target));
+      const erro = (t) => { const el = $("#eVale"); el.textContent = t; el.hidden = false; el.scrollIntoView({ block: "nearest" }); };
+      const v = valor || +($("#vValor")?.value || 0);
+      if (!v) return erro("Escolha o valor do vale.");
+      if (!valor && (v < V.minimo || v > V.maximo || !Number.isInteger(v))) return erro(`Digite um valor inteiro entre ${V.minimo} e ${V.maximo} reais.`);
+      if (!String(f.para || "").trim()) return erro("Informe para quem é o presente.");
+      if (String(f.nome).trim().split(/\s+/).length < 2) return erro("Informe o seu nome completo.");
+      if (soDig(f.tel).length < 10) return erro("Informe o WhatsApp com DDD.");
+      if (!/^\S+@\S+\.\S+$/.test(f.email)) return erro("Informe um e-mail válido: o vale é enviado para ele.");
+      if (!cpfOk(f.cpf)) return erro("Confira o CPF.");
+      if (!f.nasc) return erro("Informe a data de nascimento.");
+      if (idade(f.nasc) < C.legal.idadeMinima) return erro(`A compra pelo site é só para maiores de ${C.legal.idadeMinima} anos.`);
+      if (!f.aceite) return erro("Marque que aceita os termos para continuar.");
+      try { sessionStorage.setItem("sl_dados", JSON.stringify({ nome: f.nome, tel: f.tel, email: f.email, cpf: f.cpf, nasc: f.nasc })); } catch { /* ignore */ }
+      const b = $("#vPagar"); b.disabled = true; b.textContent = "Abrindo o pagamento…";
+      try {
+        const r = await api("POST", "/api/publico/site/vale", { valor: v, para: f.para, mensagem: f.mensagem, nome: f.nome, tel: f.tel, email: f.email, cpf: f.cpf, nasc: f.nasc, aceite: true, marketing: !!f.marketing, utm: lerUtm() });
+        location.href = r.url;
+      } catch (err) { erro(err.message); b.disabled = false; b.textContent = "Ir para o pagamento"; }
+    };
+    setTimeout(() => ($("#fVale [aria-pressed=true]") || $("#vPara")).focus(), 30);
   }
 
   // ---------- Páginas legais: termos, privacidade, cancelamento e cookies ----------
@@ -798,9 +875,10 @@
       <h2>7. Agendamento, remarcação e faltas</h2><p>${online() ? `O horário escolhido na compra fica reservado por ${C.reservaMinutos} minutos e é confirmado quando o pagamento é aprovado. As demais sessões são marcadas pelo site, em “Já sou cliente”, ou com a equipe.` : `As sessões são agendadas com a equipe pelo WhatsApp ou telefone, conforme a disponibilidade da agenda.`} É preciso respeitar o intervalo indicado entre sessões. Para remarcar sem perder a sessão, avise com pelo menos ${L.remarcarHoras} horas de antecedência por ${contato}. Há tolerância de atraso de 15 minutos; depois disso, a sessão só é realizada se a clínica conseguir encaixe no mesmo dia.${L.faltaContaSessao ? " A falta sem aviso conta como sessão realizada do pacote, salvo motivo de força maior comprovado." : ""}</p>
       <h2>8. Cancelamento e reembolso</h2><p>Você pode desistir da compra em até 7 dias, com devolução integral, e cancelar o pacote depois disso, recebendo o valor das sessões não realizadas. As regras completas estão na <a href="/cancelamento">política de cancelamento e reembolso</a>.</p>
       <h2>9. Validade</h2><p>${L.validadeMeses ? `As sessões de pacote devem ser usadas em até ${L.validadeMeses} meses a partir da compra, salvo outro prazo indicado no pedido. Antes de vencer, avisamos você.` : "As sessões compradas não têm prazo de validade."}</p>
-      <h2>10. Privacidade</h2><p>Seus dados são tratados conforme a <a href="/privacidade">política de privacidade</a> e a Lei Geral de Proteção de Dados (Lei 13.709/2018).</p>
-      <h2>11. Lei aplicável e foro</h2><p>Valem as leis brasileiras, em especial o Código de Defesa do Consumidor. Qualquer questão pode ser levada ao foro da cidade onde você mora. Antes disso, fale com a gente: a maioria dos problemas se resolve rápido.</p>
-      <h2>12. Contato</h2><p>Dúvidas e pedidos: ${contato}.</p>
+      <h2 id="vale">10. Vale-presente</h2><p>O vale-presente é um crédito no valor pago, para ser usado em sessões ou pacotes da clínica pela pessoa indicada ou por quem receber o código. ${C.vale?.validadeMeses ? `Ele vale por ${C.vale.validadeMeses} meses a partir da compra` : "O prazo de uso fica escrito no próprio vale"}. Para usar, a pessoa informa o código à clínica e o valor vira crédito no cadastro dela, descontado nas compras. O vale não é trocado por dinheiro e pode ser usado uma vez (se a compra for menor, o restante fica como crédito no cadastro até a validade). Quem comprou pode desistir em até 7 dias, com devolução integral, se o vale ainda não tiver sido usado. Guarde o código: quem tiver o código pode usar o vale.</p>
+      <h2>11. Privacidade</h2><p>Seus dados são tratados conforme a <a href="/privacidade">política de privacidade</a> e a Lei Geral de Proteção de Dados (Lei 13.709/2018).</p>
+      <h2>12. Lei aplicável e foro</h2><p>Valem as leis brasileiras, em especial o Código de Defesa do Consumidor. Qualquer questão pode ser levada ao foro da cidade onde você mora. Antes disso, fale com a gente: a maioria dos problemas se resolve rápido.</p>
+      <h2>13. Contato</h2><p>Dúvidas e pedidos: ${contato}.</p>
       ${versao}${voltar}</article>`;
   }
 
@@ -1038,6 +1116,7 @@
     if (t.closest("[data-fechar]")) { fecharGaveta(); return; }
     if (t.closest("#abrirCarrinho")) { abrirGaveta(); return; }
     if (t.closest("#finalizar")) { iniciarCompra(); return; }
+    const vl = t.closest("[data-vale]"); if (vl) { comprarVale(vl.dataset.vale); return; }
     if (t.closest("#tirarCupom")) { cupom = null; cupomErro = ""; desenharGaveta(); return; }
     if (t.closest("[data-voltar-carrinho]")) { fecharJanela(); abrirGaveta(); return; }
     if (t.closest("#fecharJanela")) { fecharJanela(); return; }
