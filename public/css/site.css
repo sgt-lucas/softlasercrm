@@ -391,3 +391,24 @@ h1,h2,h3{overflow-wrap:break-word;hyphens:auto}
 .mapa-abrir{font:inherit;font-weight:600;border:0;border-radius:999px;padding:14px 24px;background:var(--navy);color:#fff;cursor:pointer}
 .mapa-nota{font-size:.85rem;color:var(--muted);margin:0}
 .mapa-botoes{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
+
+/* Vale-presente (dez/2026): faixa nude com os valores em botões grandes. */
+.presente-caixa{background:var(--nude);border-radius:36px;padding:48px;display:grid;grid-template-columns:1.1fr 1fr;gap:40px;align-items:center}
+.presente-texto .sobre-titulo{display:inline-block;font-size:.78rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--gold-text);margin-bottom:10px}
+.presente-texto h2{font-size:clamp(1.8rem,3vw,2.4rem);margin-bottom:12px}
+.presente-texto p{color:#4B4F63}
+.presente-lista{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:8px}
+.presente-lista li{padding-left:26px;position:relative;font-size:.95rem}
+.presente-lista li::before{content:"";position:absolute;left:0;top:.55em;width:12px;height:12px;border-radius:50%;background:var(--rosa)}
+.presente-valores{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.presente-valor{font:inherit;font-family:var(--f-display);font-weight:800;font-size:1.5rem;color:var(--navy);background:#fff;border:2px solid transparent;border-radius:20px;padding:18px 16px;cursor:pointer;text-align:left;transition:border-color .15s,transform .15s}
+.presente-valor small{display:block;font-family:var(--f-body);font-weight:600;font-size:.78rem;color:var(--muted);letter-spacing:.02em}
+.presente-valor.outro{font-size:1rem;grid-column:1/-1}
+.presente-valor:hover{border-color:var(--navy);transform:translateY(-1px)}
+.presente-valor:focus-visible{outline:3px solid var(--rosa);outline-offset:3px}
+.sub-form{font-size:1rem;margin:6px 0 0}
+fieldset.campo{border:0;padding:0;margin:0}
+fieldset.campo legend{font-weight:600;margin-bottom:8px}
+.codigo-vale{font-family:ui-monospace,Consolas,monospace;font-size:1.3rem;letter-spacing:.1em}
+@media (max-width:860px){.presente-caixa{grid-template-columns:1fr;padding:36px 24px;gap:24px;border-radius:28px}}
+@media (prefers-reduced-motion:reduce){.presente-valor{transition:none}.presente-valor:hover{transform:none}}
