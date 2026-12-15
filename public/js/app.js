@@ -2642,7 +2642,7 @@ const XA=window.SLAgentes?window.SLAgentes({S,A,esc,opt,fld,toast,render,openMod
 V.conversas=()=>XC?XC.viewConversas():"";
 /* Equipe (RH) e Contabilidade (public/js/rh.js e public/js/contab.js). */
 const XR=window.SLRH?window.SLRH({S,A,esc,opt,fld,toast,render,openModal,closeModal,today,addDays,fmtDate,BRL,pode,papelReal,euMembro,save,patch,del,prof,funcaoOf,FUNCOES,comissaoCalc,tipoBaseTxt,monthName,mesAtual,intervalos,blqDoDia,toMin,vendasDe,sumV,valorSessao,durOf}):null;
-const XK=window.SLContab?window.SLContab({S,A,esc,opt,fld,toast,render,openModal,closeModal,today,addDays,fmtDate,BRL,papelReal,save,monthName,mesAtual,sumV,saldoConta,contas,recebido,area,FORMAS}):null;
+const XK=window.SLContab?window.SLContab({S,A,esc,opt,fld,toast,render,openModal,closeModal,today,addDays,fmtDate,BRL,papelReal,save,monthName,mesAtual,sumV,saldoConta,contas,recebido,area,FORMAS,folhaDoMes:XR?XR.folhaDoMes:null}):null;
 V.equipe=()=>XR?XR.viewEquipe():"";
 /* ---------- confirmações, lista de espera e busca rápida ---------- */
 const PERIODOS=[["m","Manhã"],["t","Tarde"],["n","Noite"]];
