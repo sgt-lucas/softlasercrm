@@ -7,9 +7,9 @@
    Também: comprovante anexado em cada despesa. Carregado antes de app.js; o app chama window.SLContab(ctx). */
 "use strict";
 window.SLContab = function (X) {
-const { S, A, esc, opt, fld, toast, render, openModal, closeModal, today, addDays, fmtDate, BRL, papelReal, save, monthName, mesAtual, sumV, saldoConta, contas, recebido, area, FORMAS } = X;
+const { S, A, esc, opt, fld, toast, render, openModal, closeModal, today, addDays, fmtDate, BRL, papelReal, save, monthName, mesAtual, sumV, saldoConta, contas, recebido, area, FORMAS, folhaDoMes } = X;
 const api = (m, u, b) => SL.api(m, u, b);
-const PADRAO = { aliquota: 6, taxas: { pix: 0.99, debito: 1.99, credito: 4.98, creditoParcelado: 9.5, boleto: 3.49, recorrente: 4.98, dinheiro: 0 }, insumos: [], manutencaoMensal: 0, minutosMes: 0, comissaoVendaPct: null, comissaoAplicPct: null, orcamento: {}, categoriasFixas: ["Aluguel", "Condomínio e IPTU", "Energia", "Internet e telefone", "Salários", "Contabilidade", "Sistemas"], emailContador: "", envioAutomatico: false, diaEnvio: 5 };
+const PADRAO = { aliquota: 6, aliquotaModo: "auto", rbt12Manual: null, taxas: { pix: 0.99, debito: 1.99, credito: 4.98, creditoParcelado: 9.5, boleto: 3.49, recorrente: 4.98, dinheiro: 0 }, insumos: [], manutencaoMensal: 0, minutosMes: 0, comissaoVendaPct: null, comissaoAplicPct: null, orcamento: {}, categoriasFixas: ["Aluguel", "Condomínio e IPTU", "Energia", "Internet e telefone", "Salários", "Contabilidade", "Sistemas"], emailContador: "", envioAutomatico: false, diaEnvio: 5 };
 const cfg = () => { const c = (S.contabCfg || []).find((x) => x.id === "geral") || {}; return { ...PADRAO, ...c, taxas: { ...PADRAO.taxas, ...(c.taxas || {}) } }; };
 const salvarCfg = async (mud) => { const c = { ...cfg(), ...mud }; delete c.id; return save("contabConfig", "geral", c); };
 const pct = (a, b) => (b ? Math.round((a / b) * 1000) / 10 : 0);
@@ -19,6 +19,21 @@ const mesAnt = (m) => { const [a, n] = m.split("-").map(Number); return n === 1 
 const nomeMes = (m) => `${monthName(m)} de ${m.slice(0, 4)}`;
 const membrosFn = (f) => (S.config.profissionais || []).filter((p) => p.ativo !== false && (p.funcao || "aplicadora") === f && +p.comissao > 0);
 const media = (l) => (l.length ? l.reduce((s, x) => s + x, 0) / l.length : 0);
+
+/* ---------- imposto do Simples Nacional (Anexo III) ---------- */
+// Faturamento dos 12 meses anteriores ao mês (RBT12): o informado pelo contador ou o recebido registrado no sistema.
+const recebidoNoMes = (m) => sumV(S.pags.filter((p) => recebido(p) && (p.pagoEm || "").startsWith(m)));
+function imposto(mes = mesAtual()) {
+  const c = cfg(); const F = window.SLFolha;
+  const ant = []; let m = mes; for (let i = 0; i < 12; i++) { m = mesAnt(m); ant.unshift(recebidoNoMes(m)); }
+  const manual = +c.rbt12Manual > 0;
+  const rbt12 = manual ? +c.rbt12Manual : (F ? F.rbt12De(ant) : ant.reduce((s, x) => s + x, 0));
+  const sn = F ? F.simples(rbt12) : { faixa: 1, nominal: 6, efetiva: 6, deduzir: 0 };
+  const fixa = c.aliquotaModo === "fixa";
+  return { rbt12, manual, ...sn, aliquota: fixa ? +c.aliquota || 0 : sn.efetiva, fixa, mesesComDados: ant.filter((x) => x > 0).length };
+}
+const aliq = () => imposto().aliquota;
+const vencDas = (m) => { const [a, n] = m.split("-").map(Number); const d = new Date(Date.UTC(n === 12 ? a + 1 : a, n % 12, 20)); return d.toISOString().slice(0, 10); };
 
 /* ---------- custos por sessão ---------- */
 // Insumos: { nome, custo (R$ da embalagem), rende (quantidade), por: "sessao" | "minuto" }.
@@ -36,11 +51,11 @@ function comissoes() {
 // Margem de um preço: o que sobra depois de imposto, taxa, comissões e insumos.
 function margem(preco, sessoes, areas, taxaPct) {
   const c = cfg(); const co = comissoes(); const ins = custoInsumos();
-  const imposto = preco * (+c.aliquota || 0) / 100; const taxa = preco * (taxaPct || 0) / 100;
+  const imp = preco * aliq() / 100; const taxa = preco * (taxaPct || 0) / 100;
   const comis = preco * (co.venda + co.aplic) / 100;
   const insumos = (+sessoes || 1) * (ins.fixo + ins.porMin * minutosSessao(areas));
-  const sobra = preco - imposto - taxa - comis - insumos;
-  return { preco, imposto, taxa, comis, insumos, sobra, pct: pct(sobra, preco) };
+  const sobra = preco - imp - taxa - comis - insumos;
+  return { preco, imposto: imp, taxa, comis, insumos, sobra, pct: pct(sobra, preco) };
 }
 // Margem média do catálogo (usada no ponto de equilíbrio).
 function margemMedia() {
@@ -61,7 +76,7 @@ function tabMargem() {
   const cor = (x) => (x < 15 ? "vencido" : x < 30 ? "pendente" : "realizado");
   const semInsumo = !(c.insumos || []).length;
   return `<div class="card"><div class="card-head"><h2>Margem por pacote do catálogo</h2><button class="btn sm primary" data-act="mgAjustes">Ajustar custos</button></div>
-    <p style="margin:0 0 8px;color:var(--muted);max-width:90ch">Quanto sobra de cada venda para pagar aluguel, salários e o lucro, depois de: imposto ${esc(c.aliquota)}% · taxa Pix ${esc(t.pix)}% ou cartão parcelado ${esc(t.creditoParcelado)}% · comissões ${r2(co.venda)}% (venda) + ${r2(co.aplic)}% (aplicadora) · insumos ${BRL(ins.fixo)} por sessão + ${BRL(ins.porMin)} por minuto.</p>
+    <p style="margin:0 0 8px;color:var(--muted);max-width:90ch">Quanto sobra de cada venda para pagar aluguel, salários e o lucro, depois de: imposto ${esc(String(aliq()).replace(".", ","))}% · taxa Pix ${esc(t.pix)}% ou cartão parcelado ${esc(t.creditoParcelado)}% · comissões ${r2(co.venda)}% (venda) + ${r2(co.aplic)}% (aplicadora) · insumos ${BRL(ins.fixo)} por sessão + ${BRL(ins.porMin)} por minuto.</p>
     ${semInsumo ? `<div class="banner note warn">Os insumos ainda não foram informados: a margem está maior do que a real. Use "Ajustar custos" e a calculadora de insumos.</div>` : ""}
     <input type="search" id="mgQ" placeholder="Buscar pacote" value="${esc(S.mgQ || "")}" style="max-width:280px;margin:6px 0">
     ${linhas.length ? `<div class="tbl-wrap"><table><thead><tr><th>Pacote</th><th class="num">Sessões</th><th class="num">À vista (Pix)</th><th class="num">Sobra</th><th class="num">Parcelado</th><th class="num">Sobra</th></tr></thead><tbody>${linhas.map(({ p, v, pz }) => `<tr><td>${esc(p.nome)}</td><td class="num">${esc(p.sessoes || "")}</td><td class="num">${BRL(v.preco)}</td><td class="num"><span class="pill ${cor(v.pct)}" title="Imposto ${BRL(v.imposto)} · taxa ${BRL(v.taxa)} · comissões ${BRL(v.comis)} · insumos ${BRL(v.insumos)}">${BRL(v.sobra)} · ${v.pct}%</span></td><td class="num">${BRL(pz.preco)}${+p.maxParcelas > 1 ? ` <small>${esc(p.maxParcelas)}x</small>` : ""}</td><td class="num"><span class="pill ${cor(pz.pct)}" title="Imposto ${BRL(pz.imposto)} · taxa ${BRL(pz.taxa)} · comissões ${BRL(pz.comis)} · insumos ${BRL(pz.insumos)}">${BRL(pz.sobra)} · ${pz.pct}%</span></td></tr>`).join("")}</tbody></table></div>
@@ -73,8 +88,9 @@ function ajustesMargemModal() {
   const ins = (c.insumos || []).length ? c.insumos : [{ nome: "Gel condutor", custo: "", rende: "", por: "minuto" }, { nome: "Descartáveis (lençol, luvas, toalha)", custo: "", rende: "", por: "sessao" }];
   const linha = (i, k) => `<div class="fgrid ins-l"><input name="in_n${k}" value="${esc(i.nome || "")}" placeholder="Insumo" aria-label="Insumo"><input type="number" name="in_c${k}" value="${esc(i.custo ?? "")}" min="0" step="0.01" placeholder="Custo R$" aria-label="Custo"><input type="number" name="in_r${k}" value="${esc(i.rende ?? "")}" min="0" step="1" placeholder="Rende" aria-label="Rende"><select name="in_p${k}" aria-label="Rende em">${opt("sessao", "sessões", i.por !== "minuto")}${opt("minuto", "minutos", i.por === "minuto")}</select></div>`;
   openModal({ title: "Custos para a margem", wide: true, submit: "Salvar",
-    body: `<div class="fsec"><h3>Imposto</h3><div class="fgrid">${fld("mg_a", "Alíquota efetiva do Simples (%)", `<input type="number" id="mg_a" name="aliquota" min="0" max="40" step="0.01" value="${esc(c.aliquota)}">`)}</div>
-      <p style="margin:0;color:var(--muted);font-size:.82rem">Peça ao contador a alíquota efetiva do mês (ela muda conforme o faturamento dos últimos 12 meses).</p></div>
+    body: `<div class="fsec"><h3>Imposto (Simples Nacional, Anexo III)</h3>${(() => { const im = imposto(); return `<p style="margin:0 0 6px">Faturamento dos últimos 12 meses: <b>${BRL(im.rbt12)}</b>${im.manual ? " (informado)" : im.mesesComDados < 12 ? ` (média de ${im.mesesComDados} mês(es) com recebimento × 12)` : ""} · faixa ${im.faixa} · alíquota efetiva <b>${String(im.efetiva).replace(".", ",")}%</b></p>`; })()}
+      <div class="fgrid">${fld("mg_md", "Alíquota usada", `<select id="mg_md" name="aliquotaModo">${opt("auto", "Calcular pela tabela do Simples (recomendado)", c.aliquotaModo !== "fixa")}${opt("fixa", "Usar uma alíquota fixa", c.aliquotaModo === "fixa")}</select>`)}${fld("mg_a", "Alíquota fixa (%)", `<input type="number" id="mg_a" name="aliquota" min="0" max="40" step="0.01" value="${esc(c.aliquota)}">`)}${fld("mg_rb", "Faturamento de 12 meses informado pelo contador (R$)", `<input type="number" id="mg_rb" name="rbt12Manual" min="0" step="0.01" value="${esc(c.rbt12Manual ?? "")}" placeholder="em branco = usar o do sistema">`)}</div>
+      <p style="margin:0;color:var(--muted);font-size:.82rem">Alíquota efetiva = (faturamento de 12 meses × alíquota da faixa − parcela a deduzir) ÷ faturamento de 12 meses. Até R$ 180 mil é 6%. Se o sistema ainda não tem 12 meses de recebimentos, informe o valor que o contador usa no DAS.</p></div>
     <div class="fsec"><h3>Taxas de recebimento (%)</h3><div class="fgrid">${[["pix", "Pix"], ["debito", "Débito"], ["credito", "Crédito à vista"], ["creditoParcelado", "Crédito parcelado (média)"], ["recorrente", "Recorrente"], ["boleto", "Boleto"]].map(([k, l]) => fld("tx_" + k, l, `<input type="number" id="tx_${k}" name="tx_${k}" min="0" max="30" step="0.01" value="${esc(t[k])}">`)).join("")}</div>
       <p style="margin:0;color:var(--muted);font-size:.82rem">Com "parcelamento sem juros para a cliente" ligado no Mercado Pago, a clínica paga a taxa do parcelamento: confira no painel do Mercado Pago (Seu negócio > Custos).</p></div>
     <div class="fsec"><h3>Comissões consideradas (%)</h3><div class="fgrid">${fld("mg_cv", "Venda", `<input type="number" id="mg_cv" name="comissaoVendaPct" min="0" max="50" step="0.1" value="${esc(c.comissaoVendaPct ?? "")}" placeholder="${r2(co.venda)} (média da equipe)">`)}${fld("mg_ca", "Aplicadora", `<input type="number" id="mg_ca" name="comissaoAplicPct" min="0" max="50" step="0.1" value="${esc(c.comissaoAplicPct ?? "")}" placeholder="${r2(co.aplic)} (média da equipe)">`)}</div></div>
@@ -92,7 +108,7 @@ function ajustesMargemModal() {
       const insumos = [...form.querySelectorAll(".ins-l")].map((_, k) => ({ nome: String(fd.get(`in_n${k}`) || "").trim(), custo: +fd.get(`in_c${k}`) || 0, rende: +fd.get(`in_r${k}`) || 0, por: fd.get(`in_p${k}`) === "minuto" ? "minuto" : "sessao" })).filter((i) => i.nome && i.custo && i.rende).slice(0, 30);
       const taxas = Object.fromEntries(["pix", "debito", "credito", "creditoParcelado", "recorrente", "boleto"].map((k) => [k, +fd.get("tx_" + k) || 0]));
       const num = (k) => (fd.get(k) === "" ? null : +fd.get(k));
-      const ok = await salvarCfg({ aliquota: +fd.get("aliquota") || 0, taxas: { ...cfg().taxas, ...taxas }, comissaoVendaPct: num("comissaoVendaPct"), comissaoAplicPct: num("comissaoAplicPct"), insumos, manutencaoMensal: +fd.get("manutencaoMensal") || 0, minutosMes: +fd.get("minutosMes") || 0 });
+      const ok = await salvarCfg({ aliquota: +fd.get("aliquota") || 0, aliquotaModo: fd.get("aliquotaModo") === "fixa" ? "fixa" : "auto", rbt12Manual: num("rbt12Manual"), taxas: { ...cfg().taxas, ...taxas }, comissaoVendaPct: num("comissaoVendaPct"), comissaoAplicPct: num("comissaoAplicPct"), insumos, manutencaoMensal: +fd.get("manutencaoMensal") || 0, minutosMes: +fd.get("minutosMes") || 0 });
       if (ok) toast("Custos salvos"); return !!ok;
     } });
 }
@@ -136,7 +152,7 @@ function tabFluxo() {
     <div class="card"><div class="card-head"><h2>Orçamento por categoria</h2><button class="btn sm" data-act="ctOrc">Definir orçamento</button></div>
       ${cats.length ? `<div class="tbl-wrap"><table><thead><tr><th>Categoria</th><th class="num">Orçado</th><th class="num">Gasto no mês</th><th></th></tr></thead><tbody>${cats.map((k) => { const g = gasto(k); const p = pct(g, +orc[k]); return `<tr><td>${esc(k)}</td><td class="num">${BRL(orc[k])}</td><td class="num">${BRL(g)}</td><td style="min-width:140px"><div class="meta-bar ${p > 100 ? "" : "ok"}" style="height:8px"><i style="width:${Math.min(100, p)}%;${p > 100 ? "background:var(--bad,#c44)" : ""}"></i></div><small>${p}%${p > 100 ? " · estourou" : ""}</small></td></tr>`; }).join("")}</tbody></table></div>` : `<div class="empty">Defina um teto por categoria (ex.: marketing) para acompanhar os gastos.</div>`}</div>
     <div class="card"><div class="card-head"><h2>Recebido nos últimos 12 meses</h2><span><b>${BRL(rbt12)}</b></span></div>
-      <p style="margin:0 0 8px;color:var(--muted)">É a base que o contador usa para a alíquota do Simples. Limite do Simples: R$ 4,8 milhões por ano.</p>
+      ${(() => { const im = imposto(); return `<p style="margin:0 0 8px;color:var(--muted)">Base da alíquota do Simples (Anexo III): faixa ${im.faixa}, alíquota efetiva <b>${String(im.efetiva).replace(".", ",")}%</b>${im.manual ? ` (com o faturamento informado de ${BRL(im.rbt12)})` : ""}. A próxima faixa começa em ${BRL([180000, 360000, 720000, 1800000, 3600000, 4800000][im.faixa - 1])}. Limite do Simples: R$ 4,8 milhões por ano.</p>`; })()}
       <div style="display:flex;gap:6px;align-items:flex-end;height:120px">${porMes.map((x) => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:4px" title="${esc(nomeMes(x.m))}: ${esc(BRL(x.v))}"><div style="width:100%;background:var(--accent,#AF9767);height:${Math.max(2, (x.v / maxM) * 90)}px;border-radius:4px 4px 0 0"></div><small style="font-size:.7rem">${esc(monthName(x.m).slice(0, 3))}</small></div>`).join("")}</div></div>`;
 }
 function fixasModal() {
@@ -152,6 +168,15 @@ function orcModal() {
 
 /* ---------- fechamento do mês ---------- */
 const mesDoc = (m) => (S.contabMeses || []).find((x) => x.id === m);
+// Impostos e encargos estimados do mês (Simples + folha). A folha só aparece para quem tem o módulo de RH.
+function blocoObrigacoes(m, receita, im) {
+  const fo = folhaDoMes ? folhaDoMes(m) : null; const das = r2(receita * im.aliquota / 100);
+  const l = [[`Simples Nacional (DAS) · ${String(im.aliquota).replace(".", ",")}% sobre ${BRL(receita)} recebidos`, das, `até ${fmtDate(vencDas(m))}`]];
+  if (fo && fo.pessoas) l.push([`Salários líquidos (${fo.pessoas} pessoa(s))`, fo.liquido, "até o 5º dia útil"], ["INSS e IRRF descontados da equipe", r2(fo.inss + fo.irrf), `até ${fmtDate(vencDas(m))} (DCTFWeb)`], ["FGTS (8%)", fo.fgts, `até ${fmtDate(vencDas(m))} (FGTS Digital)`], ["Reserva para férias e 13º (com FGTS)", fo.prov, "guardar todo mês"]);
+  const tot = l.reduce((s, x) => s + x[1], 0);
+  return `<h3 style="margin:14px 0 6px">Impostos e encargos estimados</h3><div class="tbl-wrap"><table><thead><tr><th>O quê</th><th class="num">Valor</th><th>Prazo</th></tr></thead><tbody>${l.map(([a, v, p]) => `<tr><td>${esc(a)}</td><td class="num">${BRL(v)}</td><td>${esc(p)}</td></tr>`).join("")}<tr class="tot"><td>Total a separar</td><td class="num">${BRL(tot)}</td><td></td></tr></tbody></table></div>
+    <p style="margin:4px 0 0;color:var(--muted);font-size:.82rem">Estimativa para planejar o caixa; as guias oficiais vêm do contador.${fo && fo.parcial ? " Comissões do mês ainda abertas entram parciais." : ""}${fo && !fo.pessoas ? " Cadastre os salários nas fichas (Gestão > Equipe) para incluir a folha." : ""}</p>`;
+}
 function tabFechamento() {
   const m = S.ctMes || mesAnt(mesAtual()); const c = cfg(); const f = mesDoc(m); const fechado = f?.status === "fechado";
   const pags = S.pags.filter((p) => recebido(p) && (p.pagoEm || "").startsWith(m));
@@ -161,10 +186,11 @@ function tabFechamento() {
   const abertas = S.despesas.filter((d) => d.status !== "pago" && (d.vencimento || "").startsWith(m));
   const rec = (S.receitas || []).filter((r) => (r.data || "").startsWith(m));
   const recebido_ = sumV(pags), taxas = pags.reduce((s, p) => s + (+p.taxaGateway || 0), 0), outras = sumV(rec), gastos = sumV(desp);
-  const passou = m < mesAtual();
+  const passou = m < mesAtual(); const im = imposto(m);
   const item = (ok, txt, acao = "") => `<div class="li"><div class="who"><b>${ok ? "✓" : "•"} ${txt}</b></div>${acao}</div>`;
   return `<div class="card"><div class="card-head"><h2>Fechamento de ${esc(nomeMes(m))}</h2><div class="row"><input type="month" id="ctMes" value="${esc(m)}" style="width:auto" aria-label="Mês">${fechado ? `<span class="pill realizado">Fechado</span>` : `<span class="pill pendente">Aberto</span>`}</div></div>
-    <div class="kpis"><div class="kpi"><label>Recebido de clientes</label><b>${BRL(recebido_)}</b><small>${pags.length} recebimento(s)</small></div><div class="kpi"><label>Despesas pagas</label><b>${BRL(gastos)}</b><small>${desp.length} lançamento(s)</small></div><div class="kpi"><label>Taxas descontadas</label><b>${BRL(taxas)}</b><small>Mercado Pago</small></div><div class="kpi"><label>Imposto estimado (${esc(c.aliquota)}%)</label><b>${BRL(recebido_ * c.aliquota / 100)}</b><small>reserve para o DAS</small></div><div class="kpi"><label>Resultado de caixa</label><b>${BRL(recebido_ + outras - gastos - taxas)}</b></div></div>
+    <div class="kpis"><div class="kpi"><label>Recebido de clientes</label><b>${BRL(recebido_)}</b><small>${pags.length} recebimento(s)</small></div><div class="kpi"><label>Despesas pagas</label><b>${BRL(gastos)}</b><small>${desp.length} lançamento(s)</small></div><div class="kpi"><label>Taxas descontadas</label><b>${BRL(taxas)}</b><small>Mercado Pago</small></div><div class="kpi"><label>Simples (DAS) ${esc(String(im.aliquota).replace(".", ","))}%</label><b>${BRL(recebido_ * im.aliquota / 100)}</b><small>vence ${fmtDate(vencDas(m))}</small></div><div class="kpi"><label>Resultado de caixa</label><b>${BRL(recebido_ + outras - gastos - taxas)}</b></div></div>
+    ${blocoObrigacoes(m, recebido_, im)}
     <h3 style="margin:14px 0 6px">Conferências</h3><div class="list">
       ${item(!pend.length, pend.length ? `${pend.length} recebimento(s) ainda sem conferência (valide em Contas a receber)` : "Recebimentos conferidos", pend.length ? `<a class="btn sm" href="#pagamentos">Conferir</a>` : "")}
       ${item(!semComp.length, semComp.length ? `${semComp.length} despesa(s) paga(s) sem comprovante` : "Todas as despesas pagas têm comprovante")}

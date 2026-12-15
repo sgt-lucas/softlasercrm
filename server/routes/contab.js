@@ -7,6 +7,8 @@ import { idValido } from '../store.js';
 import { agoraLocal } from '../agenda.js';
 import { conteudoConfere } from './arquivos.js';
 import { montarZip } from '../zip.js';
+import '../../public/js/folha.js'; // define globalThis.SLFolha (mesmo cálculo da tela)
+const Folha = globalThis.SLFolha;
 
 const MES = /^\d{4}-(0[1-9]|1[0-2])$/;
 const TIPOS_ARQ = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
@@ -19,7 +21,7 @@ const arred = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const txt = (v, max) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 const seguro = (v) => String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.\- ]+/g, '_').trim().slice(0, 60) || 'arquivo';
 const mesAnterior = (m) => { const [a, n] = m.split('-').map(Number); return n === 1 ? `${a - 1}-12` : `${a}-${String(n - 1).padStart(2, '0')}`; };
-export const CONTAB_PADRAO = { aliquota: 6, base: 'recebido', envioAutomatico: false, diaEnvio: 5, emailContador: '' };
+export const CONTAB_PADRAO = { aliquota: 6, aliquotaModo: 'auto', rbt12Manual: null, base: 'recebido', envioAutomatico: false, diaEnvio: 5, emailContador: '' };
 
 // Junta os números do mês (regime de caixa: o que entrou e saiu com data no mês).
 export async function dadosDoMes(db, mes) {
@@ -33,6 +35,21 @@ export async function dadosDoMes(db, mes) {
   return { pags, desp, rec, com, notas };
 }
 
+// Alíquota do Simples (Anexo III) do mês: pela faixa do faturamento dos 12 meses anteriores (ou o informado
+// pelo contador), ou a fixa, se a clínica escolheu assim. Mesmo cálculo da tela (public/js/folha.js).
+export async function aliquotaDoMes(db, mes, conf) {
+  if (conf.aliquotaModo === 'fixa') return { aliquota: Number(conf.aliquota) || 0, rbt12: null, fixa: true };
+  let rbt12 = Number(conf.rbt12Manual) > 0 ? Number(conf.rbt12Manual) : null;
+  if (rbt12 == null) {
+    const meses = []; let m = mes; for (let i = 0; i < 12; i++) { m = mesAnterior(m); meses.unshift(m); }
+    const r = (await db.query(`select data->>'pagoEm' as d, data->>'valor' as v from docs where col = 'pagamentos' and data->>'status' in ('pago','validado') and data->>'pagoEm' >= $1 and data->>'pagoEm' < $2`, [`${meses[0]}-01`, `${mes}-01`])).rows;
+    const por = Object.fromEntries(meses.map((x) => [x, 0])); for (const x of r) { const k = String(x.d).slice(0, 7); if (k in por) por[k] += Number(x.v) || 0; }
+    rbt12 = Folha.rbt12De(meses.map((x) => por[x]));
+  }
+  const sn = Folha.simples(rbt12);
+  return { aliquota: sn.efetiva, rbt12: arred(rbt12), faixa: sn.faixa, fixa: false };
+}
+
 export function resumoDoMes({ pags, desp, rec, com }, conf) {
   const recebido = arred(pags.reduce((s, r) => s + (+r.data.valor || 0), 0));
   const taxas = arred(pags.reduce((s, r) => s + (+r.data.taxaGateway || 0), 0));
@@ -44,7 +61,7 @@ export function resumoDoMes({ pags, desp, rec, com }, conf) {
   return {
     recebido, taxas, outrasEntradas: outras, despesas, porCategoria: porCat,
     comissoes: arred(com.reduce((s, r) => s + (+r.data.valor || 0), 0)),
-    impostoEstimado: imposto, aliquota: Number(conf.aliquota) || 0,
+    impostoEstimado: imposto, aliquota: Number(conf.aliquota) || 0, rbt12: conf.rbt12 ?? null,
     resultado: arred(recebido + outras - despesas - taxas),
     semComprovante: desp.filter((r) => !r.data.comprovante).length,
     pendentesValidar: pags.filter((r) => r.data.status === 'pago').length,
@@ -110,7 +127,7 @@ export default async function rotasContab(app, ctx) {
     if (mes >= agoraLocal().data.slice(0, 7)) return reply.code(400).send({ erro: 'Só dá para fechar um mês que já terminou.' });
     const atual = await store.obter('contabMeses', mes);
     if (atual?.status === 'fechado') return reply.code(409).send({ erro: 'Este mês já está fechado.' });
-    const c = await conf();
+    const c0 = await conf(); const c = { ...c0, ...(await aliquotaDoMes(db, mes, c0)) };
     const dados = await dadosDoMes(db, mes);
     const resumo = resumoDoMes(dados, c);
     if (resumo.pendentesValidar) return reply.code(409).send({ erro: `Há ${resumo.pendentesValidar} recebimento(s) de ${nomeMes(mes)} ainda sem conferência. Valide em Contas a receber (confira no extrato ou na maquininha) e feche de novo.`, codigo: 'pendentes' });
@@ -135,7 +152,7 @@ export default async function rotasContab(app, ctx) {
 
   // ---------- pacote do contador ----------
   async function montarPacote(mes) {
-    const c = await conf();
+    const c0 = await conf(); const c = { ...c0, ...(await aliquotaDoMes(db, mes, c0)) };
     const config = store.config();
     const dados = await dadosDoMes(db, mes);
     const r = resumoDoMes(dados, c);
@@ -154,7 +171,7 @@ export default async function rotasContab(app, ctx) {
       ['Clínica', config.site?.razaoSocial || config.nome || ''], ['CNPJ', config.site?.cnpj || config.nfse?.cnpj || ''], ['Mês', nomeMes(mes)], ['Mês fechado no sistema', fechado ? 'Sim' : 'Não (números podem mudar)'],
       ['Recebido de clientes (caixa)', r.recebido], ['Taxas de cartão/Pix descontadas (Mercado Pago)', r.taxas], ['Outras entradas (não são venda)', r.outrasEntradas],
       ['Despesas pagas', r.despesas], ...Object.entries(r.porCategoria).map(([k, v]) => [`  ${k}`, v]),
-      ['Comissões do mês', r.comissoes], [`Imposto estimado (${r.aliquota}% do recebido — conferir com o DAS)`, r.impostoEstimado],
+      ['Comissões do mês', r.comissoes], [`Simples Nacional estimado (${String(r.aliquota).replace('.', ',')}% do recebido${r.rbt12 != null ? `, faturamento de 12 meses R$ ${r.rbt12.toFixed(2).replace('.', ',')}` : ''} — conferir com o DAS)`, r.impostoEstimado],
       ['Resultado de caixa (entradas − despesas − taxas)', r.resultado], ['Despesas sem comprovante', r.semComprovante],
     ]);
     aba('Recebimentos', ['Data', 'Cliente', 'Descrição', 'Parcela', 'Forma', 'Canal', 'Valor (R$)', 'Taxa (R$)', 'Líquido (R$)', 'Situação', 'Nota fiscal'], pagRows);
@@ -182,7 +199,7 @@ export default async function rotasContab(app, ctx) {
       '- planilha: resumo, recebimentos (com taxas do Mercado Pago), despesas, outras entradas, comissões e notas fiscais;',
       '- notas-fiscais: XML autorizado de cada NFS-e emitida no mês;',
       '- comprovantes: comprovante de cada despesa paga (o nome do arquivo traz a data do pagamento).', '',
-      `O "imposto estimado" usa a alíquota informada no sistema (${r.aliquota}%) apenas como reserva; o valor oficial é o do DAS calculado pela contabilidade.`,
+      `O "Simples Nacional estimado" usa a alíquota efetiva do Anexo III (${String(r.aliquota).replace('.', ',')}%) calculada pelo sistema, apenas como reserva; o valor oficial é o do DAS calculado pela contabilidade.`,
     ].join('\r\n') });
     return { zip: montarZip(arquivos), resumo: r, fechado, nArquivos: arquivos.length };
   }

@@ -3,7 +3,8 @@
      minhas ausências, certificados e exames vencendo, ciência de avaliações e de comissões, pesquisa de clima.
    - Gestão → Equipe: fichas (dados pessoais, contrato, escala, integração, documentos), desempenho,
      ausências (férias com saldo estimado pela CLT), jornada, certificados e exames, avaliações e clima, recrutamento.
-   Folha, eSocial, FGTS e INSS ficam com o contador. Dados pessoais e salários só para quem tem o módulo "rh".
+   Salários e cálculos: holerite estimado, férias, 13º e rescisão (public/js/folha.js); a folha oficial, eSocial,
+   FGTS e INSS continuam com o contador. Dados pessoais e salários só para quem tem o módulo "rh".
    Carregado antes de app.js; o app chama window.SLRH(ctx). */
 "use strict";
 window.SLRH = function (X) {
@@ -204,8 +205,125 @@ function climaRespModal(id) {
       catch (e) { toast(e.userMessage); return false; } } });
 }
 
+/* ---------- salários e cálculos (estimativas; a folha oficial é do contador) ---------- */
+const F = () => window.SLFolha;
+const clts = () => membros().filter((p) => (ficha(p.id).vinculo || "clt") === "clt" && +ficha(p.id).salario > 0);
+const ativoNoMes = (id, mes) => { const f = ficha(id); return (!f.admissao || f.admissao <= fimDoMes(mes)) && (!f.desligamento || f.desligamento >= mes + "-01"); };
+const mesMenos = (mes, n) => { const [a, m] = mes.split("-").map(Number); const d = new Date(Date.UTC(a, m - 1 - n, 1)); return d.toISOString().slice(0, 7); };
+// Comissão do mês: a fechada (com bônus) ou, se o mês está aberto, a parcial calculada agora.
+function comissaoMes(id, mes) {
+  const f = (S.comissoes || []).find((c) => c.id === `${mes}_${id}`);
+  if (f) return { valor: +f.valor || 0, fechada: true };
+  const m = membro(id); if (!m || mes > mesAtual()) return { valor: 0, fechada: false };
+  return { valor: comissaoCalc(m, mes + "-01", fimDoMes(mes)).valor || 0, fechada: false };
+}
+// Média das variáveis (comissão + repouso sobre comissão) nos meses fechados indicados — entra em férias, 13º e rescisão.
+function mediaVariaveis(id, meses) {
+  const vs = meses.map((m) => { const c = (S.comissoes || []).find((x) => x.id === `${m}_${id}`); if (!c) return null; const d = F().diasDoMes(m); return (+c.valor || 0) * (1 + (d.uteis ? d.descanso / d.uteis : 0)); }).filter((v) => v != null);
+  return vs.length ? Math.round(vs.reduce((s, v) => s + v, 0) / vs.length * 100) / 100 : 0;
+}
+const ultimos12 = (mes) => Array.from({ length: 12 }, (_, i) => mesMenos(mes, i + 1));
+function folhaPessoa(id, mes) {
+  const f = ficha(id); const [a] = mes.split("-").map(Number);
+  let dias = 30;
+  if (f.admissao && f.admissao.slice(0, 7) === mes) dias = Math.min(30, 30 - Number(f.admissao.slice(8, 10)) + 1);
+  if (f.desligamento && f.desligamento.slice(0, 7) === mes) dias = Math.min(dias, Number(f.desligamento.slice(8, 10)));
+  const com = comissaoMes(id, mes);
+  const h = F().holerite({ mes, salario: +f.salario, comissao: com.valor, dependentes: +f.dependentes || 0, vtCusto: +f.vtCusto || 0, diasTrabalhados: dias });
+  const c = F().custoMensal({ salario: h.bruto, media: 0, vtCusto: +f.vtCusto || 0, ano: a });
+  return { id, h, comFechada: com.fechada, custo: r2c(h.bruto + h.fgts + c.provFerias + c.prov13 + c.fgtsProv + c.vt), prov: r2c(c.provFerias + c.prov13 + c.fgtsProv) };
+}
+const r2c = (v) => Math.round(v * 100) / 100;
+// Totais do mês, usados também na Contabilidade.
+function folhaDoMes(mes) {
+  if (!F()) return null;
+  const ps = clts().filter((p) => ativoNoMes(p.id, mes)).map((p) => folhaPessoa(p.id, mes));
+  const s = (fn) => r2c(ps.reduce((t, x) => t + fn(x), 0));
+  return { mes, pessoas: ps.length, bruto: s((x) => x.h.bruto), liquido: s((x) => x.h.liquido), inss: s((x) => x.h.inss), irrf: s((x) => x.h.irrf.valor), vt: s((x) => x.h.vt), fgts: s((x) => x.h.fgts), prov: s((x) => x.prov), custo: s((x) => x.custo), parcial: ps.some((x) => !x.comFechada && x.h.comissao > 0) };
+}
+function tabFolha() {
+  if (!F()) return `<div class="card empty">Cálculos indisponíveis.</div>`;
+  const mes = S.rhFolhaMes || mesAtual(); const [ano] = mes.split("-").map(Number);
+  const ps = clts().filter((p) => ativoNoMes(p.id, mes)); const linhas = ps.map((p) => ({ p, x: folhaPessoa(p.id, mes) }));
+  const T = folhaDoMes(mes); const semSal = membros().filter((p) => (ficha(p.id).vinculo || "clt") === "clt" && !(+ficha(p.id).salario > 0));
+  const d13 = clts().map((p) => { const f = ficha(p.id); const av = F().avos13(ano, f.admissao, f.desligamento && f.desligamento.slice(0, 4) == ano ? f.desligamento : null); const meses = Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, "0")}`).filter((m) => m < mesAtual()); return { p, r: F().decimo({ salario: +f.salario, media: mediaVariaveis(p.id, meses), avos: av, dependentes: +f.dependentes || 0, ano }) }; });
+  const BR = (v) => BRL(v);
+  return `<div class="card"><div class="card-head"><h2>Salários de ${esc(monthName(mes))}/${ano}</h2><div class="row"><input type="month" id="rhFolhaMes" value="${esc(mes)}" style="width:auto" aria-label="Mês"></div></div>
+    <p style="margin:0 0 10px;color:var(--muted);max-width:95ch">Estimativa com as tabelas oficiais de ${ano} (INSS, IRRF com a isenção até R$ 5 mil, FGTS 8%) e o repouso remunerado sobre comissões. Serve para planejar e conferir o holerite do contador, que continua responsável pela folha oficial.${T.parcial ? " Comissões de mês em aberto são parciais." : ""}</p>
+    ${semSal.length ? `<p class="banner note warn">Sem salário na ficha: ${semSal.map((p) => esc(p.nome)).join(", ")}. Abra a ficha em Pessoas e preencha.</p>` : ""}
+    ${linhas.length ? `<div class="tbl-wrap"><table><thead><tr><th>Pessoa</th><th class="num">Salário</th><th class="num">Comissão + repouso</th><th class="num">Bruto</th><th class="num">INSS</th><th class="num">IRRF</th><th class="num">Líquido</th><th class="num">FGTS</th><th class="num">Custo total</th><th></th></tr></thead><tbody>
+      ${linhas.map(({ p, x }) => `<tr><td><b>${esc(p.nome)}</b>${x.h.dias < 30 ? `<br><small>${x.h.dias} dias no mês</small>` : ""}</td><td class="num">${BR(x.h.salario)}</td><td class="num">${BR(x.h.comissao + x.h.dsr)}${x.h.comissao && !x.comFechada ? `<br><small>parcial</small>` : ""}</td><td class="num">${BR(x.h.bruto)}</td><td class="num">${BR(x.h.inss)}</td><td class="num">${BR(x.h.irrf.valor)}</td><td class="num"><b>${BR(x.h.liquido)}</b></td><td class="num">${BR(x.h.fgts)}</td><td class="num">${BR(x.custo)}</td>
+        <td><button class="btn sm" data-act="rhHolerite" data-id="${esc(p.id)}">Calcular</button></td></tr>`).join("")}
+      <tr class="tot"><td>Total (${linhas.length})</td><td></td><td></td><td class="num">${BR(T.bruto)}</td><td class="num">${BR(T.inss)}</td><td class="num">${BR(T.irrf)}</td><td class="num">${BR(T.liquido)}</td><td class="num">${BR(T.fgts)}</td><td class="num">${BR(T.custo)}</td><td></td></tr></tbody></table></div>
+      <p style="margin:8px 0 0;color:var(--muted);font-size:.85rem">Custo total = bruto + FGTS + reserva mensal para férias (com 1/3) e 13º, com FGTS, + parte do vale-transporte paga pela clínica. No Simples Nacional (Anexo III) o INSS da empresa já está no DAS. Prazos: salário até o 5º dia útil do mês seguinte; FGTS, INSS e IRRF descontados até o dia 20.</p>` : `<div class="empty">Ninguém CLT com salário cadastrado neste mês.</div>`}</div>
+    ${d13.length ? `<div class="card"><div class="card-head"><h2>13º salário de ${ano}</h2><span>1ª parcela até 30/11 · 2ª até 20/12</span></div><div class="tbl-wrap"><table><thead><tr><th>Pessoa</th><th class="num">Meses</th><th class="num">Total</th><th class="num">1ª parcela</th><th class="num">2ª parcela (líquida)</th><th class="num">FGTS</th></tr></thead><tbody>
+      ${d13.map(({ p, r }) => `<tr><td>${esc(p.nome)}</td><td class="num">${r.avos}/12</td><td class="num">${BR(r.total)}</td><td class="num">${BR(r.primeira)}</td><td class="num">${BR(r.segunda)}</td><td class="num">${BR(r.fgts)}</td></tr>`).join("")}
+      <tr class="tot"><td>Total</td><td></td><td class="num">${BR(d13.reduce((s, x) => s + x.r.total, 0))}</td><td class="num">${BR(d13.reduce((s, x) => s + x.r.primeira, 0))}</td><td class="num">${BR(d13.reduce((s, x) => s + x.r.segunda, 0))}</td><td class="num">${BR(d13.reduce((s, x) => s + x.r.fgts, 0))}</td></tr></tbody></table></div>
+      <p style="margin:8px 0 0;color:var(--muted);font-size:.85rem">Inclui a média das comissões fechadas no ano. Conta 1 mês para cada mês com 15 dias ou mais de trabalho.</p></div>` : ""}`;
+}
+const linhaV = (rot, v, forte = false, neg = false) => `<tr${forte ? ` class="tot"` : ""}><td>${rot}</td><td class="num">${neg && v ? "− " : ""}${BRL(v)}</td></tr>`;
+const tabelaV = (l) => `<div class="tbl-wrap"><table><tbody>${l.join("")}</tbody></table></div>`;
+const irTxt = (ir) => ir.bruto ? `IRRF (base ${BRL(ir.base)}, ${String(ir.aliquota).replace(".", ",")}%${ir.reducao ? `, redução da Lei 15.270 ${BRL(ir.reducao)}` : ""})` : "IRRF (isento)";
+function holeriteModal(id) {
+  const p = membro(id); const mes = S.rhFolhaMes || mesAtual(); const x = folhaPessoa(id, mes); const h = x.h;
+  openModal({ title: `Holerite estimado · ${p.nome} · ${monthName(mes)}/${mes.slice(0, 4)}`, submit: "", wide: true,
+    left: `<div class="row" style="gap:6px;flex-wrap:wrap"><button type="button" class="btn sm" data-act="rhCalc" data-t="ferias" data-id="${esc(id)}">Férias</button><button type="button" class="btn sm" data-act="rhCalc" data-t="decimo" data-id="${esc(id)}">13º salário</button><button type="button" class="btn sm" data-act="rhCalc" data-t="rescisao" data-id="${esc(id)}">Rescisão</button></div>`,
+    body: `${tabelaV([
+      linhaV(`Salário${h.dias < 30 ? ` (${h.dias} dias)` : ""}`, h.salario),
+      h.comissao ? linhaV(`Comissões${x.comFechada ? "" : " (parcial, mês em aberto)"}`, h.comissao) : "",
+      h.dsr ? linhaV(`Repouso remunerado sobre comissões (${h.dm.descanso} domingos e feriados ÷ ${h.dm.uteis} dias úteis)`, h.dsr) : "",
+      linhaV("Total bruto", h.bruto, true),
+      linhaV("INSS", h.inss, false, true), linhaV(irTxt(h.irrf), h.irrf.valor, false, true),
+      h.vt ? linhaV("Vale-transporte (até 6% do salário)", h.vt, false, true) : "",
+      linhaV("Líquido a receber", h.liquido, true)])}
+      <h3 style="margin:12px 0 6px">Por conta da clínica</h3>${tabelaV([linhaV("FGTS (8%)", h.fgts), linhaV("Reserva de férias e 13º (com FGTS)", x.prov), linhaV("Custo total no mês", x.custo, true)])}
+      <p style="margin:8px 0 0;color:var(--muted);font-size:.82rem">Estimativa. Horas extras, faltas, adicionais e adiantamentos não entram; o holerite oficial vem do contador. Dependentes no IR: ${+ficha(id).dependentes || 0} (ajuste na ficha).</p>` });
+}
+// Calculadoras de férias, 13º e rescisão: campos editáveis, resultado na hora.
+function calcModal(tipo, id) {
+  const p = membro(id); const f = ficha(id); const mes = mesAtual(); const [ano] = mes.split("-").map(Number);
+  const media = mediaVariaveis(id, ultimos12(mes)); const fe = feriasDe(id);
+  const campos = {
+    ferias: `<div class="fgrid">${fld("cc_s", "Salário (R$)", `<input type="number" id="cc_s" name="salario" step="0.01" value="${esc(f.salario || 0)}">`)}${fld("cc_m", "Média de comissões (12 meses)", `<input type="number" id="cc_m" name="media" step="0.01" value="${esc(media)}">`)}${fld("cc_a", "Dias vendidos (abono, até 10)", `<input type="number" id="cc_a" name="abono" min="0" max="10" value="0">`)}${fld("cc_d", "Dependentes no IR", `<input type="number" id="cc_d" name="dep" min="0" value="${esc(+f.dependentes || 0)}">`)}</div>`,
+    decimo: `<div class="fgrid">${fld("cc_s", "Salário (R$)", `<input type="number" id="cc_s" name="salario" step="0.01" value="${esc(f.salario || 0)}">`)}${fld("cc_m", "Média de comissões do ano", `<input type="number" id="cc_m" name="media" step="0.01" value="${esc(mediaVariaveis(id, Array.from({ length: 12 }, (_, i) => `${ano}-${String(i + 1).padStart(2, "0")}`).filter((m) => m < mes)))}">`)}${fld("cc_v", "Meses trabalhados no ano", `<input type="number" id="cc_v" name="avos" min="0" max="12" value="${esc(F().avos13(ano, f.admissao, null))}">`)}${fld("cc_d", "Dependentes no IR", `<input type="number" id="cc_d" name="dep" min="0" value="${esc(+f.dependentes || 0)}">`)}</div>`,
+    rescisao: `<div class="fgrid">${fld("cc_t", "Tipo", `<select id="cc_t" name="tipo">${Object.entries(F().TIPOS_RESC).map(([k, l]) => opt(k, l, k === "semJusta")).join("")}</select>`)}${fld("cc_x", "Data de saída", `<input type="date" id="cc_x" name="deslig" value="${esc(today())}">`)}${fld("cc_ad", "Admissão", `<input type="date" id="cc_ad" name="admissao" value="${esc(f.admissao || "")}">`)}</div>
+      <div class="fgrid">${fld("cc_s", "Salário (R$)", `<input type="number" id="cc_s" name="salario" step="0.01" value="${esc(f.salario || 0)}">`)}${fld("cc_m", "Média de comissões (12 meses)", `<input type="number" id="cc_m" name="media" step="0.01" value="${esc(media)}">`)}${fld("cc_fv", "Dias de férias vencidas", `<input type="number" id="cc_fv" name="fv" min="0" max="60" value="${esc(fe?.aberto?.saldo || 0)}">`)}</div>
+      <div class="fgrid">${fld("cc_fg", "Saldo do FGTS (se souber)", `<input type="number" id="cc_fg" name="fgts" step="0.01" placeholder="em branco = estimar">`)}${fld("cc_13", "13º deste ano já pago (R$)", `<input type="number" id="cc_13" name="d13" step="0.01" value="0">`)}${fld("cc_av", "Aviso prévio", `<select id="cc_av" name="aviso"><option value="ind">Indenizado (ou não cumprido)</option><option value="trab">Trabalhado (ou cumprido)</option></select>`)}</div>`,
+  }[tipo];
+  const titulo = { ferias: "Férias", decimo: "13º salário", rescisao: "Rescisão (simulação)" }[tipo];
+  openModal({ title: `${titulo} · ${p.nome}`, submit: "", wide: true, body: `${campos}<div id="cc_res"></div><p style="margin:8px 0 0;color:var(--muted);font-size:.82rem">Estimativa com as tabelas de ${ano}. Confirme com o contador antes de pagar${tipo === "rescisao" ? " ou de comunicar a pessoa. A rescisão oficial depende de documentos e prazos (até 10 dias após a saída)" : ""}.</p>`,
+    onOpen: (form) => {
+      const n = (k) => +form.elements[k]?.value || 0;
+      const go = () => {
+        let html = "";
+        if (tipo === "ferias") { const r = F().ferias({ salario: n("salario"), media: n("media"), abono: n("abono"), dependentes: n("dep"), ano });
+          html = tabelaV([linhaV(`Férias (${r.dias} dias)`, r.valor), linhaV("1/3 constitucional", r.terco), r.abono ? linhaV(`Abono (${r.abono} dias vendidos)`, r.abonoValor) : "", r.abono ? linhaV("1/3 do abono", r.abonoTerco) : "", linhaV("Total bruto", r.bruto, true), linhaV("INSS", r.inss, false, true), linhaV(irTxt(r.irrf), r.irrf.valor, false, true), linhaV("Líquido (pagar até 2 dias antes do início)", r.liquido, true), linhaV("FGTS (clínica)", r.fgts)]); }
+        if (tipo === "decimo") { const r = F().decimo({ salario: n("salario"), media: n("media"), avos: n("avos"), dependentes: n("dep"), ano });
+          html = tabelaV([linhaV(`13º (${r.avos}/12)`, r.total, true), linhaV("1ª parcela, sem descontos (até 30/11)", r.primeira), linhaV("INSS (na 2ª parcela)", r.inss, false, true), linhaV(irTxt(r.irrf) + " (na 2ª parcela)", r.irrf.valor, false, true), linhaV("2ª parcela líquida (até 20/12)", r.segunda, true), linhaV("FGTS (clínica, nas duas parcelas)", r.fgts)]); }
+        if (tipo === "rescisao") {
+          const t = form.elements.tipo.value; const ad = form.elements.admissao.value; const dl = form.elements.deslig.value;
+          if (!ad || !dl || dl < ad) { $("#cc_res").innerHTML = `<p class="banner note warn">Informe admissão e data de saída.</p>`; return; }
+          const r = F().rescisao({ tipo: t, salario: n("salario"), media: n("media"), admissao: ad, desligamento: dl, avisoIndenizado: form.elements.aviso.value === "ind", avisoCumprido: form.elements.aviso.value === "trab", feriasVencidasDias: n("fv"), saldoFgts: form.elements.fgts.value, decimoPago: n("d13"), dependentes: +f.dependentes || 0 });
+          html = `<p style="margin:10px 0 6px"><b>${esc(r.tipoTxt)}</b> · ${r.anos} ano(s) completo(s)${r.avisoDias ? ` · aviso indenizado de ${r.avisoDias} dias (conta até ${fmtDate(r.projetada)})` : ""}</p>` + tabelaV([
+            linhaV("Saldo de salário", r.saldoSalario), r.avisoValor ? linhaV(`Aviso prévio indenizado (${r.avisoDias} dias)`, r.avisoValor) : "",
+            r.dec ? linhaV(`13º proporcional (${r.av13b ? `${r.av13a}/12 de ${r.anoDeslig} + ${r.av13b}/12 de ${r.anoDeslig + 1}, pelo aviso` : `${r.av13}/12`})`, r.dec) : "", r.feriasVenc ? linhaV("Férias vencidas", r.feriasVenc) : "", r.feriasVenc ? linhaV("1/3 das férias vencidas", r.feriasVencTerco) : "",
+            r.feriasProp ? linhaV(`Férias proporcionais (${r.avF}/12)`, r.feriasProp) : "", r.feriasProp ? linhaV("1/3 das férias proporcionais", r.feriasPropTerco) : "",
+            linhaV("Total bruto", r.proventos, true),
+            linhaV("INSS sobre o saldo de salário", r.inssSal, false, true), r.irSal.valor ? linhaV(irTxt(r.irSal), r.irSal.valor, false, true) : "",
+            r.inss13 ? linhaV("INSS sobre o 13º", r.inss13, false, true) : "", r.ir13.valor ? linhaV(irTxt(r.ir13) + " sobre o 13º", r.ir13.valor, false, true) : "",
+            r.decAdiant ? linhaV("13º já pago", r.decAdiant, false, true) : "", r.avisoDesconto ? linhaV("Aviso prévio não cumprido", r.avisoDesconto, false, true) : "",
+            linhaV("Líquido para a pessoa", r.liquido, true)]) +
+            `<h3 style="margin:12px 0 6px">FGTS e custo</h3>` + tabelaV([linhaV("FGTS do mês da saída", r.fgtsMes), linhaV(`Saldo do FGTS${r.saldoFgtsEstimado ? " (estimado)" : ""}`, r.saldoFgts), r.multaPct ? linhaV(`Multa de ${r.multaPct}% do FGTS (clínica)`, r.multa) : "", linhaV("Custo total da rescisão para a clínica", r.custoClinica, true)]) +
+            `<p style="margin:6px 0 0;font-size:.85rem">Saque do FGTS: ${esc(r.saqueFgts)} · Seguro-desemprego: ${r.seguroDesemprego ? "tem direito (se cumprir os requisitos)" : "não"}.</p>`;
+        }
+        $("#cc_res").innerHTML = html;
+      };
+      form.addEventListener("input", go); form.addEventListener("change", go); go();
+    } });
+}
+
 /* ======================= Gestão > Equipe ======================= */
-const TABS = [["pessoas", "Pessoas"], ["desempenho", "Desempenho"], ["ausencias", "Ausências e férias"], ["jornada", "Jornada"], ["certificados", "Certificados e exames"], ["avaliacoes", "Avaliações e clima"], ["recrutamento", "Recrutamento"]];
+const TABS = [["pessoas", "Pessoas"], ["desempenho", "Desempenho"], ["ausencias", "Ausências e férias"], ["jornada", "Jornada"], ["certificados", "Certificados e exames"], ["avaliacoes", "Avaliações e clima"], ["recrutamento", "Recrutamento"], ["folha", "Salários e cálculos"]];
 function alertasDe(id) {
   const out = []; const f = ficha(id);
   const fe = feriasDe(id);
@@ -239,8 +357,8 @@ function fichaModal(id) {
       <div class="fgrid">${fld("rf_ct", "Contato de emergência", `<input id="rf_ct" name="emergencia" value="${esc(f.emergencia || "")}" placeholder="Nome e telefone">`)}</div></div>
     <div class="fsec"><h3>Contrato</h3>
       <div class="fgrid">${fld("rf_v", "Vínculo", `<select id="rf_v" name="vinculo">${Object.entries(VINCULOS).map(([k, l]) => opt(k, l, f.vinculo === k)).join("")}</select>`)}${fld("rf_c", "Cargo", `<input id="rf_c" name="cargo" value="${esc(f.cargo || "")}" placeholder="ex.: Esteticista aplicadora">`)}${fld("rf_a", "Admissão", `<input type="date" id="rf_a" name="admissao" value="${esc(f.admissao || "")}">`)}</div>
-      <div class="fgrid">${fld("rf_s", "Salário fixo (R$)", `<input type="number" id="rf_s" name="salario" min="0" step="0.01" value="${esc(f.salario ?? "")}">`)}${fld("rf_d", "Desligamento", `<input type="date" id="rf_d" name="desligamento" value="${esc(f.desligamento || "")}">`)}</div>
-      <p style="margin:0;color:var(--muted);font-size:.82rem">A comissão é configurada em Configurações > Equipe e acesso. Para quem é CLT, comissão entra na folha (o contador calcula os reflexos em férias, 13º e FGTS).</p></div>
+      <div class="fgrid">${fld("rf_s", "Salário fixo (R$)", `<input type="number" id="rf_s" name="salario" min="0" step="0.01" value="${esc(f.salario ?? "")}">`)}${fld("rf_d", "Desligamento", `<input type="date" id="rf_d" name="desligamento" value="${esc(f.desligamento || "")}">`)}${fld("rf_dep", "Dependentes no IR", `<input type="number" id="rf_dep" name="dependentes" min="0" max="20" value="${esc(f.dependentes ?? 0)}">`)}${fld("rf_vt", "Vale-transporte (custo/mês R$)", `<input type="number" id="rf_vt" name="vtCusto" min="0" step="0.01" value="${esc(f.vtCusto ?? "")}" placeholder="0 se não usa">`)}</div>
+      <p style="margin:0;color:var(--muted);font-size:.82rem">A comissão é configurada em Configurações > Equipe e acesso. Para quem é CLT, comissão entra na folha com repouso remunerado e reflexos em férias, 13º e FGTS (veja Salários e cálculos).</p></div>
     <div class="fsec"><h3>Escala (horas por dia)</h3><div class="row" style="gap:8px;flex-wrap:wrap">${DIAS.map((d, i) => `<label style="display:flex;flex-direction:column;font-size:.82rem">${d}<input type="number" name="esc${i}" min="0" max="12" step="0.5" value="${esc7[i] / 60}" style="width:70px"></label>`).join("")}</div>
       <p style="margin:4px 0 0;color:var(--muted);font-size:.82rem">Usada para o saldo do registro de jornada (padrão 44 h por semana).</p></div>
     <div class="fsec"><h3>Integração</h3>${integ.map((it, i) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="int${i}" ${f.integracao?.[it] ? "checked" : ""}> ${esc(it)}${f.integracao?.[it] ? ` <small style="color:var(--muted)">(${fmtDate(f.integracao[it])})</small>` : ""}</label>`).join("")}</div>
@@ -250,6 +368,7 @@ function fichaModal(id) {
       const d = { ...ficha(id) }; delete d.id;
       for (const k of ["cpf", "rg", "nasc", "tel", "email", "pix", "endereco", "emergencia", "vinculo", "cargo", "admissao", "desligamento"]) d[k] = String(fd.get(k) || "").trim();
       d.salario = fd.get("salario") === "" ? null : +fd.get("salario");
+      d.dependentes = Math.max(0, Math.round(+fd.get("dependentes") || 0)); d.vtCusto = Math.max(0, +fd.get("vtCusto") || 0);
       d.escala = Object.fromEntries(DIAS.map((_, i) => [i, Math.round((+fd.get("esc" + i) || 0) * 60)]));
       const ant = d.integracao || {}; d.integracao = {};
       integ.forEach((it, i) => { if (fd.get("int" + i) === "on") d.integracao[it] = ant[it] || today(); });
@@ -258,6 +377,7 @@ function fichaModal(id) {
 }
 document.addEventListener("change", async (e) => {
   const t = e.target;
+  if (t.id === "rhFolhaMes" && t.value) { S.rhFolhaMes = t.value; render(); return; }
   if (t.id === "rf_arq" && t.files[0]) {
     const f = t.files[0]; t.value = "";
     if (f.size > 5 * 1024 * 1024) { toast("Arquivo grande demais (máximo 5 MB)"); return; }
@@ -463,15 +583,17 @@ function candModal(c, vagaId) {
 function viewEquipe() {
   if (!ehRh()) return `<div class="card empty">Sem acesso.</div>`;
   const tab = TABS.some(([k]) => k === S.rhTab) ? S.rhTab : "pessoas";
-  const body = { pessoas: tabPessoas, desempenho: tabDesempenho, ausencias: tabAusencias, jornada: tabJornada, certificados: tabCertificados, avaliacoes: tabAvaliacoes, recrutamento: tabRecrutamento }[tab]();
+  const body = { pessoas: tabPessoas, desempenho: tabDesempenho, ausencias: tabAusencias, jornada: tabJornada, certificados: tabCertificados, avaliacoes: tabAvaliacoes, recrutamento: tabRecrutamento, folha: tabFolha }[tab]();
   const alertas = membros().reduce((s, p) => s + alertasDe(p.id).filter(([c]) => c === "vencido").length, 0);
-  return `<div class="page-head"><div><h1>Equipe</h1><p>Pessoas, desempenho, ausências, jornada, certificados, avaliações e recrutamento. Folha de pagamento e eSocial ficam com o contador.</p></div></div>
+  return `<div class="page-head"><div><h1>Equipe</h1><p>Pessoas, desempenho, ausências, jornada, certificados, avaliações, recrutamento e cálculos de salário, férias, 13º e rescisão. A folha oficial e o eSocial continuam com o contador.</p></div></div>
     <div class="tabs" role="tablist" style="margin-top:0">${TABS.map(([k, l]) => `<button role="tab" class="${tab === k ? "on" : ""}" data-act="rhTab" data-t="${k}">${esc(l)}${k === "pessoas" && alertas ? ` <span class="badge">${alertas}</span>` : ""}</button>`).join("")}</div>${body}`;
 }
 
 const confirmar = (msg) => window.confirm(msg);
 Object.assign(A, {
   rhTab: (d) => { S.rhTab = d.t; render(); },
+  rhHolerite: (d) => holeriteModal(d.id),
+  rhCalc: (d) => calcModal(d.t, d.id),
   rhMarcar: (d) => marcar(d.t),
   rhComissao: (d) => comissaoModal(d.id),
   rhVerAval: (d) => verAvalModal(d.id),
@@ -507,5 +629,5 @@ Object.assign(A, {
   },
 });
 
-return { viewEquipe, cardMinhaArea, feriasDe, minutosTrab };
+return { viewEquipe, cardMinhaArea, feriasDe, minutosTrab, folhaDoMes };
 };
