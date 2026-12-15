@@ -280,7 +280,7 @@ const DAY_START=7*60,DAY_END=21*60,PX=4,PASSO_AG=5,EV_MIN=18; // a agenda trabal
 /* ---------- estado ---------- */
 const S={db:null,dbState:"loading",readOnly:false,
   config:{nome:"Soft Laser",profissionais:[],salas:[],areas:[],pacotesModelo:[]},configLoaded:false,
-  clientes:[],ags:[],pacotes:[],pags:[],bloqueios:[],solicitacoes:[],leads:[],orcs:[],despesas:[],fechamentos:[],comissoes:[],fornecedores:[],exclusoes:[],produtos:[],movs:[],nps:[],campanhas:[],vendas:[],espera:[],fotos:[],creditos:[],arquivos:[],prontuario:[],receitas:[],comunicados:[],comLidos:[],missoes:[],rotinas:[],procedimentos:[],conciliacao:[],conversas:[],pedDir:[],loaded:{pedDir:false,conversas:false,missoes:false,rotinas:false,procedimentos:false,conciliacao:false,espera:false,fotos:false,creditos:false,arquivos:false,prontuario:false,receitas:false,comunicados:false,comLidos:false,vendas:false,produtos:false,movs:false,nps:false,campanhas:false,comissoes:false,fornecedores:false,exclusoes:false,despesas:false,fechamentos:false,clientes:false,ags:false,pacotes:false,pags:false,bloqueios:false,solicitacoes:false,leads:false,orcs:false},
+  clientes:[],ags:[],pacotes:[],pags:[],bloqueios:[],solicitacoes:[],leads:[],orcs:[],despesas:[],fechamentos:[],comissoes:[],fornecedores:[],exclusoes:[],produtos:[],movs:[],nps:[],campanhas:[],vendas:[],espera:[],fotos:[],creditos:[],arquivos:[],prontuario:[],receitas:[],comunicados:[],comLidos:[],missoes:[],rotinas:[],procedimentos:[],conciliacao:[],conversas:[],pedDir:[],vales:[],investMidia:[],loaded:{pedDir:false,conversas:false,missoes:false,rotinas:false,procedimentos:false,conciliacao:false,espera:false,fotos:false,creditos:false,arquivos:false,prontuario:false,receitas:false,comunicados:false,comLidos:false,vendas:false,produtos:false,movs:false,nps:false,campanhas:false,comissoes:false,fornecedores:false,exclusoes:false,despesas:false,fechamentos:false,clientes:false,ags:false,pacotes:false,pags:false,bloqueios:false,solicitacoes:false,leads:false,orcs:false},
   comTab:"funil",finTab:"resumo",finDate:today(),finDesp:"abertas",finConta:"",finMes:today().slice(0,7),comResp:"",comQ:"",comPer:"mes",relTab:"indicadores",rcTab:"campanhas",campSel:"",npsPer:90,estQ:"",relDe:today().slice(0,8)+"01",relAte:today(),dl:null,
   me:null,userNs:null,verComo:"",cfgTab:"clinica",
   view:"painel",agDate:today(),agMode:"dia",agGroup:"prof",agProf:"",
@@ -785,7 +785,7 @@ function subscribe(){
   const done=()=>{if(S.configLoaded&&Object.values(S.loaded).every(Boolean)){clearTimeout(timer);S.slow=false}};
   S.db.doc("config/clinica").onSnapshot(s=>{if(s.exists){const d=clone(s.data());S.config={nome:"Soft Laser",profissionais:[],salas:[],areas:[],pacotesModelo:[],...d}}
     if(!s.metadata.fromCache)S.configLoaded=true;done();render()},err);
-  [["clientes","clientes"],["agendamentos","ags"],["pacotes","pacotes"],["pagamentos","pags"],["bloqueios","bloqueios"],["solicitacoes","solicitacoes"],["leads","leads"],["orcamentos","orcs"],["despesas","despesas"],["fechamentos","fechamentos"],["comissoes","comissoes"],["fornecedores","fornecedores"],["exclusoes","exclusoes"],["produtos","produtos"],["movEstoque","movs"],["nps","nps"],["campanhas","campanhas"],["vendas","vendas"],["espera","espera"],["fotos","fotos"],["creditos","creditos"],["arquivos","arquivos"],["prontuario","prontuario"],["receitas","receitas"],["comunicados","comunicados"],["comunicadosLidos","comLidos"],["missoes","missoes"],["rotinas","rotinas"],["procedimentos","procedimentos"],["conciliacao","conciliacao"],["conversas","conversas"],["pedidosDireitos","pedDir"],["rhFichas","rhFichas"],["rhConfig","rhConfig"],["rhAusencias","rhAus"],["rhCertificados","rhCert"],["rhExames","rhExames"],["rhAvaliacoes","rhAval"],["rhJornada","rhJor"],["rhDocs","rhDocs"],["rhClima","rhClima"],["rhVagas","rhVagas"],["rhCandidatos","rhCand"],["contabConfig","contabCfg"],["contabMeses","contabMeses"]].forEach(([col,key])=>{
+  [["clientes","clientes"],["agendamentos","ags"],["pacotes","pacotes"],["pagamentos","pags"],["bloqueios","bloqueios"],["solicitacoes","solicitacoes"],["leads","leads"],["orcamentos","orcs"],["despesas","despesas"],["fechamentos","fechamentos"],["comissoes","comissoes"],["fornecedores","fornecedores"],["exclusoes","exclusoes"],["produtos","produtos"],["movEstoque","movs"],["nps","nps"],["campanhas","campanhas"],["vendas","vendas"],["espera","espera"],["fotos","fotos"],["creditos","creditos"],["arquivos","arquivos"],["prontuario","prontuario"],["receitas","receitas"],["comunicados","comunicados"],["comunicadosLidos","comLidos"],["missoes","missoes"],["rotinas","rotinas"],["procedimentos","procedimentos"],["conciliacao","conciliacao"],["conversas","conversas"],["pedidosDireitos","pedDir"],["rhFichas","rhFichas"],["rhConfig","rhConfig"],["rhAusencias","rhAus"],["rhCertificados","rhCert"],["rhExames","rhExames"],["rhAvaliacoes","rhAval"],["rhJornada","rhJor"],["rhDocs","rhDocs"],["rhClima","rhClima"],["rhVagas","rhVagas"],["rhCandidatos","rhCand"],["contabConfig","contabCfg"],["contabMeses","contabMeses"],["valesPresente","vales"],["investimentosMidia","investMidia"]].forEach(([col,key])=>{
     S.db.collection(col).onSnapshot(s=>{S[key]=s.docs.map(d=>({id:d.id,...clone(d.data())}));if(!s.metadata.fromCache)S.loaded[key]=true;done();render()},err)});
   function err(e){clearTimeout(timer);S.dbState=e?.code==="revoked"?"revoked":"error";render()}
 }
@@ -850,6 +850,7 @@ function integracoesTab(){if(!S.integ&&!S._carregInteg){S._carregInteg=true;SL.a
   return`${mercadoPagoCard()}
   <div class="note info" style="margin-bottom:12px">O robô do WhatsApp e os outros agentes de IA ficam em <a href="#config" data-act="cfgGo" data-t="agentes">Configurações → Agentes de IA</a>.</div>
   ${XT?XT.cardsIntegracoes():""}
+  ${XV?XV.cardRegua():""}
   ${(g.eventos||[]).length?`<div class="card"><div class="card-head"><h2>Avisos de pagamento recebidos</h2></div><div class="tbl-wrap"><table><thead><tr><th>Quando</th><th>De</th><th>Válido</th><th>Resultado</th></tr></thead><tbody>${g.eventos.map(e=>`<tr><td>${esc(new Date(e.recebido_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}))}</td><td>${esc(e.provedor)}</td><td>${e.valido?"Sim":"Não"}</td><td>${esc(e.resultado||"")}</td></tr>`).join("")}</tbody></table></div></div>`:""}
   ${nfseCard()}
   <div class="card"><div class="card-head"><h2>Endereço pelo CEP</h2><span class="pill realizado">Ligado</span></div>
@@ -1102,6 +1103,7 @@ V.painel=function(){
     </div>
     <div class="stack">
       ${XT?XT.cardPainel()+XT.cardGoogle():""}
+      ${XV?XV.cardOfertas():""}
       ${XR?XR.cardMinhaArea():""}
       ${abasResumo.length?`<div class="stack">${abasResumo.length>1?`<div class="seg wrap" role="tablist" aria-label="Resumo">${abasResumo.map(([k,l])=>`<button type="button" role="tab" aria-selected="${abaSel===k}" class="${abaSel===k?"on":""}" data-act="pnTab" data-t="${k}">${l}</button>`).join("")}</div>`:""}${painelAbas[abaSel]}</div>`:""}
     </div>
@@ -1112,7 +1114,7 @@ function liSessao(a){const c=cli(a.clienteId);const al=alertas(c).filter(x=>x.s=
   const mais=menuMais([a.status==="agendado"?`<button type="button" role="menuitem" data-act="confirmar" data-id="${id}">Confirmar presença</button>`:"",aberto?`<button type="button" role="menuitem" data-act="openAg" data-id="${id}">Abrir agendamento</button>`:""]);
   return `<div class="li"><span class="t">${esc(a.hora)}</span><div class="who"><b>${esc(c?.nome||"Cliente removida")}${tagIcones(c,a)} ${c?.fototipo?`<span class="pill foto">Fototipo ${esc(c.fototipo)}</span>`:""} ${al.length?`<span class="pill contra" title="${esc(al.map(x=>x.l).join("; "))}">Contraindicação</span>`:""}</b>
     <small>${esc(agDesc(a))} · ${esc(prof(a.profissionalId)?.nome||"Sem profissional")}${sala(a.salaId)?" · "+esc(sala(a.salaId).nome):""}</small></div>
-    <span class="pill ${esc(a.status)}">${esc(ST_AG[a.status]||a.status)}</span>
+    <span class="pill ${esc(a.status)}">${esc(ST_AG[a.status]||a.status)}</span>${XV?XV.pillOferta(a):""}
     <div class="row acoes">${prim}${mais||'<span class="mm-vazio"></span>'}</div></div>`}
 
 /* Menu "⋯": ações de uso eventual ficam a um clique, sem disputar espaço com a ação principal. */
@@ -1307,7 +1309,7 @@ function paginar(list,k){const por=POR_PAG;const n=list.length;const pags=Math.m
 const limitar=(list,k)=>paginar(list,k);
 const pacotesAtivos=()=>memo("pacAtivos",[S.pacotes,S.ags],()=>S.pacotes.filter(pacoteAtivo));
 V.pacotes=function(){const tab=S.vdTab;const ativos=pacotesAtivos();const rest=ativos.reduce((s,p)=>s+saldoN(p),0);let body="";
-  const tabs=[["vendas","Vendas"],["pacotes","Pacotes e saldos"],["pendencias",`Pendências (${semContrato().length+semAgendamento().length})`]];
+  const tabs=[["vendas","Vendas"],["pacotes","Pacotes e saldos"],["pendencias",`Pendências (${semContrato().length+semAgendamento().length})`],...(XV&&(pode("pacotes")||pode("pagamentos")||pode("financeiro"))?[["vales","Vales-presente"]]:[])];
   if(tab==="vendas"){const q=S.vdQ.trim().toLowerCase();const all=vendasLista();const l=all.filter(r=>(!S.vdOri||(S.vdOri==="imp")===!!r.imp)&&(!S.vdMes||r.data.startsWith(S.vdMes))&&(!S.vdSt||r.st===S.vdSt)&&(!S.vdVend||r.vends.includes(S.vdVend))&&(!q||(cli(r.clienteId)?.nome||"").toLowerCase().includes(q)||r.desc.toLowerCase().includes(q)));
     const ok=l.filter(r=>r.st!=="cancelada");const tot=ok.reduce((s,r)=>s+r.total,0);
     const vpg=paginar(ordenar(l,"vd",{data:r=>r.data,cli:r=>cli(r.clienteId)?.nome,desc:r=>r.desc,tipo:r=>TIPO_VENDA[r.tipo],vend:r=>r.vends.map(i=>prof(i)?.nome).filter(Boolean).join(", "),total:r=>r.total,st:r=>VST[r.st],ct:r=>!r.contrato?"":r.contrato.status==="assinado"?"1":"2"}),"vd");
@@ -1322,6 +1324,7 @@ V.pacotes=function(){const tab=S.vdTab;const ativos=pacotesAtivos();const rest=a
   else if(tab==="pacotes"){const f=S.pkgFilter;const PKO={cli:[p=>cli(p.clienteId)?.nome,1],val:[p=>p.validade,1],saldo:[p=>saldo(p),-1],nome:[p=>p.nome,1]};const base=(f==="ativos"?ativos:S.pacotes.filter(p=>f==="todos"||!pacoteAtivo(p))).sort((a,b)=>(b.criadoEm||"").localeCompare(a.criadoEm||""));const list=PKO[S.pkOrd]?ordenarPor(base,...PKO[S.pkOrd]):base;
     body=`<div class="row" style="margin-bottom:14px"><div class="seg">${[["ativos","Ativos"],["concluidos","Concluídos e cancelados"],["todos","Todos"]].map(([k,l])=>`<button class="${f===k?"on":""}" data-act="pkgFilter" data-f="${k}">${l}</button>`).join("")}</div><select id="pkOrd" style="width:auto" aria-label="Ordenar por">${[["","Ordenar: mais recentes"],["cli","Ordenar: cliente (A–Z)"],["val","Ordenar: validade mais próxima"],["saldo","Ordenar: maior saldo de sessões"],["nome","Ordenar: nome do pacote"]].map(([v,l])=>opt(v,l,S.pkOrd===v)).join("")}</select></div>
     ${loading("pacotes")?`<div class="empty">Carregando…</div>`:list.length?`<div class="pkgs">${limitar(list,"pkLim",60)[0].map(pkgCard).join("")}</div>${limitar(list,"pkLim",60)[1]}`:`<div class="card empty"><b>Nenhum pacote aqui</b>Cada item de uma venda vira um pacote com saldo de sessões.</div>`}`}
+  else if(tab==="vales"&&XV){body=XV.tabVales()}
   else{const sc=semContrato(),sa=semAgendamento();
     body=`<div class="grid2"><div class="card"><div class="card-head"><h2>Vendas sem contrato assinado</h2><span>${sc.length}</span></div>${sc.length?`<div class="list">${limitar(sc,"scLim",50)[0].map(p=>`<div class="li"><div class="who"><b>${esc(cli(p.clienteId)?.nome||"Cliente removida")}</b><small>${esc(p.nome)} · ${fmtDate(p.criadoEm)}</small></div><button class="btn sm primary" data-act="${p.act}" data-id="${esc(p.id)}">Assinar</button></div>`).join("")}</div>${limitar(sc,"scLim",50)[1]}`:`<div class="empty">Todos os contratos assinados.</div>`}</div>
       <div class="card"><div class="card-head"><h2>Com pacote e sem agendamento</h2><span>${sa.length}</span></div>${sa.length?`<div class="list">${limitar(sa,"saLim",50)[0].map(c=>{const wa=waTo(c.tel,`Olá, ${(c.nome||"").split(" ")[0]}! Vamos agendar sua próxima sessão de depilação a laser na ${S.config.nome||"clínica"}?`);return `<div class="li"><div class="who"><b>${esc(c.nome)}</b><small>${(grupo(S.pacotes,"clienteId").get(c.id)||[]).filter(p=>pacoteAtivo(p)).map(p=>`${saldo(p)} sessões restantes`).join(", ")}</small></div>${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:""}<button class="btn sm primary" data-act="multiAg" data-cli="${esc(c.id)}">Agendar</button></div>`}).join("")}</div>${limitar(sa,"saLim",50)[1]}`:`<div class="empty">Todas com sessão marcada.</div>`}</div></div>`}
@@ -1665,9 +1668,10 @@ function leadsFiltrados(){const q=S.comQ.trim().toLowerCase();const lim=S.ldPer=
 V.comercial=function(){const t=today();const per=S.comPer;const mes=mesAtual();
   const leadsMes=S.leads.filter(l=>(l.criadoEm||"").startsWith(mes));const convMes=S.leads.filter(l=>(l.convertidoEm||"").startsWith(mes));
   const vend=vendasDe("mes");const tot=vend.reduce((s,p)=>s+(+p.valor||0),0);
-  if(S.comTab==="vendas")S.comTab="funil";const tabs=[["funil","Funil de leads"],["lista","Lista de leads"],["orcamentos","Orçamentos"],["indicadores","Indicadores"],...(XT&&XT.viewPromocoes?[["cupons","Promoções e cupons"]]:[])];
+  if(S.comTab==="vendas")S.comTab="funil";const tabs=[["funil","Funil de leads"],["lista","Lista de leads"],["orcamentos","Orçamentos"],["indicadores","Indicadores"],...(XT&&XT.viewPromocoes?[["cupons","Promoções e cupons"]]:[]),...(XV&&(papelReal()==="admin"||pode("financeiro"))?[["anuncios","Anúncios x vendas"]]:[])];
   let body="";
   if(S.comTab==="cupons"&&XT&&XT.viewPromocoes){body=XT.viewPromocoes();}
+  else if(S.comTab==="anuncios"&&XV){body=XV.tabAnuncios();}
   else if(S.comTab==="funil"){const q=S.comQ.trim().toLowerCase();
     const ls=S.leads.filter(l=>(!S.comResp||l.responsavelId===S.comResp)&&(!q||(l.nome||"").toLowerCase().includes(q)||digits(l.tel).includes(digits(q)||"x")));
     body=`<div class="row" style="margin-bottom:12px"><input type="search" id="comQ" placeholder="Buscar lead" value="${esc(S.comQ)}" style="max-width:260px"><select id="comResp" style="width:auto" aria-label="Responsável"><option value="">Todas as responsáveis</option>${equipeVendas().map(x=>opt(x.id,x.nome,S.comResp===x.id)).join("")}</select></div>
@@ -1919,7 +1923,7 @@ function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag)
       <div class="fgrid">${fld("g_prof","Profissional",`<select id="g_prof" name="profissionalId"><option value="">—</option>${S.config.profissionais.filter(p=>profsAgenda().includes(p)||p.id===ag.profissionalId).map(p=>opt(p.id,p.nome,p.id===ag.profissionalId)).join("")}</select>`)}
       ${fld("g_sala","Sala / máquina",`<select id="g_sala" name="salaId"><option value="">—</option>${S.config.salas.map(p=>opt(p.id,p.nome+(p.equipamento?" · "+p.equipamento:""),p.id===ag.salaId)).join("")}</select>`)}
       ${fld("g_val","Valor da sessão (R$)",`<input type="number" id="g_val" name="valor" min="0" step="0.01" value="${esc(ag.valor??"")}">`)}</div>
-      <div id="g_saldo"></div>
+      <div id="g_saldo"></div>${XV?XV.ofertaAg(ag):""}
       <div class="field"><span class="flabel" id="g_areasl">Áreas *</span><div id="g_areasInfo"></div>${areaPick('name="areas"',ag.areas,false,"g_areas")}</div>
       ${fld("g_obs","Observações",`<textarea id="g_obs" name="obs">${esc(ag.obs||"")}</textarea>`)}
       <div class="notes" id="g_warn"></div>`,
@@ -1975,7 +1979,7 @@ function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag)
       const mB=$("#agMulti");if(mB)mB.onclick=()=>{const fd=new FormData(form);closeModal();multiAgModal({cli:fd.get("clienteId"),date:fd.get("data"),hora:fd.get("hora"),prof:fd.get("profissionalId"),sala:fd.get("salaId")})};
       const regB=$("#agReg");if(regB)regB.onclick=()=>{const cur=(grupo(S.ags,"id").get(ag.id)||[]).find(x=>true);closeModal();if(!cur)return;if(cur.tipo==="avaliacao")A.compareceu({id:cur.id});else registroModal(cur)}},
     onSubmit:async fd=>{const areas=fd.getAll("areas");const tipo=fd.get("tipo")||"sessao";if(!areas.length&&tipo!=="avaliacao"){toast("Escolha pelo menos uma área");return false}
-      const d={...ag};delete d.id;Object.assign(d,{tipo,clienteId:fd.get("clienteId"),pacoteId:fd.get("pacoteId")||"",data:fd.get("data"),hora:fd.get("hora"),duracao:+fd.get("duracao")||30,status:fd.get("status"),profissionalId:fd.get("profissionalId")||"",salaId:fd.get("salaId")||"",areas,obs:String(fd.get("obs")||"")});
+      const d={...ag};delete d.id;{const at=ag.id&&grupo(S.ags,"id").get(ag.id)?.[0];if(at?.oferta)d.oferta=at.oferta}Object.assign(d,{tipo,clienteId:fd.get("clienteId"),pacoteId:fd.get("pacoteId")||"",data:fd.get("data"),hora:fd.get("hora"),duracao:+fd.get("duracao")||30,status:fd.get("status"),profissionalId:fd.get("profissionalId")||"",salaId:fd.get("salaId")||"",areas,obs:String(fd.get("obs")||"")});
       if(tipo==="avaliacao")d.pacoteId="";
       d.valor=tipo==="avaliacao"||d.pacoteId?null:(fd.get("valor")===null||fd.get("valor")===""?priceOf(areas):+fd.get("valor"));
       // Pacote sem sessão disponível (todas feitas ou já agendadas): não agenda. Administração e gerência liberam com um segundo clique.
@@ -2677,6 +2681,7 @@ V.conversas=()=>XC?XC.viewConversas():"";
 /* Equipe (RH) e Contabilidade (public/js/rh.js e public/js/contab.js). */
 const XR=window.SLRH?window.SLRH({S,A,esc,opt,fld,toast,render,openModal,closeModal,today,addDays,fmtDate,BRL,pode,papelReal,euMembro,save,patch,del,prof,funcaoOf,FUNCOES,comissaoCalc,tipoBaseTxt,monthName,mesAtual,intervalos,blqDoDia,toMin,vendasDe,sumV,valorSessao,durOf}):null;
 const XK=window.SLContab?window.SLContab({S,A,esc,opt,fld,toast,render,openModal,closeModal,today,addDays,fmtDate,BRL,papelReal,save,monthName,mesAtual,sumV,saldoConta,contas,recebido,area,FORMAS,folhaDoMes:XR?XR.folhaDoMes:null}):null;
+const XV=window.SLCrescer?window.SLCrescer({S,A,esc,opt,fld,toast,render,openModal,closeModal,today,addDays,fmtDate,BRL,pode,papelReal,euMembro,save,patch,del,cli,area,saldo,pacoteAtivo,grupo,areaDoGenero,waTo,origens,monthName,mesAtual,contas,FORMAS,ABERTO}):null;
 V.equipe=()=>XR?XR.viewEquipe():"";
 /* ---------- confirmações, lista de espera e busca rápida ---------- */
 const PERIODOS=[["m","Manhã"],["t","Tarde"],["n","Noite"]];
@@ -2838,7 +2843,7 @@ const credValido=x=>(+x.valor||0)<0||!x.validade||x.validade>=today();
 const saldoCredito=cid=>Math.max(0,Math.round(S.creditos.filter(x=>x.clienteId===cid&&credValido(x)).reduce((s,x)=>s+(+x.valor||0),0)*100)/100);
 const creditosDe=cid=>S.creditos.filter(x=>x.clienteId===cid).sort((a,b)=>(b.criadoEm||"").localeCompare(a.criadoEm||""));
 const indicadasPor=cid=>S.clientes.filter(c=>c.indicadaPor===cid);
-const TIPO_CRED={indicacao:"Bônus por indicação",cashback:"Cashback",manual:"Crédito lançado",uso:"Usado em compra",estorno:"Estorno"};
+const TIPO_CRED={indicacao:"Bônus por indicação",cashback:"Cashback",manual:"Crédito lançado",vale:"Vale-presente",uso:"Usado em compra",estorno:"Estorno"};
 const comprou=cid=>(grupo(S.pacotes,"clienteId").get(cid)||[]).some(p=>p.status!=="cancelado");
 const bonusPendentes=()=>S.clientes.filter(c=>c.indicadaPor&&cli(c.indicadaPor)&&comprou(c.id)&&!S.creditos.some(x=>x.tipo==="indicacao"&&x.indicadaId===c.id));
 async function lancarCredito(d){return save("creditos",null,{data:today(),criadoEm:new Date().toISOString(),criadoPor:euMembro()?.nome||(papelReal()==="admin"?"Administração":""),...d})}

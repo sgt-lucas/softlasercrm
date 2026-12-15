@@ -41,6 +41,10 @@ export const COLECOES = {
   cupons:        { ler: ['comercial', 'financeiro', 'relatorios'], escrever: SO_ADMIN, soServidor: true },
   // Promoções do site (desconto progressivo e pacotes promocionais): mesmas regras dos cupons, rotas de /api/promocoes.
   promocoes:     { ler: ['comercial', 'financeiro', 'relatorios'], escrever: SO_ADMIN, soServidor: true },
+  // Vales-presente: quem vende e o financeiro consultam; criar, usar e cancelar só pelas rotas de /api/vales.
+  valesPresente: { ler: ['pacotes', 'pagamentos', 'financeiro'], escrever: SO_ADMIN, soServidor: true },
+  // Investimento em anúncios por mídia e mês (tela Anúncios x vendas): quem cuida do dinheiro.
+  investimentosMidia: { ler: ['financeiro'], escrever: ['financeiro'] },
   pedidosSite:   { ler: ['comercial', 'pacotes', 'pagamentos'], escrever: ['pacotes'] },
   // Carrinhos com contato (compra começada no site): só o servidor usa; a equipe vê o lead que nasce deles.
   carrinhosSite: { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
@@ -216,7 +220,7 @@ export function protegerEscrita(col, novo, antigo, papel, config, parcial) {
 // permissões nem a função/ativação das pessoas da equipe, para não aumentar o próprio acesso.
 // Campos de config cuidados só por rotas próprias do servidor (ex.: nota fiscal): a tela de
 // Configurações nunca os apaga nem altera ao salvar.
-const CONFIG_DO_SERVIDOR = ['nfse', 'email', 'missoes', 'meta', 'mpPoint', 'robo'];
+const CONFIG_DO_SERVIDOR = ['nfse', 'email', 'missoes', 'meta', 'mpPoint', 'robo', 'valePresente', 'regua', 'anuncios'];
 
 export function protegerConfig(novo, antigo, papel) {
   const velho = antigo || {};

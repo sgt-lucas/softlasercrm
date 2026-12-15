@@ -18,6 +18,10 @@ const REMOVER = {
   // Pedidos do site: o valor e a data ficam (contabilidade); nome, contato e endereço IP saem.
   pedidosSite: ['nome', 'tel', 'email', 'ip'],
   carrinhosSite: ['nome', 'tel', 'email'],
+  // E-mails automáticos (régua): fica só o tipo e a data.
+  reguaEnvios: ['nome', 'para'],
+  // Vale-presente comprado pela cliente: valor e código ficam; os dados de quem comprou saem.
+  valesPresente: ['comprador'],
 };
 const CONTRATO_MANTER = ['status', 'assinadoEm', 'linkEnviadoEm'];
 
