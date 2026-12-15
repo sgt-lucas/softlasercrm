@@ -6,9 +6,9 @@ export const PAPEIS = ['admin', 'gerente', 'vendas', 'aplicadora'];
 
 // Mesmo padrão do protótipo; a administração ajusta em Configurações > Equipe e acesso.
 export const PERM_PADRAO = {
-  gerente: { comercial: true, agenda: true, clientes: true, anamnese: true, pacotes: true, pagamentos: true, relacionamento: true, estoque: true, financeiro: true, relatorios: true, missoes: true, config: false },
-  vendas: { comercial: true, agenda: true, clientes: true, anamnese: false, pacotes: true, pagamentos: true, relacionamento: true, estoque: false, financeiro: false, relatorios: false, missoes: false, config: false },
-  aplicadora: { comercial: false, agenda: true, clientes: true, anamnese: true, pacotes: false, pagamentos: false, relacionamento: false, estoque: true, financeiro: false, relatorios: false, missoes: false, config: false },
+  gerente: { comercial: true, agenda: true, clientes: true, anamnese: true, pacotes: true, pagamentos: true, relacionamento: true, estoque: true, financeiro: true, relatorios: true, missoes: true, rh: true, config: false },
+  vendas: { comercial: true, agenda: true, clientes: true, anamnese: false, pacotes: true, pagamentos: true, relacionamento: true, estoque: false, financeiro: false, relatorios: false, missoes: false, rh: false, config: false },
+  aplicadora: { comercial: false, agenda: true, clientes: true, anamnese: true, pacotes: false, pagamentos: false, relacionamento: false, estoque: true, financeiro: false, relatorios: false, missoes: false, rh: false, config: false },
 };
 
 const TODOS = '*';
@@ -76,12 +76,54 @@ export const COLECOES = {
   iaUso:         { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
   iaRegistro:    { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
   iaAprovacoes:  { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+
+  // ---------- Equipe (RH) ----------
+  // Dados pessoais e de contrato de cada pessoa (CPF, endereço, salário): só quem tem o módulo "rh"
+  // (administração e gerência). Antes ficavam nas configurações, que toda a equipe lê.
+  rhFichas:      { ler: ['rh'], escrever: ['rh'] },
+  rhConfig:      { ler: ['rh'], escrever: ['rh'] },
+  // Férias, folgas, atestados e faltas: cada pessoa vê as suas; o RH vê todas. Gravação só pela rota
+  // /api/rh/ausencias, que também bloqueia a agenda sem expor o motivo (atestado é dado de saúde).
+  rhAusencias:   { ler: TODOS, escrever: SO_ADMIN, soServidor: true, linha: true, linhaTodos: 'rh' },
+  rhCertificados: { ler: TODOS, escrever: ['rh'], linha: true, linhaTodos: 'rh' },
+  // Exames ocupacionais (ASO): dado de saúde. Só a data, o tipo e "apto"; nada de diagnóstico.
+  rhExames:      { ler: TODOS, escrever: ['rh'], linha: true, linhaTodos: 'rh' },
+  // Avaliações e feedbacks: a pessoa vê os dela e dá ciência pela rota /api/rh/ciente.
+  rhAvaliacoes:  { ler: TODOS, escrever: ['rh'], linha: true, linhaTodos: 'rh' },
+  // Registro de jornada (controle interno, não é ponto eletrônico oficial): hora marcada pelo servidor.
+  rhJornada:     { ler: TODOS, escrever: SO_ADMIN, soServidor: true, linha: true, linhaTodos: 'rh' },
+  // Documentos da equipe e dos candidatos: dados aqui, conteúdo só pelas rotas de /api/rh/arquivos.
+  rhDocs:        { ler: ['rh'], escrever: SO_ADMIN, soServidor: true },
+  rhArquivosDados: { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  // Pesquisa de clima: todos veem as pesquisas; as respostas são anônimas e só saem somadas.
+  rhClima:       { ler: TODOS, escrever: ['rh'] },
+  rhClimaRespostas: { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  rhClimaQuem:   { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  rhVagas:       { ler: ['rh'], escrever: ['rh'] },
+  rhCandidatos:  { ler: ['rh'], escrever: ['rh'] },
+
+  // ---------- Contabilidade ----------
+  // Alíquota, taxas, insumos, orçamento e e-mail do contador.
+  contabConfig:  { ler: ['financeiro'], escrever: ['financeiro'] },
+  // Meses fechados: só pelas rotas de /api/contab (fechar exige o financeiro; reabrir, a administração).
+  contabMeses:   { ler: ['financeiro'], escrever: SO_ADMIN, soServidor: true },
+  comprovantesDados: { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
 };
+
+// Coleções com data de movimento: depois que o mês é fechado, nada com data dentro dele muda.
+// (campo da data; comissões usam o mês do identificador "AAAA-MM_pessoa")
+export const COLECOES_DO_MES = { pagamentos: 'pagoEm', despesas: 'pagoEm', receitas: 'data', comissoes: null };
+export function mesesDoDoc(col, id, doc) {
+  if (!(col in COLECOES_DO_MES) || !doc) return [];
+  if (col === 'comissoes') return /^\d{4}-\d{2}_/.test(String(id)) ? [String(id).slice(0, 7)] : [];
+  const v = doc[COLECOES_DO_MES[col]];
+  return typeof v === 'string' && /^\d{4}-\d{2}/.test(v) ? [v.slice(0, 7)] : [];
+}
 
 // Documento visível para esta pessoa (coleções com linha: true).
 export function veDoc(col, doc, usuario, papel, config) {
   if (!COLECOES[col]?.linha || !doc) return true;
-  if (papel === 'admin' || pode(papel, 'missoes', config)) return true;
+  if (papel === 'admin' || pode(papel, COLECOES[col].linhaTodos || 'missoes', config)) return true;
   return !!usuario && ((!!usuario.membro_id && doc.resp === usuario.membro_id) || doc.criadoPor === usuario.id);
 }
 
@@ -132,6 +174,7 @@ export const soCriar = (col, papel) => papel !== 'admin' && !!COLECOES[col]?.soC
 
 // Ajusta o documento antes de enviar para quem está vendo.
 export function mascarar(col, doc, papel, config) {
+  if (col === 'config') return mascararConfig(doc, papel, config);
   if (col !== 'clientes' || !doc || pode(papel, 'anamnese', config)) return doc;
   const out = { ...doc };
   const a = doc.anamnese || {};
@@ -139,6 +182,14 @@ export function mascarar(col, doc, papel, config) {
   // Sem mostrar o detalhe, avisa que existe contraindicação (a agenda e a venda alertam).
   if (CONTRA.some((k) => a[k])) out._contra = true;
   return out;
+}
+
+// Configurações: toda a equipe lê (agenda, catálogo, horários). Dados pessoais da equipe que ainda estejam
+// nelas (antes da mudança para rhFichas) só vão para quem tem o módulo "rh".
+export function mascararConfig(doc, papel, config) {
+  if (!doc || !Array.isArray(doc.profissionais) || pode(papel, 'rh', config || doc)) return doc;
+  if (!doc.profissionais.some((p) => p && p.dados)) return doc;
+  return { ...doc, profissionais: doc.profissionais.map((p) => { if (!p || !p.dados) return p; const { dados, ...resto } = p; return resto; }) };
 }
 
 // Impede que quem não vê os dados de saúde os apague ou altere ao salvar o cadastro.
@@ -173,6 +224,8 @@ export function protegerConfig(novo, antigo, papel) {
   for (const k of CONFIG_DO_SERVIDOR) {
     if (velho[k] !== undefined) out[k] = velho[k]; else delete out[k];
   }
+  // Dados pessoais da equipe moram em rhFichas (só RH lê); a tela de Configurações não grava mais aqui.
+  if (Array.isArray(out.profissionais)) out.profissionais = out.profissionais.map((p) => { if (!p || typeof p !== 'object' || !('dados' in p)) return p; const { dados, ...resto } = p; return resto; });
   if (papel === 'admin') return out;
   out.permissoes = velho.permissoes;
   const antes = new Map((velho.profissionais || []).map((p) => [p.id, p]));
