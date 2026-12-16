@@ -77,8 +77,14 @@ function subGeral(g) {
         <div class="fgrid">${ags.map(tetoIn).join("")}
           ${fld("ag_meta", "Lembretes pagos à Meta: teto (R$/mês)", `<input type="number" id="ag_meta" name="metaTeto" min="0" step="1" value="${esc(g.meta?.teto)}">`)}
           ${fld("ag_cot", "Cotação do dólar usada nas contas", `<input type="number" id="ag_cot" name="cotacaoDolar" min="1" max="20" step="0.01" value="${esc(g.cotacaoDolar)}">`)}</div>
+        <h3 style="margin:6px 0">Social media (Instagram)</h3>
+        <p style="margin:0 0 6px;color:var(--muted);max-width:85ch">Ligado, o agente escreve rascunhos nos dias e no horário abaixo. Eles aparecem em <a href="#comercial" data-act="comTab" data-t="instagram" data-go="1">Comercial → Instagram</a> e chegam como missão de aprovação. Nada é publicado pelo sistema: depois de aprovado, a equipe posta.</p>
+        <label style="display:flex;gap:8px;align-items:center;margin-bottom:8px"><input type="checkbox" name="socialAtivo" ${ags.find((a) => a.id === "social")?.ativo ? "checked" : ""}> Ligar o agente de social media</label>
+        <div class="row" style="gap:10px;flex-wrap:wrap;margin-bottom:8px">${["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"].map((d, i) => `<label style="display:flex;gap:4px;align-items:center"><input type="checkbox" name="socialDia" value="${i}" ${(g.social?.dias || []).includes(i) ? "checked" : ""}> ${d}</label>`).join("")}</div>
+        <div class="fgrid">${fld("ag_sh", "Horário dos rascunhos", `<input type="time" id="ag_sh" name="socialHora" value="${esc(g.social?.hora || "07:00")}">`)}
+          ${fld("ag_sn", "Rascunhos por dia", `<select id="ag_sn" name="socialPorDia">${[1, 2, 3].map((n) => opt(String(n), String(n), n === (g.social?.porDia || 1))).join("")}</select>`)}</div>
         <h3 style="margin:6px 0">Modelos</h3>
-        <p style="margin:0 0 6px;color:var(--muted)">Haiku 5.5 é o econômico; Sonnet 5.5 pensa melhor e custa 20 vezes mais (fica só no relatório de estratégia). O modelo do WhatsApp fica na aba WhatsApp.</p>
+        <p style="margin:0 0 6px;color:var(--muted)">Haiku 5.5 é o econômico; Sonnet 5.5 escreve melhor e custa 20 vezes mais (recomendado no social media e no relatório de estratégia). O modelo do WhatsApp fica na aba WhatsApp.</p>
         <div class="fgrid">${ags.map(modeloIn).join("")}</div>
         <h3 style="margin:6px 0">Chaves da Anthropic</h3>
         <p style="margin:0 0 6px;color:var(--muted);max-width:85ch">Recomendado: no console da Anthropic, um espaço de trabalho (workspace) por agente, cada um com limite de gasto e chave própria. Se uma chave vazar, apaga só aquela. Sem chave própria, o agente usa a chave geral.</p>
@@ -200,7 +206,7 @@ async function decidir(id, decisao, motivo) {
   try {
     await api("POST", `/api/admin/agentes/aprovacoes/${encodeURIComponent(id)}`, { decisao, motivo });
     toast(decisao === "aprovar" ? "Aprovado" : "Recusado");
-    recarregar("agAprov", "agGeral", "agBase");
+    recarregar("agAprov", "agGeral", "agBase", "igDados");
     return true;
   } catch (e) { toast(e.userMessage); return false; }
 }
@@ -216,6 +222,8 @@ document.addEventListener("submit", async (e) => {
       if (a.id === "whatsapp") continue;
       o.por[a.id] = { ativo: !!f.elements[`ativo_${a.id}`]?.checked, teto: v(`teto_${a.id}`), modelo: v(`modelo_${a.id}`), ...(a.tetoFotos !== undefined ? { tetoFotos: v(`tetoFotos_${a.id}`) } : {}) };
     }
+    if (o.por.social) o.por.social.ativo = !!f.elements.socialAtivo?.checked;
+    o.social = { dias: [...f.querySelectorAll('input[name="socialDia"]:checked')].map((x) => +x.value), hora: v("socialHora"), porDia: v("socialPorDia") };
     try { await api("POST", "/api/admin/agentes", o); toast("Agentes salvos"); S._robo = null; S._cRobo = false; recarregar("agGeral"); } catch (err) { toast(err.userMessage); }
   } else if (f.classList?.contains("agPergForm")) {
     e.preventDefault();
@@ -270,5 +278,86 @@ Object.assign(A, {
   }),
 });
 
-return { tabAgentes };
+/* ---------- Comercial → Instagram (rascunhos do social media) ---------- */
+const FMT = { post: "Post", carrossel: "Carrossel", reels: "Reels", story: "Story" };
+const ST = { bloqueado: ["Corrigir antes", "vencido"], aguardando: ["Aguardando aprovação", "pendente"], aprovado: ["Pronto para postar", "realizado"], recusado: ["Recusado", "contra"], publicado: ["Postado", "confirmado"], arquivado: ["Arquivado", ""] };
+const FILTROS = [["abertos", "Para decidir"], ["aprovado", "Prontos para postar"], ["publicado", "Postados"], ["todos", "Todos"]];
+const dataBR = (d) => (d || "").split("-").reverse().join("/");
+function viewInstagram() {
+  const r = carregar("igDados", "/api/social");
+  if (!r) return `<div class="empty">Carregando…</div>`;
+  if (r.erro) return `<div class="note bad">${esc(r.erro)}</div>`;
+  const f = S.igFiltro || "abertos";
+  const posts = (r.posts || []).filter((p) => f === "todos" ? p.status !== "arquivado" : f === "abertos" ? ["bloqueado", "aguardando", "recusado"].includes(p.status) : p.status === f);
+  const cartao = (p) => {
+    const ed = S.igEdit === p.id;
+    const st = ST[p.status] || [p.status, ""];
+    const corpo = ed
+      ? `<form class="igForm" data-id="${esc(p.id)}">
+          <div class="fgrid">${fld(`ig_t_${p.id}`, "Título", `<input type="text" id="ig_t_${p.id}" name="titulo" maxlength="80" value="${esc(p.titulo)}">`)}
+            ${fld(`ig_f_${p.id}`, "Formato", `<select id="ig_f_${p.id}" name="formato">${Object.entries(FMT).map(([k, l]) => opt(k, l, k === p.formato)).join("")}</select>`)}
+            ${fld(`ig_d_${p.id}`, "Dia", `<input type="date" id="ig_d_${p.id}" name="dia" value="${esc(p.dia)}">`)}
+            ${fld(`ig_h_${p.id}`, "Horário", `<input type="time" id="ig_h_${p.id}" name="hora" value="${esc(p.hora)}">`)}</div>
+          ${fld(`ig_g_${p.id}`, "Gancho (capa ou 1ª frase)", `<input type="text" id="ig_g_${p.id}" name="gancho" maxlength="300" value="${esc(p.gancho)}">`)}
+          ${fld(`ig_l_${p.id}`, "Legenda", `<textarea id="ig_l_${p.id}" name="legenda" rows="7" maxlength="2200">${esc(p.legenda)}</textarea>`)}
+          ${fld(`ig_r_${p.id}`, "Roteiro (um slide ou cena por linha)", `<textarea id="ig_r_${p.id}" name="roteiro" rows="4">${esc((p.roteiro || []).join("\n"))}</textarea>`)}
+          ${fld(`ig_a_${p.id}`, "Arte", `<textarea id="ig_a_${p.id}" name="arte" rows="2" maxlength="800">${esc(p.arte)}</textarea>`)}
+          ${fld(`ig_x_${p.id}`, "Hashtags (separadas por espaço)", `<input type="text" id="ig_x_${p.id}" name="hashtags" value="${esc((p.hashtags || []).join(" "))}">`)}
+          <div class="row" style="gap:8px"><button type="submit" class="btn primary">Salvar e enviar para aprovação</button><button type="button" class="btn ghost" data-act="igEditar" data-id="">Cancelar</button></div></form>`
+      : `<p style="margin:6px 0"><b>${esc(p.gancho)}</b></p>
+        <div style="white-space:pre-wrap;margin:6px 0">${esc(p.legenda)}</div>
+        ${p.hashtags?.length ? `<p style="margin:6px 0;color:var(--muted)">${esc(p.hashtags.join(" "))}</p>` : ""}
+        ${p.roteiro?.length ? `<details style="margin:6px 0"><summary>Roteiro (${p.roteiro.length} ${p.formato === "carrossel" ? "slides" : "cenas"})</summary><ol style="margin:6px 0 0;padding-left:20px">${p.roteiro.map((x) => `<li>${esc(x)}</li>`).join("")}</ol></details>` : ""}
+        <p style="margin:6px 0"><small style="color:var(--muted)"><b>Arte:</b> ${esc(p.arte)}</small></p>
+        ${p.objetivo ? `<p style="margin:6px 0"><small style="color:var(--muted)"><b>Por que vende:</b> ${esc(p.objetivo)}</small></p>` : ""}`;
+    const acoes = ed ? "" : [
+      ["bloqueado", "aguardando", "recusado", "aprovado"].includes(p.status) ? `<button type="button" class="btn sm" data-act="igEditar" data-id="${esc(p.id)}">Editar</button>` : "",
+      p.status === "aguardando" && r.podeAprovar && p.aprovacaoId ? `<button type="button" class="btn sm primary" data-act="iaAprovar" data-id="${esc(p.aprovacaoId)}">Aprovar</button><button type="button" class="btn sm" data-act="iaRecusar" data-id="${esc(p.aprovacaoId)}">Recusar</button>` : "",
+      ["aprovado", "publicado"].includes(p.status) ? `<button type="button" class="btn sm" data-act="igCopiar" data-id="${esc(p.id)}">Copiar legenda</button>` : "",
+      p.status === "aprovado" ? `<button type="button" class="btn sm primary" data-act="igStatus" data-id="${esc(p.id)}" data-s="publicado">Já postei</button>` : "",
+      !["publicado", "arquivado"].includes(p.status) ? `<button type="button" class="btn sm ghost" data-act="igStatus" data-id="${esc(p.id)}" data-s="arquivado">Arquivar</button>` : "",
+    ].join("");
+    return `<div class="card" style="margin-bottom:10px"><div class="card-head"><h3 style="margin:0">${esc(p.titulo)}</h3><span class="row" style="gap:6px"><span class="pill">${esc(FMT[p.formato] || p.formato)}</span><span class="pill ${st[1]}">${esc(st[0])}</span></span></div>
+      <small style="color:var(--muted)">Sugerido para ${esc(dataBR(p.dia))} às ${esc(p.hora)} · ${p.origem === "agente" ? "escrito pelo agente" : "pedido pela equipe"}${p.editadoPor ? ` · editado por ${esc(p.editadoPor.split(" ")[0])}` : ""}${p.aprovadoPor ? ` · aprovado por ${esc(p.aprovadoPor.split(" ")[0])}` : ""}</small>
+      ${p.precisaRT ? `<div class="note warn" style="margin:8px 0">Fala de pele ou saúde: <b>a responsável técnica revisa antes de postar</b>.</div>` : ""}
+      ${p.status === "bloqueado" ? `<div class="note bad" style="margin:8px 0"><b>Não foi para aprovação.</b> Corrija e salve: ${esc((p.motivos || []).join(" "))}</div>` : ""}
+      ${p.status === "recusado" ? `<div class="note warn" style="margin:8px 0">Recusado${p.recusadoPor ? ` por ${esc(p.recusadoPor.split(" ")[0])}` : ""}: ${esc(p.motivoRecusa || "")}. Edite para mandar de novo ou arquive.</div>` : ""}
+      ${corpo}<div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px">${acoes}</div></div>`;
+  };
+  return `<p style="margin:0 0 10px;color:var(--muted);max-width:85ch">Rascunhos do agente de social media. <b>Nada é publicado pelo sistema</b>: a administração aprova, a responsável técnica revisa o que fala de pele ou saúde, e a equipe posta no Instagram e marca "Já postei". ${r.ativo ? "" : `O agente está desligado: liga em <a href="#config" data-act="cfgGo" data-t="agentes">Configurações → Agentes de IA</a>. Mesmo desligado, dá para pedir rascunhos aqui.`}</p>
+    <form id="igGerar" class="card" style="margin-bottom:12px"><div class="fgrid">${fld("igTema", "Tema (opcional)", `<input type="text" id="igTema" name="tema" maxlength="300" placeholder="Ex.: preparo da 1ª sessão; pacote de axila; dezembro é época de começar">`)}
+      ${fld("igQtd", "Quantos", `<select id="igQtd" name="quantidade">${[1, 2, 3].map((n) => opt(String(n), String(n), n === 1)).join("")}</select>`)}</div>
+      <button type="submit" class="btn primary" ${S._igGerando ? "disabled" : ""}>${S._igGerando ? "Escrevendo…" : "Pedir rascunho"}</button></form>
+    <div class="tabs" role="tablist" style="margin-bottom:10px">${FILTROS.map(([k, l]) => `<button type="button" class="tab ${f === k ? "on" : ""}" data-act="igFiltro" data-f="${k}">${esc(l)}</button>`).join("")}</div>
+    ${posts.length ? posts.map(cartao).join("") : `<div class="empty">Nenhum rascunho aqui.</div>`}`;
+}
+document.addEventListener("submit", async (e) => {
+  const f = e.target;
+  if (f.id === "igGerar") {
+    e.preventDefault();
+    if (S._igGerando) return;
+    S._igGerando = true; render();
+    try { const r = await api("POST", "/api/social/gerar", { tema: f.tema.value, quantidade: f.quantidade.value }); toast(`${r.criados?.length || 0} rascunho(s) novo(s)`); S.igFiltro = "abertos"; recarregar("igDados"); }
+    catch (err) { toast(err.userMessage); }
+    finally { S._igGerando = false; render(); }
+  } else if (f.classList?.contains("igForm")) {
+    e.preventDefault();
+    const v = (n) => f.elements[n]?.value ?? "";
+    const corpo = { titulo: v("titulo"), formato: v("formato"), dia: v("dia"), hora: v("hora"), gancho: v("gancho"), legenda: v("legenda"), arte: v("arte"), roteiro: v("roteiro").split("\n").map((x) => x.trim()).filter(Boolean), hashtags: v("hashtags").split(/\s+/).map((x) => x.replace(/^#/, "")).filter(Boolean) };
+    try { const r = await api("POST", `/api/social/${encodeURIComponent(f.dataset.id)}`, corpo); toast(r.post?.status === "bloqueado" ? "Salvo, mas ainda quebra uma regra: veja o aviso." : "Salvo e enviado para aprovação"); S.igEdit = null; recarregar("igDados"); }
+    catch (err) { toast(err.userMessage); }
+  }
+});
+Object.assign(A, {
+  igFiltro: (d) => { S.igFiltro = d.f; render(); },
+  igEditar: (d) => { S.igEdit = d.id || null; render(); },
+  igStatus: async (d) => { try { await api("POST", `/api/social/${encodeURIComponent(d.id)}/status`, { status: d.s }); toast(d.s === "publicado" ? "Marcado como postado" : "Arquivado"); recarregar("igDados"); } catch (e) { toast(e.userMessage); } },
+  igCopiar: async (d) => {
+    const p = (S.igDados?.posts || []).find((x) => x.id === d.id); if (!p) return;
+    const t = [p.legenda, (p.hashtags || []).join(" ")].filter(Boolean).join("\n\n");
+    try { await navigator.clipboard.writeText(t); toast("Legenda copiada"); } catch (e) { toast("Não deu para copiar: selecione o texto e copie."); }
+  },
+});
+
+return { tabAgentes, viewInstagram, recarregarInstagram: () => recarregar("igDados") };
 };

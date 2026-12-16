@@ -117,6 +117,8 @@ export const COLECOES = {
   iaPerguntas:   { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
   iaConteudo:    { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
   iaRotinas:     { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  // Rascunhos do agente de social media: só pelas rotas de /api/social (administração e gerência).
+  socialPosts:   { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
 };
 
 // Coleções com data de movimento: depois que o mês é fechado, nada com data dentro dele muda.
