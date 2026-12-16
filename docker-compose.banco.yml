@@ -4,7 +4,7 @@
 # Mantém o MESMO nome de serviço ("banco") e de volume ("banco") do docker-compose.vps.yml,
 # para o Coolify continuar usando o mesmo disco com os dados (nada é copiado nem apagado).
 # No Coolify, neste recurso: ligar "Connect To Predefined Network" (o sistema enxerga o banco pelo
-# nome banco-<id do recurso>) e DESLIGAR o deploy automático (o banco não muda a cada PR).
+# nome "banco"; o contêiner ganha um sufixo de data a cada deploy, então não use banco-<id>) e DESLIGAR o deploy automático (o banco não muda a cada PR).
 services:
   banco:
     image: postgres:16-alpine
