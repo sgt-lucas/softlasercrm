@@ -112,6 +112,11 @@ export const COLECOES = {
   // Meses fechados: só pelas rotas de /api/contab (fechar exige o financeiro; reabrir, a administração).
   contabMeses:   { ler: ['financeiro'], escrever: SO_ADMIN, soServidor: true },
   comprovantesDados: { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  // Relatórios dos agentes, perguntas que a base não respondeu, pautas do Instagram aprovadas e marcas das rotinas.
+  iaRelatorios:  { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  iaPerguntas:   { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  iaConteudo:    { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
+  iaRotinas:     { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
 };
 
 // Coleções com data de movimento: depois que o mês é fechado, nada com data dentro dele muda.

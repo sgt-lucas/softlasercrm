@@ -23,7 +23,7 @@ export default async function rotasAgentes(app, ctx) {
       const u = await ag.uso(id);
       lista.push({
         id, nome: a.nome, resumo: a.resumo, etapa: a.etapa, sozinho: a.sozinho, aprovacao: a.aprovacao, nunca: a.nunca,
-        disponivel: id === 'whatsapp', // os outros chegam nas próximas etapas do plano
+        disponivel: true,
         ativo: ag.ativo(id, config), teto: ag.tetoDe(id, config),
         modelo: id === 'whatsapp' ? (config.robo?.modelo || a.modelo) : c.por[id].modelo,
         ...(a.tetoFotos ? { tetoFotos: c.por[id].tetoFotos } : {}),
@@ -53,13 +53,18 @@ export default async function rotasAgentes(app, ctx) {
       await segredos.gravar(nome, s, req.usuario);
     }
     const atual = confAgentes(store.config());
+    // Ligar um agente exige uma chave (a própria ou a geral).
+    for (const id of IDS_AGENTES) {
+      if (id === 'whatsapp' || !b.por?.[id]?.ativo || atual.por[id].ativo) continue;
+      if (!(await segredos.ler(segredoDe(id))) && !(await segredos.ler('ANTHROPIC_API_KEY'))) return reply.code(400).send({ erro: `Para ligar ${AGENTES[id].nome}, grave antes a chave da Anthropic (a geral ou a própria do agente).` });
+    }
     const por = {};
     for (const id of IDS_AGENTES) {
       if (id === 'whatsapp') continue;
       const x = b.por?.[id] || {};
       const p = atual.por[id];
       por[id] = {
-        ativo: false, // liga na etapa de cada agente
+        ativo: x.ativo === undefined ? !!p.ativo : !!x.ativo,
         teto: num(x.teto, 0, 100000, p.teto),
         modelo: MODELOS[x.modelo] ? x.modelo : p.modelo,
         ...(p.tetoFotos !== undefined ? { tetoFotos: num(x.tetoFotos, 0, 100000, p.tetoFotos) } : {}),
@@ -111,6 +116,47 @@ export default async function rotasAgentes(app, ctx) {
   app.get('/api/admin/agentes/registro', { preHandler: soAdmin }, async (req) => {
     const agente = IDS_AGENTES.includes(req.query?.agente) ? req.query.agente : '';
     return { registros: await ag.ultimosRegistros({ agente, limite: 300 }) };
+  });
+
+  // ---------- relatórios, perguntas e rotinas dos agentes ----------
+  const tr = ctx.trabalhoAgentes;
+  app.get('/api/admin/agentes/relatorios', { preHandler: soAdmin }, async (req) => {
+    const agente = IDS_AGENTES.includes(req.query?.agente) ? req.query.agente : '';
+    return tr.relatorios({ agente });
+  });
+  app.post('/api/admin/agentes/relatorios/:id/acoes/:n', { preHandler: soAdmin }, async (req, reply) => {
+    const n = Number(req.params.n);
+    if (!Number.isInteger(n) || n < 0 || n > 4 || !/^[A-Za-z0-9_-]{1,80}$/.test(req.params.id)) return reply.code(400).send({ erro: 'Pedido inválido.' });
+    const r = await tr.acaoParaMissao(req.params.id, n, req.usuario);
+    if (r.erro) return reply.code(r.code || 400).send({ erro: r.erro });
+    return r;
+  });
+  app.post('/api/admin/agentes/rodar', { preHandler: soAdmin }, async (req, reply) => {
+    const r = await tr.rodarAgora(String(req.body?.tarefa || ''));
+    if (r?.erro && r.code) return reply.code(r.code).send({ erro: r.erro });
+    return { ok: !r?.erro, resultado: r };
+  });
+  // Perguntar: o cérebro atende qualquer pessoa da equipe; financeiro, estratégia e social, só a administração.
+  const limite = new Map(); // usuário → horários das últimas perguntas
+  app.post('/api/agentes/perguntar', async (req, reply) => {
+    if (!req.usuario) return reply.code(401).send({ erro: 'Entre no sistema.' });
+    const b = req.body || {};
+    const agente = ['cerebro', 'financeiro', 'estrategia', 'social'].includes(b.agente) ? b.agente : 'cerebro';
+    const p = papel(req);
+    if (!p || p === 'sem') return reply.code(403).send({ erro: 'Sem acesso.' });
+    if (agente !== 'cerebro' && p !== 'admin') return reply.code(403).send({ erro: 'Só a administração pergunta a este agente.', codigo: 'permissao' });
+    const agora = Date.now();
+    const l = (limite.get(req.usuario.id) || []).filter((t) => agora - t < 3600e3);
+    if (l.length >= 30) return reply.code(429).send({ erro: 'Muitas perguntas nesta hora. Tente de novo daqui a pouco.' });
+    l.push(agora); limite.set(req.usuario.id, l);
+    const r = await tr.perguntar(agente, { pergunta: b.pergunta, historico: b.historico, usuario: req.usuario });
+    if (r.erro) return reply.code(r.code || 400).send({ erro: r.erro });
+    return { texto: r.texto };
+  });
+  // A tela de Missões mostra o "Perguntar" só quando o cérebro está ligado.
+  app.get('/api/agentes/perguntar', async (req, reply) => {
+    if (!req.usuario) return reply.code(401).send({ erro: 'Entre no sistema.' });
+    return { cerebro: ag.ativo('cerebro') && !ag.conf().pausaGeral };
   });
 
   // ---------- aprovações ----------

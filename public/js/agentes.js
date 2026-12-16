@@ -3,6 +3,8 @@
    - Base da clínica (o "cérebro"): textos aprovados que os agentes consultam, por seção.
    - WhatsApp: o cartão do robô (veio de Integrações).
    - Aprovações: o que os agentes pediram; os mesmos botões aparecem na missão de aprovação.
+   - Relatórios: resumos e relatórios dos agentes, ações que viram missão e pautas do Instagram aprovadas.
+   - Perguntar: conversa com o cérebro, o financeiro, a estratégia e o social media.
    - Registro: cada chamada dos agentes (90 dias).
    Carregado antes de app.js; o app chama window.SLAgentes(ctx). */
 "use strict";
@@ -12,7 +14,7 @@ const api = (m, u, b) => SL.api(m, u, b);
 const brl = (n) => (+n || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const quando = (iso) => { try { return new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }); } catch (e) { return ""; } };
 const resumoChave = (r) => r?.configurado ? `salva (termina em ${esc(r.final)})` : "não informada";
-const SUBS = [["geral", "Visão geral"], ["base", "Base da clínica"], ["whatsapp", "WhatsApp"], ["aprovacoes", "Aprovações"], ["registro", "Registro"]];
+const SUBS = [["geral", "Visão geral"], ["base", "Base da clínica"], ["whatsapp", "WhatsApp"], ["aprovacoes", "Aprovações"], ["relatorios", "Relatórios"], ["perguntar", "Perguntar"], ["registro", "Registro"]];
 
 function carregar(chave, url) {
   if (S[chave] === undefined && !S[`_c_${chave}`]) {
@@ -28,7 +30,7 @@ function tabAgentes() {
   const sub = S.agSub || "geral";
   const g = carregar("agGeral", "/api/admin/agentes");
   const pend = g?.aprovacoesPendentes || 0;
-  const corpo = sub === "base" ? subBase() : sub === "whatsapp" ? (cardRobo ? cardRobo() : "") : sub === "aprovacoes" ? subAprovacoes() : sub === "registro" ? subRegistro() : subGeral(g);
+  const corpo = sub === "base" ? subBase() : sub === "whatsapp" ? (cardRobo ? cardRobo() : "") : sub === "aprovacoes" ? subAprovacoes() : sub === "registro" ? subRegistro() : sub === "relatorios" ? subRelatorios() : sub === "perguntar" ? subPerguntar(g) : subGeral(g);
   return `<p style="margin:0 0 10px;color:var(--muted);max-width:85ch">Os agentes de IA ajudam a equipe e as clientes, sempre com travas: cada um só usa as funções que o sistema libera para ele, tem teto de gasto por mês e pede aprovação para o que é público ou não tem volta.</p>
     ${g?.pausaGeral ? `<div class="note bad" style="margin-bottom:12px"><b>Todos os agentes estão pausados.</b> O WhatsApp passa as conversas para a equipe e nenhum agente chama a IA. <button type="button" class="btn sm" data-act="agPausa" data-v="0">Retomar os agentes</button></div>` : ""}
     <div class="tabs" role="tablist" style="margin-bottom:12px">${SUBS.map(([k, l]) => `<button type="button" class="tab ${sub === k ? "on" : ""}" data-act="agSub" data-t="${k}">${l}${k === "aprovacoes" && pend ? ` <span class="badge">${pend}</span>` : ""}</button>`).join("")}</div>
@@ -37,7 +39,6 @@ function tabAgentes() {
 
 /* ---------- visão geral ---------- */
 function situacao(a, g) {
-  if (!a.disponivel) return `<span class="pill">Chega na etapa ${a.etapa}</span>`;
   if (g.pausaGeral) return `<span class="pill vencido">Pausado</span>`;
   return a.ativo ? `<span class="pill realizado">Ligado</span>` : `<span class="pill pendente">Desligado</span>`;
 }
@@ -60,6 +61,7 @@ function subGeral(g) {
     ? fld("ag_t_whatsapp", `${esc(a.nome)}: teto (R$/mês)`, `<input type="number" id="ag_t_whatsapp" name="tetoWhatsapp" min="0" step="1" value="${esc(a.teto)}">`)
     : fld(`ag_t_${a.id}`, `${esc(a.nome)}: teto (R$/mês)`, `<input type="number" id="ag_t_${a.id}" name="teto_${a.id}" min="0" step="1" value="${esc(a.teto)}">`)
       + (a.tetoFotos !== undefined ? fld(`ag_tf_${a.id}`, "Fotos do gerador: teto (R$/mês)", `<input type="number" id="ag_tf_${a.id}" name="tetoFotos_${a.id}" min="0" step="1" value="${esc(a.tetoFotos)}">`) : "");
+  const ligarIn = (a) => a.id === "whatsapp" ? "" : `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="ativo_${a.id}" ${a.ativo ? "checked" : ""}> ${esc(a.nome)}</label>`;
   const modeloIn = (a) => a.id === "whatsapp" ? "" : fld(`ag_m_${a.id}`, `${esc(a.nome)}: modelo de IA`, `<select id="ag_m_${a.id}" name="modelo_${a.id}">${(g.modelos || []).map((m) => opt(m.id, m.nome, m.id === a.modelo)).join("")}</select>`);
   return `<div class="card"><div class="card-head"><h2>Gasto do mês</h2><span>${brl(totalUso)} de ${brl(totalTeto)}</span></div>
       <div class="note info" style="margin-bottom:10px">Lembretes do WhatsApp cobrados pela Meta neste mês: <b>${wa?.uso?.lembretes || 0}</b> (cerca de ${brl(wa?.uso?.lembretesReais || 0)} de ${brl(g.meta?.teto)}). Ao chegar em 80% do teto de um agente, a administração recebe aviso no celular; no teto, o agente para até o mês virar.</div>
@@ -68,6 +70,9 @@ function subGeral(g) {
       <div class="row" style="margin-top:12px">${g.pausaGeral ? `<button type="button" class="btn" data-act="agPausa" data-v="0">Retomar os agentes</button>` : `<button type="button" class="btn danger" data-act="agPausa" data-v="1">Pausar todos os agentes agora</button>`}<small style="color:var(--muted)">Botão de emergência: vale na hora para todos.</small></div></div>
     <div class="card"><div class="card-head"><h2>Tetos, modelos e chaves</h2></div>
       <form id="agForm">
+        <h3 style="margin:6px 0">Agentes ligados</h3>
+        <p style="margin:0 0 6px;color:var(--muted);max-width:85ch">Ligado, o agente faz as rotinas dele (financeiro: balcão sem baixa todo dia e resumo na segunda; cérebro: perguntas sem resposta na terça; social: pauta na quinta; estratégia: relatório a partir do dia 2) e responde na aba Perguntar. O WhatsApp liga na aba WhatsApp.</p>
+        <div class="row" style="gap:16px;flex-wrap:wrap;margin-bottom:8px">${ags.map(ligarIn).join("")}</div>
         <h3 style="margin:6px 0">Tetos por mês</h3>
         <div class="fgrid">${ags.map(tetoIn).join("")}
           ${fld("ag_meta", "Lembretes pagos à Meta: teto (R$/mês)", `<input type="number" id="ag_meta" name="metaTeto" min="0" step="1" value="${esc(g.meta?.teto)}">`)}
@@ -83,7 +88,7 @@ function subGeral(g) {
       </form></div>
     <div class="card"><div class="card-head"><h2>O que cada agente faz</h2></div>
       <p style="margin:0 0 8px;color:var(--muted);max-width:85ch">O que não está nestas listas o agente não consegue fazer, mesmo que alguém peça: as funções são travadas no servidor. Pedidos de aprovação chegam como missão para a administração.</p>
-      ${ags.map((a) => `<details style="margin-bottom:8px"><summary><b>${esc(a.nome)}</b> ${a.disponivel ? "" : `<small style="color:var(--muted)">(chega na etapa ${a.etapa})</small>`}</summary>
+      ${ags.map((a) => `<details style="margin-bottom:8px"><summary><b>${esc(a.nome)}</b> </summary>
         <div class="fgrid" style="margin-top:8px">${[["Faz sozinho", a.sozinho], ["Só com aprovação", a.aprovacao], ["Nunca faz", a.nunca]].map(([t, l]) => `<div><b>${t}</b><ul style="margin:4px 0 0;padding-left:18px">${(l || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("")}</div></details>`).join("")}</div>`;
 }
 
@@ -135,6 +140,61 @@ function subRegistro() {
     ${regs.length ? `<div class="tbl-wrap"><table><thead><tr><th>Quando</th><th>Agente</th><th>O que fez</th><th>Para quem</th><th>Custo</th></tr></thead><tbody>${regs.map((x) => `<tr><td>${esc(quando(x.em))}</td><td>${esc(nome(x.agente))}</td><td>${x.erro ? `<b style="color:#b3261e">${esc(x.funcao)}</b>` : esc(x.funcao)}${x.detalhe ? `<br><small style="color:var(--muted)">${esc(x.detalhe)}</small>` : ""}</td><td><small>${esc(x.quem || "")}</small></td><td><small>${x.usd ? `US$ ${(+x.usd).toFixed(4)}` : "—"}</small></td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">Nenhuma chamada registrada ainda.</div>`}</div>`;
 }
 
+/* ---------- relatórios ---------- */
+const ROTINAS = [["financeiro_balcao", "Financeiro: balcão sem baixa"], ["financeiro_semana", "Financeiro: resumo da semana"], ["cerebro_semana", "Cérebro: perguntas sem resposta"], ["social_semana", "Social: pauta da próxima semana"], ["estrategia_mes", "Estratégia: relatório do mês passado"]];
+function subRelatorios() {
+  const r = carregar("agRel", "/api/admin/agentes/relatorios");
+  if (!r) return `<div class="empty">Carregando…</div>`;
+  if (r.erro) return `<div class="note bad">${esc(r.erro)}</div>`;
+  const nome = (id) => (S.agGeral?.agentes || []).find((a) => a.id === id)?.nome || id;
+  const rels = r.relatorios || [];
+  const acoes = (x) => (x.acoes || []).length ? `<h3 style="margin:10px 0 4px">Ações propostas</h3><div class="list">${x.acoes.map((a, i) => `<div class="li"><div class="who"><b>${esc(a.titulo)}</b><small>${esc(a.porque)}</small><small style="color:var(--muted)">Como medir: ${esc(a.como_medir)}</small></div>${a.missaoId ? `<span class="pill realizado">Virou missão</span>` : `<button type="button" class="btn sm" data-act="agAcao" data-id="${esc(x.id)}" data-n="${i}">Virar missão</button>`}</div>`).join("")}</div>` : "";
+  const lotes = (r.conteudo || []).map((l) => `<details style="margin-bottom:8px"><summary><b>Semana de ${esc((l.semana?.de || "").split("-").reverse().join("/"))}</b> <small style="color:var(--muted)">${(l.posts || []).length} publicações · aprovada por ${esc(l.aprovadoPor || "")}</small></summary>
+      ${(l.posts || []).map((p) => `<div class="card" style="margin:8px 0"><b>${esc((p.dia || "").split("-").reverse().join("/"))} · ${esc(p.formato)} · ${esc(p.tema)}</b><p style="white-space:pre-wrap;margin:6px 0">${esc(p.legenda)}\n${esc((p.hashtags || []).join(" "))}</p><small style="color:var(--muted)">Arte: ${esc(p.ideia_arte)}</small><div class="row" style="margin-top:6px"><button type="button" class="btn sm" data-act="agCopiar" data-t="${esc(`${p.legenda}\n\n${(p.hashtags || []).join(" ")}`)}">Copiar legenda</button></div></div>`).join("")}</details>`).join("");
+  return `<div class="card"><div class="card-head"><h2>Rodar uma rotina agora</h2></div>
+      <p style="margin:0 0 8px;color:var(--muted)">As rotinas rodam sozinhas nos dias certos. Use para testar depois de ligar um agente (cada uma gasta do teto do agente).</p>
+      <div class="row" style="flex-wrap:wrap;gap:8px">${ROTINAS.map(([k, l]) => `<button type="button" class="btn sm" data-act="agRodar" data-t="${k}">${l}</button>`).join("")}</div></div>
+    <div class="card"><div class="card-head"><h2>Relatórios</h2><span>${rels.length}</span></div>
+      ${rels.length ? rels.map((x) => `<details style="margin-bottom:10px" ${x === rels[0] ? "open" : ""}><summary><b>${esc(x.titulo)}</b> <small style="color:var(--muted)">${esc(nome(x.agente))} · ${esc(quando(x.criadoEm))}</small></summary><div style="white-space:pre-wrap;margin:8px 0">${esc(x.texto)}</div>${acoes(x)}</details>`).join("") : `<div class="empty">Nenhum relatório ainda. Ligue o agente financeiro ou o de estratégia na Visão geral.</div>`}</div>
+    <div class="card"><div class="card-head"><h2>Pautas do Instagram aprovadas</h2></div>
+      <p style="margin:0 0 8px;color:var(--muted)">A publicação é feita pela equipe, à mão, no Instagram. O agente só sugere o texto e a ideia da arte.</p>
+      ${lotes || `<div class="empty">Nenhuma pauta aprovada ainda. As pautas chegam como pedido de aprovação toda quinta.</div>`}</div>`;
+}
+
+/* ---------- perguntar ---------- */
+function chatHtml(agente, escopo) {
+  const hist = (S.agChat = S.agChat || {})[agente] || [];
+  return `<div class="list" style="max-height:420px;overflow:auto;margin-bottom:8px">${hist.length ? hist.map((m) => `<div class="li" style="${m.de === "ia" ? "" : "background:var(--bg,#f6f6f6)"}"><div class="who"><b>${m.de === "ia" ? "Agente" : "Você"}</b><small style="white-space:pre-wrap;display:block">${esc(m.texto)}</small></div></div>`).join("") : `<div class="empty">Faça uma pergunta.</div>`}${S.agChatEspera === agente ? `<div class="empty">Pensando…</div>` : ""}</div>
+    <form class="agPergForm" data-ag="${esc(agente)}" data-escopo="${esc(escopo)}"><div class="row" style="gap:8px;align-items:flex-end"><textarea name="pergunta" rows="2" class="grow" maxlength="2000" required aria-label="Pergunta" placeholder="Escreva sua pergunta"></textarea><button type="submit" class="btn primary" ${S.agChatEspera ? "disabled" : ""}>Perguntar</button>${hist.length ? `<button type="button" class="btn ghost" data-act="agChatLimpar" data-ag="${esc(agente)}">Limpar</button>` : ""}</div></form>`;
+}
+function subPerguntar(g) {
+  const ags = (g?.agentes || []).filter((a) => a.id !== "whatsapp");
+  const ag = S.agPergAg || "cerebro";
+  const a = ags.find((x) => x.id === ag);
+  const dicas = { cerebro: "Ex.: qual o preparo antes da sessão de axila?", financeiro: "Ex.: quanto entrou em novembro e quanto está vencido?", estrategia: "Ex.: por que as avaliações caíram no mês passado?", social: "Ex.: escreva 3 legendas sobre depilação no verão." };
+  return `<div class="card"><div class="card-head"><h2>Perguntar a um agente</h2><select id="agPergAg" style="width:auto" aria-label="Agente">${ags.map((x) => opt(x.id, x.nome, x.id === ag)).join("")}</select></div>
+    ${a && !a.ativo ? `<div class="note info" style="margin-bottom:8px">Este agente está desligado. Ligue em Visão geral → Agentes ligados.</div>` : ""}
+    <p style="margin:0 0 8px;color:var(--muted)">${esc(dicas[ag] || "")} A conversa não fica guardada: some ao sair da tela.</p>
+    ${chatHtml(ag, "admin")}</div>`;
+}
+// Cartão do cérebro para toda a equipe (Missões → Procedimentos), quando ele está ligado.
+window.SLCerebroCard = function () {
+  if (S._cerebroOn === undefined && !S._cCerebro) { S._cCerebro = true; api("GET", "/api/agentes/perguntar").then((r) => { S._cerebroOn = !!r.cerebro; render(); }).catch(() => { S._cerebroOn = false; }); }
+  if (!S._cerebroOn) return "";
+  return `<div class="card" style="margin-bottom:12px"><div class="card-head"><h2>Perguntar ao cérebro</h2></div><p style="margin:0 0 8px;color:var(--muted)">Responde com a Base da clínica e os procedimentos. Se a resposta não estiver lá, ele avisa e anota a pergunta para a administração.</p>${chatHtml("cerebro", "equipe")}</div>`;
+};
+async function perguntar(agente, texto) {
+  const hist = (S.agChat = S.agChat || {})[agente] = (S.agChat[agente] || []);
+  const anterior = hist.slice(-10);
+  hist.push({ de: "eu", texto });
+  S.agChatEspera = agente; render();
+  try {
+    const r = await api("POST", "/api/agentes/perguntar", { agente, pergunta: texto, historico: anterior });
+    hist.push({ de: "ia", texto: r.texto || "(sem resposta)" });
+  } catch (e) { hist.pop(); toast(e.userMessage); }
+  S.agChatEspera = null; render();
+}
+
 /* ---------- ações ---------- */
 async function decidir(id, decisao, motivo) {
   try {
@@ -154,9 +214,13 @@ document.addEventListener("submit", async (e) => {
     for (const a of S.agGeral?.agentes || []) {
       if (f.elements[`chave_${a.id}`]?.value) o[`chave_${a.id}`] = f.elements[`chave_${a.id}`].value;
       if (a.id === "whatsapp") continue;
-      o.por[a.id] = { teto: v(`teto_${a.id}`), modelo: v(`modelo_${a.id}`), ...(a.tetoFotos !== undefined ? { tetoFotos: v(`tetoFotos_${a.id}`) } : {}) };
+      o.por[a.id] = { ativo: !!f.elements[`ativo_${a.id}`]?.checked, teto: v(`teto_${a.id}`), modelo: v(`modelo_${a.id}`), ...(a.tetoFotos !== undefined ? { tetoFotos: v(`tetoFotos_${a.id}`) } : {}) };
     }
     try { await api("POST", "/api/admin/agentes", o); toast("Agentes salvos"); S._robo = null; S._cRobo = false; recarregar("agGeral"); } catch (err) { toast(err.userMessage); }
+  } else if (f.classList?.contains("agPergForm")) {
+    e.preventDefault();
+    const t = String(f.elements.pergunta?.value || "").trim();
+    if (t && !S.agChatEspera) perguntar(f.dataset.ag, t);
   } else if (f.id === "agBaseForm") {
     e.preventDefault();
     try { await api("POST", "/api/admin/agentes/base", { versao: S.agBase?.versao || 0, secoes: S.agSecoes }); toast("Base da clínica salva"); S.agSecoes = null; recarregar("agBase"); } catch (err) { toast(err.userMessage); }
@@ -172,10 +236,23 @@ document.addEventListener("change", (e) => {
     const s = S.agSecoes[+t.dataset.i]; if (!s) return;
     const set = new Set(s.usaEm || []); if (t.checked) set.add(t.dataset.a); else set.delete(t.dataset.a); s.usaEm = [...set];
   } else if (t.id === "agRegAg") { S.agRegAg = t.value; recarregar("agReg"); }
+  else if (t.id === "agPergAg") { S.agPergAg = t.value; render(); }
 });
 
 Object.assign(A, {
-  agSub: (d) => { S.agSub = d.t; if (d.t === "aprovacoes") S.agAprov = undefined; if (d.t === "registro") S.agReg = undefined; render(); },
+  agSub: (d) => { S.agSub = d.t; if (d.t === "aprovacoes") S.agAprov = undefined; if (d.t === "registro") S.agReg = undefined; if (d.t === "relatorios") S.agRel = undefined; render(); },
+  agRodar: async (d, ev) => {
+    const el = ev?.target?.closest?.("[data-act]"); if (el) el.disabled = true;
+    try {
+      const r = await api("POST", "/api/admin/agentes/rodar", { tarefa: d.t });
+      const res = r.resultado || {};
+      toast(res.erro ? `Não rodou: ${res.erro}` : res.pulou ? `Nada a fazer: ${res.pulou}` : res.itens === 0 || res.perguntas === 0 ? "Nada pendente agora" : "Rotina feita");
+      recarregar("agRel", "agAprov", "agGeral");
+    } catch (e) { toast(e.userMessage); if (el) el.disabled = false; }
+  },
+  agAcao: async (d) => { try { await api("POST", `/api/admin/agentes/relatorios/${encodeURIComponent(d.id)}/acoes/${d.n}`, {}); toast("Missão criada"); recarregar("agRel"); } catch (e) { toast(e.userMessage); } },
+  agCopiar: async (d) => { try { await navigator.clipboard.writeText(d.t || ""); toast("Legenda copiada"); } catch (e) { toast("Não foi possível copiar"); } },
+  agChatLimpar: (d) => { if (S.agChat) S.agChat[d.ag] = []; render(); },
   agPausa: async (d, ev) => {
     const pausar = d.v === "1";
     const el = ev?.target?.closest?.("[data-act]");

@@ -69,6 +69,7 @@ import rotasVales from './vales.js';
 import rotasRegua from './regua.js';
 import rotasAnuncios from './anuncios.js';
 import { criarAgentes } from './agentes.js';
+import { criarTrabalhoAgentes } from './agentesTrabalho.js';
 import { aplicarCorrecoes } from './correcoes.js';
 import rotasRh, { migrarDadosEquipe } from './routes/rh.js';
 import rotasContab from './routes/contab.js';
@@ -278,6 +279,7 @@ export async function criarApp(cfg) {
   await app.register(async (sub) => rotasMeta(sub, ctx));
   await app.register(async (sub) => rotasMpPoint(sub, ctx));
   ctx.agentes = criarAgentes(ctx);
+  ctx.trabalhoAgentes = criarTrabalhoAgentes(ctx);
   await app.register(async (sub) => rotasConversas(sub, ctx));
   await app.register(async (sub) => rotasAgentes(sub, ctx));
   app.decorate('agentes', ctx.agentes);
@@ -285,6 +287,7 @@ export async function criarApp(cfg) {
   app.decorate('rodadaLembretesWhatsApp', () => ctx.rodadaLembretesWhatsApp());
   app.decorate('rodadaParcelasWhatsApp', (op) => ctx.rodadaParcelasWhatsApp(op));
   app.decorate('rodadaMissoes', () => ctx.rodadaMissoes());
+  app.decorate('trabalhoAgentes', ctx.trabalhoAgentes);
   // Rotinas e missões automáticas: confere a cada 15 minutos (e logo depois de ligar).
   if (cfg.dataDir !== 'memory://') {
     const rodar = () => ctx.rodadaMissoes().catch((e) => console.error('missões', e?.message || e));
@@ -298,6 +301,10 @@ export async function criarApp(cfg) {
     const contab = () => ctx.rodadaContab().catch((e) => console.error('contabilidade', e?.message || e));
     const t5 = setTimeout(contab, 90000); const t6 = setInterval(contab, 3600e3);
     app.addHook('onClose', async () => { clearTimeout(t5); clearInterval(t6); });
+    // Rotinas dos agentes (balcão sem baixa, resumo semanal, perguntas sem resposta, pauta e relatório do mês).
+    const rotinasIA = () => ctx.trabalhoAgentes.rodada().catch((e) => console.error('rotinas IA', e?.message || e));
+    const t7 = setTimeout(rotinasIA, 90000); const t8 = setInterval(rotinasIA, 15 * 60 * 1000);
+    app.addHook('onClose', async () => { clearTimeout(t7); clearInterval(t8); });
   }
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.
