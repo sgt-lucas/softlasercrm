@@ -1,0 +1,34 @@
+# SÓ O BANCO (usado depois da troca para "atualização sem parada", veja CONFIGURAR.md, seção 10).
+# O sistema (app) passa a ser uma aplicação "Dockerfile" separada no Coolify, que faz rolling update:
+# a versão nova liga ao lado da antiga e só assume quando responde em /api/saude.
+# Mantém o MESMO nome de serviço ("banco") e de volume ("banco") do docker-compose.vps.yml,
+# para o Coolify continuar usando o mesmo disco com os dados (nada é copiado nem apagado).
+# No Coolify, neste recurso: ligar "Connect To Predefined Network" (o sistema enxerga o banco pelo
+# nome "banco"; o contêiner ganha um sufixo de data a cada deploy, então não use banco-<id>) e DESLIGAR o deploy automático (o banco não muda a cada PR).
+services:
+  banco:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: softlaser
+      POSTGRES_USER: softlaser
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
+    command: >
+      postgres
+      -c shared_buffers=1GB
+      -c effective_cache_size=2GB
+      -c work_mem=16MB
+      -c maintenance_work_mem=256MB
+      -c max_connections=50
+    mem_limit: 2560m
+    shm_size: 256m
+    volumes:
+      - banco:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U softlaser -d softlaser"]
+      interval: 5s
+      retries: 10
+    # Sem "ports": o banco não fica aberto para a internet, só a rede interna do Coolify enxerga.
+
+volumes:
+  banco:

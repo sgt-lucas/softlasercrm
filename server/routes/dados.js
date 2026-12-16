@@ -1,16 +1,29 @@
 // API dos dados da clínica: carregar tudo, acompanhar mudanças ao vivo, gravar e apagar.
 import {
   COLECOES, colecaoValida, podeLer, veDoc, podeEscrever, soCriar, mascarar, protegerEscrita, protegerConfig, papelDoUsuario,
+  mesesDoDoc, COLECOES_DO_MES as COLECOES_MES,
 } from '../permissions.js';
 import { Readable } from 'node:stream';
 import { idValido, mesclar } from '../store.js';
 
 // Coleções com o conteúdo de imagens e arquivos: nunca vão no carregamento geral.
-const BINARIOS = ['fotosArquivos', 'arquivosDados', 'assinaturasSessao', 'conversasArquivo', 'selfiesContrato'];
+const BINARIOS = ['fotosArquivos', 'arquivosDados', 'assinaturasSessao', 'conversasArquivo', 'selfiesContrato', 'rhArquivosDados', 'comprovantesDados', 'rhClimaRespostas', 'rhClimaQuem'];
 const objeto = (v) => v && typeof v === 'object' && !Array.isArray(v);
 
-export default async function rotasDados(app, { store, cfg }) {
+export default async function rotasDados(app, { store, cfg, db }) {
   const papelDe = (req) => papelDoUsuario(req.usuario, store.config());
+
+  // Mês fechado na contabilidade: recebimentos, despesas pagas, outras entradas e comissões com data nele
+  // não mudam mais (nem pela administração) até alguém da administração reabrir o mês.
+  async function travaMes(col, id, ...docs) {
+    const meses = [...new Set(docs.flatMap((d) => mesesDoDoc(col, id, d)))];
+    for (const m of meses) {
+      const f = await store.obter('contabMeses', m);
+      if (f && f.status === 'fechado') throw Object.assign(new Error('mes fechado'), { status: 423, mes: m });
+    }
+  }
+  const nomeMes = (m) => { const [a, n] = m.split('-'); return `${['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'][+n - 1]} de ${a}`; };
+  const respMes = (reply, e) => reply.code(423).send({ erro: `O mês de ${nomeMes(e.mes)} está fechado na contabilidade. Para mudar algo dele, a administração precisa reabrir o mês em Financeiro > Fechamento do mês (ou use uma data de um mês aberto).`, codigo: 'mes_fechado' });
 
   function checar(req, reply, escrita) {
     const { col, id } = req.params;
@@ -30,7 +43,7 @@ export default async function rotasDados(app, { store, cfg }) {
     const config = store.config();
     const temConfig = (await store.obter('config', 'clinica')) !== null;
     async function* corpo() {
-      yield `{"config":${JSON.stringify(temConfig ? config : null)},"colecoes":{`;
+      yield `{"config":${JSON.stringify(temConfig ? mascarar('config', config, papel, config) : null)},"colecoes":{`;
       let primeira = true;
       for (const col of Object.keys(COLECOES)) {
         if (col === 'config' || BINARIOS.includes(col)) continue; // imagens e arquivos vêm um a um pelas rotas próprias
@@ -95,6 +108,7 @@ export default async function rotasDados(app, { store, cfg }) {
     if (!objeto(req.body)) return reply.code(400).send({ erro: 'Conteúdo inválido.' });
     if (col === 'config' && id !== 'clinica') return reply.code(400).send({ erro: 'Identificador inválido.' });
     try {
+      if (col in COLECOES_MES) await travaMes(col, id, await store.obter(col, id), req.body);
       const data = await store.gravar(col, id, (antigo) => {
         if (antigo && soCriar(col, papel)) throw Object.assign(new Error('soCriar'), { status: 403 });
         const novo = protegerEscrita(col, req.body, antigo, papel, store.config(), false);
@@ -102,6 +116,7 @@ export default async function rotasDados(app, { store, cfg }) {
       }, meta(req));
       return { ok: true, data: mascarar(col, data, papelDe(req), store.config()) };
     } catch (e) {
+      if (e.status === 423) return respMes(reply, e);
       if (e.status === 403) return reply.code(403).send({ erro: 'Seu perfil não pode alterar este registro.', codigo: 'permissao' });
       throw e;
     }
@@ -114,6 +129,7 @@ export default async function rotasDados(app, { store, cfg }) {
     const { col, id } = req.params;
     if (!objeto(req.body)) return reply.code(400).send({ erro: 'Conteúdo inválido.' });
     try {
+      if (col in COLECOES_MES) { const ant = await store.obter(col, id); if (ant) await travaMes(col, id, ant, mesclar(ant, req.body)); }
       const data = await store.gravar(col, id, (antigo) => {
         if (!antigo) throw Object.assign(new Error('nao existe'), { status: 404 });
         if (soCriar(col, papel)) throw Object.assign(new Error('soCriar'), { status: 403 });
@@ -122,6 +138,7 @@ export default async function rotasDados(app, { store, cfg }) {
       }, meta(req));
       return { ok: true, data: mascarar(col, data, papelDe(req), store.config()) };
     } catch (e) {
+      if (e.status === 423) return respMes(reply, e);
       if (e.status === 404) return reply.code(404).send({ erro: 'Registro não encontrado. Ele pode ter sido apagado por outra pessoa.' });
       if (e.status === 403) return reply.code(403).send({ erro: 'Seu perfil não pode alterar este registro.', codigo: 'permissao' });
       throw e;
@@ -133,7 +150,10 @@ export default async function rotasDados(app, { store, cfg }) {
     if (!papel) return;
     const { col, id } = req.params;
     if (soCriar(col, papel) || col === 'config') return reply.code(403).send({ erro: 'Seu perfil não pode apagar este registro.', codigo: 'permissao' });
+    if (col in COLECOES_MES) { try { await travaMes(col, id, await store.obter(col, id)); } catch (e) { if (e.status === 423) return respMes(reply, e); throw e; } }
     await store.apagar(col, id, meta(req));
+    // Comprovante da despesa apagada não fica perdido no banco.
+    if (col === 'despesas') await db.query("delete from docs where col = 'comprovantesDados' and id = $1", [id]);
     return { ok: true };
   });
 }

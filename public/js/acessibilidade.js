@@ -13,11 +13,11 @@
   let painel, botao, ultimoFoco;
   let pref = { ...PADRAO };
   try { pref = { ...PADRAO, ...JSON.parse(localStorage.getItem(LS) || "{}") }; } catch (e) { /* sem armazenamento */ }
-  // Quem já pede alto contraste ou menos movimento no aparelho recebe isso sem precisar ligar aqui.
+  // Quem já pede menos movimento no aparelho recebe isso sem precisar ligar aqui.
+  // O alto contraste NÃO liga sozinho (o celular costuma reportar "contraste maior" sem a pessoa ter pedido): só pelo botão.
   const escolheu = (() => { try { return localStorage.getItem(LS) !== null; } catch (e) { return false; } })();
   if (!escolheu) {
     try {
-      if (matchMedia("(prefers-contrast: more)").matches) pref.contraste = true;
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) pref.parar = true;
     } catch (e) { /* navegador antigo */ }
   }

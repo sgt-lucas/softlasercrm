@@ -112,7 +112,7 @@ export default async function rotasEquipe(app, { db, cfg, store, avisos }) {
     }
     // Compra paga pelo site.
     if (col === 'pedidosSite' && novo.status === 'pago' && antigo?.status !== 'pago') {
-      await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'Venda paga pelo site', corpo: `${novo.nome || 'Cliente'} · R$ ${Number(novo.total || 0).toFixed(2).replace('.', ',')}`, url: '/sistema#pacotes', tag: 'site' });
+      await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: novo.tipo === 'vale' ? 'Vale-presente pago pelo site' : 'Venda paga pelo site', corpo: `${novo.nome || 'Cliente'} · R$ ${Number(novo.total || 0).toFixed(2).replace('.', ',')}`, url: '/sistema#pacotes', tag: 'site' });
     }
   });
 }

@@ -11,12 +11,24 @@
     location.href = "/entrar";
   }
 
+  // Atualização do sistema (alguns segundos): 502/503 do proxy = o pedido nem chegou, então tenta de novo sozinho.
+  // Sem resposta nenhuma, só repete leituras (GET), para nunca gravar algo duas vezes.
+  const ESPERAS = [1000, 2000, 3000, 4000];
+  // Resposta do proxy da hospedagem (texto puro), não do sistema: o sistema sempre responde em JSON,
+  // e um 502 dele (ex.: "a Meta recusou") não pode ser repetido.
+  const doProxy = (r, metodo) => (r.status === 502 || r.status === 503 || (r.status === 504 && metodo === "GET")) && !/json/i.test(r.headers.get("content-type") || "");
+  const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
   async function api(metodo, url, corpo) {
     let r;
-    try {
-      r = await fetch(url, { method: metodo, headers: HEAD, credentials: "same-origin", body: corpo === undefined ? undefined : JSON.stringify(corpo) });
-    } catch (e) {
-      const err = new Error("sem conexão"); err.userMessage = "Sem conexão com o servidor. Confira se o sistema está aberto."; err.code = "rede"; throw err;
+    for (let i = 0; ; i++) {
+      try {
+        r = await fetch(url, { method: metodo, headers: HEAD, credentials: "same-origin", body: corpo === undefined ? undefined : JSON.stringify(corpo) });
+        if (doProxy(r, metodo) && i < ESPERAS.length) { await esperar(ESPERAS[i]); continue; }
+        break;
+      } catch (e) {
+        if (metodo === "GET" && i < ESPERAS.length) { await esperar(ESPERAS[i]); continue; }
+        const err = new Error("sem conexão"); err.userMessage = "Sem conexão com o servidor. Confira a internet e tente de novo."; err.code = "rede"; throw err;
+      }
     }
     let j = null;
     try { j = await r.json(); } catch (e) { /* sem corpo */ }

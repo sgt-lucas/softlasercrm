@@ -66,8 +66,14 @@ import rotasAgentes from './routes/agentes.js';
 import rotasSocial from './routes/social.js';
 import rotasCupons from './cupons.js';
 import rotasPromocoes from './promocoes.js';
+import rotasVales from './vales.js';
+import rotasRegua from './regua.js';
+import rotasAnuncios from './anuncios.js';
 import { criarAgentes } from './agentes.js';
+import { criarTrabalhoAgentes } from './agentesTrabalho.js';
 import { aplicarCorrecoes } from './correcoes.js';
+import rotasRh, { migrarDadosEquipe } from './routes/rh.js';
+import rotasContab from './routes/contab.js';
 
 // Rotas da API que não exigem login.
 const PUBLICAS = ['/api/estado', '/api/configurar', '/api/entrar', '/api/sair', '/api/publico/', '/api/webhooks/', '/api/saude'];
@@ -86,6 +92,7 @@ export async function criarApp(cfg) {
 
   // Correções únicas do catálogo (preços, parcelas e nomes padronizados de 09/12/2026). Roda uma vez só.
   await aplicarCorrecoes(store).catch((e) => console.error('correção do catálogo', e?.message || e));
+  await migrarDadosEquipe(store).catch((e) => console.error('dados da equipe', e?.message || e));
 
   // Servidor na internet sem código de instalação definido: gera um e mostra no registro (log)
   // enquanto ninguém configurou o sistema. Assim só quem tem acesso ao painel da hospedagem cria a administração.
@@ -112,6 +119,20 @@ export async function criarApp(cfg) {
   app.decorateRequest('usuario', null);
   const pararAgendador = cfg.dataDir === 'memory://' ? () => {} : iniciarAgendador(db, cfg, console);
   app.addHook('onClose', async () => { pararAgendador(); await db.close(); });
+  // Atualização sem parada: por alguns segundos a versão nova e a antiga rodam juntas. As configurações
+  // ficam guardadas na memória de cada uma; relê do banco a cada minuto para uma não ficar com a
+  // configuração velha se alguém salvar bem nessa hora.
+  if (cfg.dataDir !== 'memory://') {
+    const tCfg = setInterval(() => store.carregarConfig().catch((e) => console.error('configurações', e?.message || e)), 60e3);
+    tCfg.unref?.();
+    app.addHook('onClose', async () => clearInterval(tCfg));
+  }
+  // Ligado quando a hospedagem pede para esta cópia desligar (versão nova assumindo):
+  // a verificação de saúde passa a responder 503 para o proxy parar de mandar visitantes para cá.
+  app.decorate('encerrando', false);
+  // Desligando: cada resposta fecha a ligação com o proxy, para ele não reaproveitar uma ligação
+  // com esta cópia no instante em que ela fecha (o próximo visitante já abre ligação com a nova).
+  app.addHook('onSend', async (req, reply, payload) => { if (app.encerrando) reply.header('Connection', 'close'); return payload; });
 
   // IP real de quem acessa (usado no limite de tentativas e no histórico): o proxy da hospedagem
   // (Traefik do Coolify) acrescenta o IP da conexão no FIM do X-Forwarded-For, e só esse último valor
@@ -217,6 +238,7 @@ export async function criarApp(cfg) {
 
   // Usado pela hospedagem e pelo monitor de disponibilidade: confere também o banco.
   app.get('/api/saude', async (req, reply) => {
+    if (app.encerrando) return reply.code(503).send({ ok: false, erro: 'desligando (versão nova assumindo)' });
     try {
       await db.query('select 1');
       return { ok: true, banco: db.tipo, versao: cfg.versao };
@@ -238,6 +260,7 @@ export async function criarApp(cfg) {
   await app.register(async (sub) => rotasInadimplencia(sub, ctx));
   await app.register(async (sub) => rotasCupons(sub, ctx));
   await app.register(async (sub) => rotasPromocoes(sub, ctx));
+  await app.register(async (sub) => rotasVales(sub, ctx));
   await app.register(async (sub) => rotasSite(sub, ctx));
   await app.register(async (sub) => rotasMetricas(sub, ctx));
   app.decorate('rodadaPedidosSite', () => ctx.site.rodada());
@@ -249,10 +272,15 @@ export async function criarApp(cfg) {
   await app.register(async (sub) => { await rotasAdmin(sub, ctx); await rotasMigracao(sub, ctx); });
   await app.register(async (sub) => rotasMissoes(sub, ctx));
   await app.register(async (sub) => rotasEquipe(sub, ctx));
+  await app.register(async (sub) => rotasRh(sub, ctx));
+  await app.register(async (sub) => rotasContab(sub, ctx));
   await app.register(async (sub) => rotasEmail(sub, ctx));
+  await app.register(async (sub) => rotasRegua(sub, ctx));
+  await app.register(async (sub) => rotasAnuncios(sub, ctx));
   await app.register(async (sub) => rotasMeta(sub, ctx));
   await app.register(async (sub) => rotasMpPoint(sub, ctx));
   ctx.agentes = criarAgentes(ctx);
+  ctx.trabalhoAgentes = criarTrabalhoAgentes(ctx);
   await app.register(async (sub) => rotasConversas(sub, ctx));
   await app.register(async (sub) => rotasAgentes(sub, ctx));
   await app.register(async (sub) => rotasSocial(sub, ctx));
@@ -262,6 +290,7 @@ export async function criarApp(cfg) {
   app.decorate('rodadaLembretesWhatsApp', () => ctx.rodadaLembretesWhatsApp());
   app.decorate('rodadaParcelasWhatsApp', (op) => ctx.rodadaParcelasWhatsApp(op));
   app.decorate('rodadaMissoes', () => ctx.rodadaMissoes());
+  app.decorate('trabalhoAgentes', ctx.trabalhoAgentes);
   // Rotinas e missões automáticas: confere a cada 15 minutos (e logo depois de ligar).
   if (cfg.dataDir !== 'memory://') {
     const rodar = () => {
@@ -275,6 +304,14 @@ export async function criarApp(cfg) {
     const limparIA = () => ctx.agentes.limparRegistro().catch((e) => console.error('registro IA', e?.message || e));
     const t3 = setTimeout(limparIA, 60000); const t4 = setInterval(limparIA, 12 * 3600e3);
     app.addHook('onClose', async () => { clearTimeout(t3); clearInterval(t4); });
+    // Pacote do contador: confere de hora em hora se já é dia de enviar o mês anterior (se ligado).
+    const contab = () => ctx.rodadaContab().catch((e) => console.error('contabilidade', e?.message || e));
+    const t5 = setTimeout(contab, 90000); const t6 = setInterval(contab, 3600e3);
+    app.addHook('onClose', async () => { clearTimeout(t5); clearInterval(t6); });
+    // Rotinas dos agentes (balcão sem baixa, resumo semanal, perguntas sem resposta, pauta e relatório do mês).
+    const rotinasIA = () => ctx.trabalhoAgentes.rodada().catch((e) => console.error('rotinas IA', e?.message || e));
+    const t7 = setTimeout(rotinasIA, 90000); const t8 = setInterval(rotinasIA, 15 * 60 * 1000);
+    app.addHook('onClose', async () => { clearTimeout(t7); clearInterval(t8); });
   }
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.
