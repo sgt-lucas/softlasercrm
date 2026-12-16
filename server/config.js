@@ -73,6 +73,6 @@ export function lerConfig(over = {}) {
     nfseBase: over.nfseBase ?? null, // só para testes automáticos
     mpBase: over.mpBase ?? e.MERCADOPAGO_API ?? 'https://api.mercadopago.com',
     graphBase: over.graphBase ?? 'https://graph.facebook.com', // só os testes mudam (servidor falso da Meta)
-    versao: (e.RENDER_GIT_COMMIT || e.VERSAO || 'local').slice(0, 7),
+    versao: (e.RENDER_GIT_COMMIT || e.VERSAO || e.SOURCE_COMMIT || 'local').slice(0, 7),
   };
 }
