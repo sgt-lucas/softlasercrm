@@ -844,19 +844,43 @@ function segurancaTab(){if(!S.hist&&!S._carregHist){S._carregHist=true;SL.api("G
   <div class="card"><div class="card-head"><h2>Histórico de alterações</h2><button class="btn sm ghost" data-act="histRecarregar">Atualizar</button></div>
     <p style="margin:0 0 10px;color:var(--muted)">Quem fez o quê e quando: entradas no sistema, cadastros, alterações e exclusões. Últimos 200 registros.</p>
     ${!S.hist?`<div class="empty">Carregando…</div>`:S.hist.length?`<div class="tbl-wrap" style="max-height:480px;overflow:auto"><table><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Registro</th><th>Campos</th></tr></thead><tbody>${S.hist.map(h=>`<tr><td class="num" style="white-space:nowrap">${esc(new Date(h.em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}))}</td><td>${esc(h.usuario_nome||"—")}</td><td>${esc(h.acao)}</td><td>${h.col?`${esc(COL[h.col]||h.col)} <small style="color:var(--muted)">${esc(nomeDoc(h))}</small>`:""}</td><td style="font-size:.8rem;color:var(--muted)">${esc((h.campos||[]).slice(0,6).join(", "))}${(h.campos||[]).length>6?"…":""}</td></tr>`).join("")}</tbody></table></div>`:`<div class="empty">Nada registrado ainda.</div>`}</div>`}
+const INT_SUBS=[["geral","Visão geral"],["pagamentos","Pagamentos"],["nfse","Nota fiscal"],["whatsapp","WhatsApp"],["email","E-mail"],["google","Google"],["meta","Meta"],["outros","Outros"]];
 function integracoesTab(){if(!S.integ&&!S._carregInteg){S._carregInteg=true;SL.api("GET","/api/admin/integracoes").then(r=>{S.integ=r;render()}).catch(()=>{S.integ={}})}
   const g=S.integ;if(!g)return`<div class="empty">Carregando…</div>`;
-  const prov=(k,nome)=>{const x=g[k]||{};return`<div class="li"><div class="who"><b>${nome}</b><small>Endereço para cadastrar no painel deles: <code>${esc(x.url||"")}</code></small></div>${x.configurado?`<span class="pill realizado">Ligado</span>`:`<span class="pill pendente">Aguardando credenciais</span>`}</div>`};
-  return`${mercadoPagoCard()}
-  <div class="note info" style="margin-bottom:12px">O robô do WhatsApp e os outros agentes de IA ficam em <a href="#config" data-act="cfgGo" data-t="agentes">Configurações → Agentes de IA</a>.</div>
-  ${XT?XT.cardsIntegracoes():""}
-  ${XV?XV.cardRegua():""}
-  ${(g.eventos||[]).length?`<div class="card"><div class="card-head"><h2>Avisos de pagamento recebidos</h2></div><div class="tbl-wrap"><table><thead><tr><th>Quando</th><th>De</th><th>Válido</th><th>Resultado</th></tr></thead><tbody>${g.eventos.map(e=>`<tr><td>${esc(new Date(e.recebido_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}))}</td><td>${esc(e.provedor)}</td><td>${e.valido?"Sim":"Não"}</td><td>${esc(e.resultado||"")}</td></tr>`).join("")}</tbody></table></div></div>`:""}
-  ${nfseCard()}
-  <div class="card"><div class="card-head"><h2>Endereço pelo CEP</h2><span class="pill realizado">Ligado</span></div>
+  const sub=S.intSub||"geral";const X=XT?XT.cardsIntegracoes():{};
+  const eventos=(g.eventos||[]).length?`<div class="card"><div class="card-head"><h2>Avisos de pagamento recebidos</h2></div><div class="tbl-wrap"><table><thead><tr><th>Quando</th><th>De</th><th>Válido</th><th>Resultado</th></tr></thead><tbody>${g.eventos.map(e=>`<tr><td>${esc(new Date(e.recebido_em).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}))}</td><td>${esc(e.provedor)}</td><td>${e.valido?"Sim":"Não"}</td><td>${esc(e.resultado||"")}</td></tr>`).join("")}</tbody></table></div></div>`:"";
+  const nav=`<div class="tabs" role="tablist" style="margin-bottom:12px">${INT_SUBS.map(([k,l])=>`<button type="button" class="tab ${sub===k?"on":""}" data-act="intSub" data-t="${k}">${l}</button>`).join("")}</div>`;
+  const intro=(t)=>`<p style="margin:0 0 12px;color:var(--muted);max-width:80ch">${t}</p>`;
+  let corpo="";
+  if(sub==="geral"){
+    // Chama os cartões só para carregar o estado de cada integração.
+    mercadoPagoCard();nfseCard();if(XC)XC.cardRobo();if(XV)XV.cardRegua();
+    const on=(b)=>b?`<span class="pill realizado">Ligado</span>`:`<span class="pill pendente">Desligado</span>`;
+    const nf=S.nfse?.certificado;const rb=S._robo;const em=S._email||{};
+    const linhas=[
+      ["pagamentos","Mercado Pago","Cobrar online (Pix, boleto, cartão), recorrente e baixa automática",S.mp?on(S.mp.token?.configurado):""],
+      ["pagamentos","Maquininha Point","Cobrar na maquininha do Mercado Pago",on(!!S.config.mpPoint?.terminalId)],
+      ["nfse","Nota fiscal (NFS-e)","Emitir a nota de serviço pelo Emissor Nacional",S.nfse?(!nf?`<span class="pill pendente">Falta o certificado</span>`:!nf.ok?`<span class="pill vencido">Certificado com problema</span>`:S.nfse.config?.ambiente==="producao"?`<span class="pill realizado">Emitindo de verdade</span>`:`<span class="pill pendente">Modo de teste</span>`):""],
+      ["whatsapp","Robô do WhatsApp","Atendimento automático no número da clínica",rb&&!rb.erro?on(rb.ativo):""],
+      ["email","E-mails para as clientes","Recibos, compra confirmada e régua de mensagens",S._email?on(em.ativo&&em.senhaSmtp?.configurado):""],
+      ["google","Avaliações no Google","Link para pedir avaliação às clientes",on(!!S.config.google?.link)],
+      ["meta","Instagram e Facebook","Leads dos anúncios entram sozinhos no funil",S._meta?on(S._meta.leads):""],
+    ];
+    corpo=`<div class="card"><div class="card-head"><h2>Suas integrações</h2></div>
+      ${intro("Cada integração liga o sistema a um serviço de fora. Toque em uma para configurar.")}
+      <div class="list">${linhas.map(([k,n,d,st])=>`<div class="li click" data-act="intSub" data-t="${k}" style="cursor:pointer"><div class="who"><b>${esc(n)}</b><small>${esc(d)}</small></div>${st||`<span class="pill">…</span>`}<button type="button" class="btn sm ghost" data-act="intSub" data-t="${k}">Abrir</button></div>`).join("")}</div></div>`;
+  }
+  else if(sub==="pagamentos")corpo=`${mercadoPagoCard()}${X.point||""}${X.pix||""}${eventos}`;
+  else if(sub==="nfse")corpo=nfseCard();
+  else if(sub==="whatsapp")corpo=`${XC?XC.cardRobo():""}<div class="note info">O gasto de IA, a Base da clínica (o que o robô sabe) e o registro das conversas ficam em <a href="#config" data-act="cfgGo" data-t="agentes">Configurações → Robô de IA</a>. As conversas aparecem em Dia a dia → Conversas.</div>`;
+  else if(sub==="email")corpo=`${X.email||""}${XV?XV.cardRegua():""}`;
+  else if(sub==="google")corpo=X.google||"";
+  else if(sub==="meta")corpo=X.meta||"";
+  else corpo=`  <div class="card"><div class="card-head"><h2>Endereço pelo CEP</h2><span class="pill realizado">Ligado</span></div>
     <p style="margin:0;color:var(--muted)">No cadastro da cliente, ao digitar o CEP o endereço é preenchido sozinho (ViaCEP).</p></div>
   <div class="card"><div class="card-head"><h2>Assinatura de contrato pelo celular</h2><span class="pill realizado">Ligado</span></div>
-    <p style="margin:0;color:var(--muted);max-width:75ch">Na assinatura do contrato, use <b>Enviar link para o celular</b>. A cliente abre o link, lê e assina com o dedo. Ficam registrados data, hora, IP, aparelho e um código do texto assinado. No computador da clínica, o link funciona para celulares conectados no mesmo Wi-Fi; com o sistema hospedado na internet, funciona de qualquer lugar.</p></div>`}
+    <p style="margin:0;color:var(--muted);max-width:75ch">Na assinatura do contrato, use <b>Enviar link para o celular</b>. A cliente abre o link, lê e assina com o dedo. Ficam registrados data, hora, IP, aparelho e um código do texto assinado. No computador da clínica, o link funciona para celulares conectados no mesmo Wi-Fi; com o sistema hospedado na internet, funciona de qualquer lugar.</p></div>`;
+  return nav+corpo}
 
 /* ---------- Mercado Pago: cobrar online, recorrente e credenciais ---------- */
 function mpOn(){if(!S._ativas){S._ativas={};SL.api("GET","/api/integracoes/ativas").then(r=>{S._ativas=r;render()}).catch(()=>{})}return !!S._ativas.mercadopago}
@@ -1402,7 +1426,7 @@ function loteModal(){const ps=S.pags.filter(p=>S.pagSel.includes(p.id)&&p.status
 
 /* ----- Configurações ----- */
 V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacotesModelo=S.cfgDraft.pacotesModelo||[];S.cfgDraft.contas=S.cfgDraft.contas||[];S.cfgDraft.categoriasTxt=categorias().join("\n");S.cfgDraft.centrosTxt=centrosCusto().join("\n");S.cfgDraft.motivosCancTxt=motivosCancAg().join("\n");S.cfgDraft.horarios=horarios();S.cfgDraft.permissoes=permissoes();S.cfgDraft.perfisComissao=S.cfgDraft.perfisComissao||[];S.cfgDraft.origensTxt=origens().join("\n");S.cfgDraft.campanhasTxt=campanhasMkt().join("\n");S.cfgDraft.site={...SITE_PADRAO,...(S.cfgDraft.site||{})}}const d=S.cfgDraft;const tab=S.cfgTab;
-  const tabs=[["clinica","Clínica e salas"],["equipe","Equipe e acesso"],["catalogo","Catálogo e preços"],["horarios","Horários e bloqueios"],["site","Site"],["midias","Mídias e campanhas"],["financeiro","Financeiro"],...(papelReal()==="admin"?[["migracao","Migração"],["integracoes","Integrações"],["agentes","Agentes de IA"],["seguranca","Segurança"]]:[])];
+  const tabs=[["clinica","Clínica e salas"],["equipe","Equipe e acesso"],["catalogo","Catálogo e preços"],["horarios","Horários e bloqueios"],["site","Site"],["midias","Mídias e campanhas"],["financeiro","Financeiro"],...(papelReal()==="admin"?[["migracao","Migração"],["integracoes","Integrações"],["agentes","Robô de IA"],["seguranca","Segurança"]]:[])];
   const pend=0;
   let body="";
   if(tab==="clinica"){
@@ -1668,10 +1692,9 @@ function leadsFiltrados(){const q=S.comQ.trim().toLowerCase();const lim=S.ldPer=
 V.comercial=function(){const t=today();const per=S.comPer;const mes=mesAtual();
   const leadsMes=S.leads.filter(l=>(l.criadoEm||"").startsWith(mes));const convMes=S.leads.filter(l=>(l.convertidoEm||"").startsWith(mes));
   const vend=vendasDe("mes");const tot=vend.reduce((s,p)=>s+(+p.valor||0),0);
-  if(S.comTab==="vendas")S.comTab="funil";const tabs=[["funil","Funil de leads"],["lista","Lista de leads"],["orcamentos","Orçamentos"],["indicadores","Indicadores"],...(XT&&XT.viewPromocoes?[["cupons","Promoções e cupons"]]:[]),...(XA&&["admin","gerente"].includes(papel())?[["instagram","Instagram"]]:[]),...(XV&&(papelReal()==="admin"||pode("financeiro"))?[["anuncios","Anúncios x vendas"]]:[])];
+  if(S.comTab==="vendas")S.comTab="funil";const tabs=[["funil","Funil de leads"],["lista","Lista de leads"],["orcamentos","Orçamentos"],["indicadores","Indicadores"],...(XT&&XT.viewPromocoes?[["cupons","Promoções e cupons"]]:[]),...(XV&&(papelReal()==="admin"||pode("financeiro"))?[["anuncios","Anúncios x vendas"]]:[])];
   let body="";
-  if(S.comTab==="instagram"&&XA&&["admin","gerente"].includes(papel())){body=XA.viewInstagram();}
-  else if(S.comTab==="cupons"&&XT&&XT.viewPromocoes){body=XT.viewPromocoes();}
+  if(S.comTab==="cupons"&&XT&&XT.viewPromocoes){body=XT.viewPromocoes();}
   else if(S.comTab==="anuncios"&&XV){body=XV.tabAnuncios();}
   else if(S.comTab==="funil"){const q=S.comQ.trim().toLowerCase();
     const ls=S.leads.filter(l=>(!S.comResp||l.responsavelId===S.comResp)&&(!q||(l.nome||"").toLowerCase().includes(q)||digits(l.tel).includes(digits(q)||"x")));
@@ -2573,6 +2596,7 @@ const A={
   pagCsv:()=>{const l=pagsFiltradas();baixarCSV(`Contas a receber ${today()}`,[["Vencimento","d"],["Cliente","t"],["CPF","t"],["Descrição","t"],["Parcela","t"],["Forma prevista","t"],["Forma","t"],["Valor","$"],["Status","t"],["Pago em","d"],["Dias de atraso","n"],["Comprovante","t"]],l.map(p=>[p.vencimento,cli(p.clienteId)?.nome||"",cli(p.clienteId)?.cpf||"",p.descricao||"",p.parcela||"",FORMAS[p.formaPrevista]||"",FORMAS[p.forma]||"",+p.valor||0,pagStatus(p)==="vencido"?"Vencido":ST_PG[p.status]||p.status,p.pagoEm||"",pagStatus(p)==="vencido"?diasAtraso(p.vencimento):"",p.comprovante||""]))},
   cfgTab:d=>{S.cfgTab=d.t;render()},
   cfgGo:d=>{S.cfgTab=d.t;location.hash="config"},
+  intSub:d=>{S.intSub=d.t;render()},
   finTab:d=>{S.finTab=d.t;{const g={resumo:"geral",caixa:"geral",fluxo:"geral",inad:"receber",contas:"receber",pagar:"pagar",comissoes:"pagar",fornecedores:"pagar",dre:"contab",margem:"contab",notas:"contab",fechamento:"contab"}[d.t];if(g){S.finUlt=S.finUlt||{};S.finUlt[g]=d.t}}render()},finDesp:d=>{S.finDesp=d.f;render()},finConta:d=>{S.finConta=d.id;render()},
   finDay:d=>{S.finDate=addDays(S.finDate,+d.d);render()},
   newDesp:()=>despModal(null),openDesp:d=>{const x=S.despesas.find(y=>y.id===d.id);if(x)despModal(x)},pagarDesp:d=>{const x=S.despesas.find(y=>y.id===d.id);if(x)pagarDespModal(x)},

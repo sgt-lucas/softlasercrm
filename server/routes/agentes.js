@@ -1,7 +1,7 @@
 // Rotas dos agentes de IA (Configurações → Agentes de IA, só administração) e das aprovações
 // (botões Aprovar e Recusar das missões).
 import { papelDoUsuario } from '../permissions.js';
-import { AGENTES, IDS_AGENTES, segredoDe, confAgentes, baseDaClinica, limparSecoes, SECOES_PADRAO } from '../agentes.js';
+import { AGENTES, IDS_AGENTES, AGENTES_NO_SISTEMA, segredoDe, confAgentes, baseDaClinica, limparSecoes, SECOES_PADRAO } from '../agentes.js';
 import { MODELOS } from '../robo.js';
 import { confSocial } from '../social.js';
 
@@ -19,7 +19,7 @@ export default async function rotasAgentes(app, ctx) {
     const config = store.config();
     const c = confAgentes(config);
     const lista = [];
-    for (const id of IDS_AGENTES) {
+    for (const id of AGENTES_NO_SISTEMA) {
       const a = AGENTES[id];
       const u = await ag.uso(id);
       lista.push({
@@ -97,7 +97,7 @@ export default async function rotasAgentes(app, ctx) {
   // ---------- Base da clínica ----------
   app.get('/api/admin/agentes/base', { preHandler: soAdmin }, async () => {
     const base = baseDaClinica(store.config(), ctx.basePadraoRobo || '');
-    return { ...base, agentes: IDS_AGENTES.map((id) => ({ id, nome: AGENTES[id].nome })), modelos: SECOES_PADRAO.map((s) => ({ id: s.id, titulo: s.titulo })) };
+    return { ...base, agentes: AGENTES_NO_SISTEMA.map((id) => ({ id, nome: AGENTES[id].nome })), modelos: SECOES_PADRAO.map((s) => ({ id: s.id, titulo: s.titulo })) };
   });
   app.post('/api/admin/agentes/base', { preHandler: soAdmin }, async (req, reply) => {
     const secoes = limparSecoes(req.body?.secoes);
