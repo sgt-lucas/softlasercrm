@@ -280,7 +280,7 @@ Formato novo (depois da troca):
   `https://www.softlaserbsb.com.br`, health check HTTP `GET` em host **`127.0.0.1`** (com "localhost" falha: o
   wget do Alpine tenta IPv6), porta 3000, caminho `/api/saude`, intervalo 2 s, tempo limite 2 s, 3 tentativas,
   início 10 s; limite de memória 3 GB,
-  as mesmas variáveis do compose (`DATABASE_URL` apontando para `banco-<id do recurso do banco>`).
+  as mesmas variáveis do compose (`DATABASE_URL` com o host `banco`; NÃO use `banco-<id>`: o nome do contêiner muda a cada deploy do banco e o sistema não acha o banco).
   Nada de porta publicada no servidor, nem nome fixo de contêiner (isso desliga a troca sem parada).
 
 Como fica cada atualização: o Coolify liga a versão nova ao lado da antiga, espera `/api/saude` responder,
