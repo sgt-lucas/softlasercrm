@@ -416,14 +416,14 @@ test('número compartilhado: avaliação para outra pessoa ganha ficha própria;
   await configurarRobo();
   let res;
   const dia = diaUtil(6);
-  roteiro = [iaFerramenta('agendar', { data: dia, hora: '15:00', nome: 'Ana Souza Filha' }), (c) => { res = resultadoFerramenta(c); return iaTexto('Agendado!'); }];
+  roteiro = [iaFerramenta('agendar', { data: dia, hora: '10:30', nome: 'Ana Souza Filha' }), (c) => { res = resultadoFerramenta(c); return iaTexto('Agendado!'); }];
   await receber('5561999991111', 'quero marcar avaliação para minha filha Ana Souza Filha');
   assert.equal(res.ok, true, JSON.stringify(res));
   let d = await dados(admin);
   const ana = d.clientes.find((c) => c.nome === 'Ana Souza Filha');
   assert.ok(ana, 'a filha ganhou a própria ficha');
   assert.notEqual(ana.id, 'cMaria');
-  assert.equal(d.agendamentos.find((a) => a.data === dia && a.hora === '15:00').clienteId, ana.id);
+  assert.equal(d.agendamentos.find((a) => a.data === dia && a.hora === '10:30').clienteId, ana.id);
   // Joana sozinha no número; cadastro chega com outro nome: recusa e não toca a ficha dela.
   roteiro = [iaFerramenta('cadastrar_cliente', { nome: 'Beatriz Lima Costa', cpf: '390.533.447-05', nascimento: '10/10/1992', email: 'bia@example.com', cep: '73020-060', endereco: 'Quadra 8, casa 2, Sobradinho' }), (c) => { res = resultadoFerramenta(c); return iaTexto('Vou chamar a equipe.'); }];
   await receber('5561988882222', 'meus dados: Beatriz Lima Costa...');

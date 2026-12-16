@@ -17,6 +17,7 @@ import { livresNoDia, agoraLocal, somarDias, horariosClinica, ABERTO, OCUPA } fr
 import { montarMissao } from './missoes.js';
 import { criarTrava, ERRO_GENERICO } from '../cupons.js';
 import { situacao as situacaoInad } from '../inadimplencia.js';
+import { valorValido, mostrarCodigo } from '../vales.js';
 
 export const SITE_PADRAO = {
   ativo: true,
@@ -47,6 +48,17 @@ export const SITE_PADRAO = {
   tituloGoogle: '', descricaoGoogle: '', // em branco = texto padrão com o bairro
 };
 
+// Perfil do Instagram no site (rodapé, contato e dados para o Google). Aceita "@perfil", "perfil" ou o link
+// do perfil colado em Configurações > Site. Em branco ou inválido, usa o perfil oficial da clínica, para o
+// rodapé nunca ficar sem o link.
+export const INSTAGRAM_PADRAO = 'softlaserclinic_';
+export function instagramDoSite(s) {
+  let t = String(s?.instagram || '').trim();
+  const m = t.match(/instagram\.com\/([^/?#\s]+)/i); if (m) t = m[1];
+  t = t.replace(/^@+/, '');
+  return /^[A-Za-z0-9._]{1,30}$/.test(t) ? t : INSTAGRAM_PADRAO;
+}
+
 // Bairro/cidade da clínica para os textos do Google: o campo próprio ou o trecho do endereço antes de "- Brasília".
 export function bairroDoSite(s) {
   if (String(s.bairro || '').trim()) return String(s.bairro).trim();
@@ -60,7 +72,7 @@ export function codigoVerificacao(v) {
 }
 // Versão das políticas do site (termos, privacidade, cancelamento, cookies). Mude ao alterar os textos:
 // cada compra e cada consentimento guardam a versão que a cliente aceitou.
-export const VERSAO_POLITICAS = '2026-12-11';
+export const VERSAO_POLITICAS = '2026-12-15';
 export const IDADE_MINIMA = 18;
 // Lead de quem começou a compra no site e não pagou (desistiu nos dados, na revisão ou no pagamento).
 export const ORIGEM_ABANDONO = 'Site - carrinho abandonado';
@@ -219,7 +231,7 @@ export default async function rotasSite(app, ctx) {
       ativo: s.ativo !== false,
       clinica: c.nome || 'Soft Laser',
       frase: s.frase, sobre: s.sobre,
-      contato: { whatsapp: s.whatsapp, telefone: s.telefone, email: s.email, instagram: s.instagram, endereco: s.endereco, mapa: s.mapa, razaoSocial: s.razaoSocial, cnpj: s.cnpj },
+      contato: { whatsapp: s.whatsapp, telefone: s.telefone, email: s.email, instagram: `@${instagramDoSite(s)}`, endereco: s.endereco, mapa: s.mapa, razaoSocial: s.razaoSocial, cnpj: s.cnpj },
       legal: {
         responsavelTecnico: s.responsavelTecnico, encarregadoNome: s.encarregadoNome, encarregadoEmail: s.encarregadoEmail, creditoImagens: s.creditoImagens,
         remarcarHoras: Math.max(0, +s.remarcarHoras || 0), faltaContaSessao: s.faltaContaSessao !== false, validadeMeses: Math.max(0, +s.validadeMeses || 0),
@@ -244,6 +256,8 @@ export default async function rotasSite(app, ctx) {
       // "Sessão avulsa a partir de": valor fixo de Configurações > Site (vazio = menor preço das áreas).
       avulsaAPartirDe: +s.avulsaAPartirDe > 0 ? +s.avulsaAPartirDe : (areasVisiveis().length ? Math.min(...areasVisiveis().map((a) => +a.preco)) : 0),
       pagamentoOnline: !!(await segredos.ler('mp_token')),
+      // Vale-presente à venda no site (Configurações do vale em Vendas > Vales-presente).
+      vale: await (async () => { const v = ctx.vales?.conf(); if (!v?.site || s.ativo === false || !(await segredos.ler('mp_token')) || (!v.valores.length && !v.livre)) return null; return { valores: v.valores, livre: v.livre, minimo: v.minimo, maximo: v.maximo, validadeMeses: v.validadeMeses, titulo: v.titulo, texto: v.texto }; })(),
       agendamentoOnline: s.agendamentoOnline === true,
       vlibras: s.vlibras !== false,
       cupons: s.ativo !== false && !!(await ctx.cupons?.temAtivo()),
@@ -550,6 +564,85 @@ export default async function rotasSite(app, ctx) {
     }
   });
 
+  // ---------- Vale-presente (compra pelo site) ----------
+  // Mesmo caminho do pedido: cadastro de quem compra, pedido em "pedidosSite" (tipo "vale") e Checkout Pro.
+  // Quando o pagamento é aprovado, o vale nasce com código aleatório (veja server/vales.js).
+  app.post('/api/publico/site/vale', limite(10), async (req, reply) => {
+    const s = conf();
+    const vc = ctx.vales?.conf();
+    if (s.ativo === false || !vc?.site) return reply.code(403).send({ erro: 'O vale-presente não está à venda no site no momento. Fale com a clínica pelo WhatsApp.' });
+    const b = req.body || {};
+    const valor = valorValido(vc, b.valor);
+    if (valor == null) return reply.code(400).send({ erro: vc.livre ? `Escolha um dos valores ou digite um valor inteiro entre ${vc.minimo} e ${vc.maximo} reais.` : 'Escolha um dos valores do vale.' });
+    const nome = texto(b.nome, 100); const tel = soDig(b.tel).slice(0, 13); const email = texto(b.email, 120).toLowerCase(); const cpf = soDig(b.cpf); const nasc = String(b.nasc || '');
+    const para = texto(b.para, 100); const mensagem = String(b.mensagem ?? '').replace(/[\u0000-\u0008\u000b-\u001f<>]/g, ' ').trim().slice(0, 300);
+    if (nome.split(/\s+/).length < 2) return reply.code(400).send({ erro: 'Informe o seu nome completo.' });
+    if (tel.length < 10) return reply.code(400).send({ erro: 'Informe um WhatsApp com DDD.' });
+    if (!/^\S+@\S+\.\S+$/.test(email)) return reply.code(400).send({ erro: 'Informe um e-mail válido: o vale é enviado para ele.' });
+    if (!cpfValido(cpf)) return reply.code(400).send({ erro: 'CPF inválido.' });
+    if (!DATA_OK.test(nasc) || nasc > agoraLocal().data || nasc < '1900-01-01') return reply.code(400).send({ erro: 'Informe a data de nascimento.' });
+    if (idade(nasc, agoraLocal().data) < IDADE_MINIMA) return reply.code(400).send({ erro: `A compra pelo site é só para maiores de ${IDADE_MINIMA} anos.` });
+    if (!para) return reply.code(400).send({ erro: 'Informe o nome de quem vai ganhar o vale.' });
+    if (b.aceite !== true) return reply.code(400).send({ erro: 'É preciso aceitar os termos para continuar.' });
+    const aceite = { em: new Date().toISOString(), versao: VERSAO_POLITICAS, ip: req.ip, ua: texto(req.headers['user-agent'], 200) };
+    const marketing = b.marketing === true;
+    const utm = Object.fromEntries(['source', 'medium', 'campaign', 'content'].map((k) => [k, texto(b.utm?.[k], 80)]).filter(([, v]) => v));
+    const campanha = utm.campaign || (utm.source ? [utm.source, utm.medium].filter(Boolean).join(' / ') : '');
+    let api;
+    try { api = await mp(); } catch (e) { return reply.code(409).send({ erro: e.message }); }
+    const pedidoId = novoId(); const tk = token(18);
+    const expira = new Date(Date.now() + Math.max(10, +s.reservaMinutos || 30) * 60e3);
+    const clienteId = await umPorVez(async () => {
+      const cli = await acharCliente({ cpf, tel });
+      if (cli) {
+        const faltando = {};
+        if (!cli.email) faltando.email = email;
+        if (!soDig(cli.cpf)) faltando.cpf = texto(b.cpf, 14);
+        if (!cli.nasc) faltando.nasc = nasc;
+        const cons = { ...(cli.consentimentos || {}), termos: aceite, ...(marketing ? { marketing: { aceito: true, em: aceite.em, versao: VERSAO_POLITICAS, origem: 'site' } } : {}) };
+        await store.gravar('clientes', cli.id, (a) => ({ ...a, ...faltando, consentimentos: cons }), { usuario: SISTEMA, ip: req.ip, acao: 'compra de vale-presente no site' });
+        return cli.id;
+      }
+      const id = novoId();
+      await store.gravar('clientes', id, () => ({
+        nome, tel: b.tel ? texto(b.tel, 20) : tel, email, cpf: texto(b.cpf, 14), nasc, origem: 'Site', criadoEm: agoraLocal().data, prospect: true,
+        obs: 'Cadastro feito pela própria cliente no site (comprou um vale-presente).',
+        consentimentos: { termos: aceite, marketing: { aceito: marketing, em: aceite.em, versao: VERSAO_POLITICAS, origem: 'site' } },
+      }), { usuario: SISTEMA, ip: req.ip, acao: 'cadastro pelo site (vale-presente)' });
+      return id;
+    });
+    const item = { tipo: 'vale', nome: `Vale-presente ${valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} para ${para}`, areas: [], sessoes: 0, valor };
+    await store.gravar('pedidosSite', pedidoId, () => ({
+      tipo: 'vale', token: tk, status: 'aguardando', criadoEm: new Date().toISOString(), expiraEm: expira.toISOString(),
+      clienteId, nome, tel, email, forma: 'vista', itens: [item], total: valor, areas: [], duracao: 0, maxParcelas: 1, reserva: null,
+      vale: { para, mensagem }, ip: req.ip, aceite, marketing, ...(campanha ? { campanha, utm } : {}),
+    }), { usuario: SISTEMA, ip: req.ip, acao: 'pedido de vale-presente no site' });
+    const base = urlBase(req, cfg); const https = base.startsWith('https://');
+    const clinica = store.config().nome || 'Soft Laser';
+    try {
+      const teste = await contaTeste(api);
+      const pg = pagador({ nome, cpf, email });
+      const volta = `${base}/pedido/${tk}`;
+      const pref = await api.criarPreferencia({
+        items: [{ id: 'vale-presente', title: `${clinica} - Vale-presente`.slice(0, 120), quantity: 1, unit_price: valor, currency_id: 'BRL', category_id: 'services' }],
+        external_reference: `site:${pedidoId}`,
+        ...(teste ? {} : { payer: { name: pg.first_name, surname: pg.last_name, email, identification: pg.identification } }),
+        payment_methods: { excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }], installments: 1 },
+        back_urls: { success: volta, pending: volta, failure: volta },
+        ...(https ? { auto_return: 'approved', notification_url: `${base}/api/webhooks/mercadopago` } : {}),
+        statement_descriptor: clinica.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 13) || undefined,
+        expires: true, expiration_date_to: expira.toISOString().replace('Z', '-00:00'),
+        date_of_expiration: expira.toISOString().replace('Z', '-00:00'),
+      });
+      await store.gravar('pedidosSite', pedidoId, (a) => ({ ...a, preferenciaId: String(pref.id), url: pref.init_point }), { usuario: SISTEMA, acao: 'link de pagamento do vale-presente' });
+      return { ok: true, url: pref.init_point, token: tk };
+    } catch (e) {
+      await expirar(pedidoId, 'erro ao gerar o pagamento');
+      if (e instanceof ErroMP) return reply.code(502).send({ erro: 'Não foi possível abrir o pagamento agora. Tente de novo em instantes.' });
+      throw e;
+    }
+  });
+
   async function pedidoPorToken(tk) {
     if (!/^[A-Za-z0-9_-]{16,40}$/.test(tk)) return null;
     const { rows } = await db.query("select id, data from docs where col = 'pedidosSite' and data->>'token' = $1 limit 1", [tk]);
@@ -570,6 +663,7 @@ export default async function rotasSite(app, ctx) {
       ...(p.cupom ? { cupom: p.cupom.codigo, desconto: p.desconto } : {}),
       horario: p.reserva ? { data: p.reserva.data, hora: p.reserva.hora, profissional: prof?.nome || '' } : null,
       semHorario: !!p.semHorario, expiraEm: p.expiraEm, url: p.status === 'aguardando' ? p.url : undefined,
+      ...(p.tipo === 'vale' ? { tipo: 'vale', vale: await (async () => { const v = p.status === 'pago' && p.valeId ? await store.obter('valesPresente', p.valeId) : null; return { para: p.vale?.para || '', ...(v ? { codigo: mostrarCodigo(v.codigo), link: `/vale/${v.token}`, validade: v.validade } : {}) }; })() } : {}),
     };
   });
 
@@ -592,6 +686,15 @@ export default async function rotasSite(app, ctx) {
       const liquido = pay.transaction_details?.net_received_amount;
       const parcelas = +pay.installments || 1;
       const quem = { id: null, nome: 'Site (Mercado Pago)' };
+
+      // Vale-presente: não vira venda (é adiantamento). Nasce o vale com código e a entrada no caixa.
+      if (p.tipo === 'vale') {
+        const v = await ctx.vales.ativarPedido(pedidoId, p, { formaPaga, recebido, liquido, quem });
+        const cli = await store.obter('clientes', p.clienteId);
+        if (cli?.prospect) await store.gravar('clientes', p.clienteId, (a) => ({ ...a, prospect: false }), { usuario: quem, acao: 'comprou vale-presente pelo site' });
+        await store.gravar('pedidosSite', pedidoId, (a) => ({ ...a, status: 'pago', pagoEm: new Date().toISOString(), valeId: v.id, pagamentoMP: String(pay.id), formaPaga, parcelas }), { usuario: quem, acao: 'vale-presente do site pago' });
+        return { resultado: `pedido do site ${pedidoId} pago: vale-presente ${v.id}`, valeId: v.id };
+      }
 
       const vendaId = novoId();
       const resumo = [];

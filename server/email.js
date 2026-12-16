@@ -119,6 +119,7 @@ ${p.forma ? `<tr><td style="padding:6px 0;color:#6b6b6b">Forma</td><td style="pa
     const site = config.site || {};
     const para = p.email;
     if (!emailOk(para)) return;
+    if (p.tipo === 'vale') return valeSite(id, p);
     const primeiro = esc(String(p.nome || '').split(' ')[0]);
     const linhas = (p.itens || []).map((it) => `<tr><td style="padding:6px 0">${esc(it.nome || 'Pacote')}${+it.sessoes ? ` <span style="color:#6b6b6b">(${+it.sessoes} ${+it.sessoes === 1 ? 'sessão' : 'sessões'})</span>` : ''}</td><td style="padding:6px 0;text-align:right">${brl(it.valor)}</td></tr>`).join('');
     const parc = +p.parcelas || 1;
@@ -142,6 +143,27 @@ ${+p.desconto > 0 ? `<tr><td style="padding:6px 0;color:#6b6b6b">Desconto${p.cup
 <p style="font-size:12px;color:#6b6b6b;margin-top:18px">Você pode desistir da compra em até 7 dias corridos, com devolução integral (Código de Defesa do Consumidor, art. 49). Regras completas${base ? `: <a href="${esc(base)}/cancelamento">${esc(base.replace(/^https?:\/\//, ''))}/cancelamento</a>` : ' na página de cancelamento do site'}. O comprovante do pagamento é enviado também pelo Mercado Pago.</p>`;
     await enviar({ para, nomePara: p.nome, assunto: `Compra confirmada · ${config.nome || 'Soft Laser'}`, html: moldura(config, 'Compra confirmada', corpo) });
     await registrar('enviou confirmação de compra por e-mail', 'pedidosSite', id, { para });
+  }
+
+  // Vale-presente pago pelo site: o e-mail leva o código e o link do vale (para imprimir ou mandar pelo WhatsApp).
+  async function valeSite(id, p) {
+    const config = store.config();
+    const v = p.valeId ? await store.obter('valesPresente', p.valeId) : null;
+    if (!v || !emailOk(p.email)) return;
+    const base = String(cfg.publicUrl || '').replace(/\/+$/, '');
+    const cod = v.codigo.length === 8 ? `${v.codigo.slice(0, 4)}-${v.codigo.slice(4)}` : v.codigo;
+    const corpo = `<p>Olá, ${esc(String(p.nome || '').split(' ')[0])}! Seu pagamento foi aprovado e o vale-presente está pronto.</p>
+<table style="border-collapse:collapse;width:100%;font-size:14px">
+<tr><td style="padding:6px 0;color:#6b6b6b">Para</td><td style="padding:6px 0;text-align:right"><b>${esc(v.para?.nome || '')}</b></td></tr>
+<tr><td style="padding:6px 0;color:#6b6b6b">Valor</td><td style="padding:6px 0;text-align:right"><b>${brl(v.valor)}</b></td></tr>
+<tr><td style="padding:6px 0;color:#6b6b6b">Código</td><td style="padding:6px 0;text-align:right;font-family:monospace;font-size:18px"><b>${esc(cod)}</b></td></tr>
+<tr><td style="padding:6px 0;color:#6b6b6b">Validade</td><td style="padding:6px 0;text-align:right">${v.validade ? dataBR(v.validade) : 'sem prazo'}</td></tr>
+</table>
+${base ? `<p style="margin:18px 0"><a href="${esc(base)}/vale/${esc(v.token)}" style="display:inline-block;background:#101B39;color:#E7D3A0;padding:12px 18px;border-radius:6px;text-decoration:none">Ver e imprimir o vale</a></p>` : ''}
+<p>Você pode imprimir o vale ou mandar o link para quem vai ganhar. Para usar, a pessoa fala com a clínica, informa o código e agenda: o valor vira crédito no cadastro dela.</p>
+<p style="font-size:12px;color:#6b6b6b;margin-top:18px">Guarde o código: quem tiver o código pode usar o vale. Você pode desistir da compra em até 7 dias corridos, com devolução integral, se o vale ainda não tiver sido usado (Código de Defesa do Consumidor, art. 49).</p>`;
+    await enviar({ para: p.email, nomePara: p.nome, assunto: `Seu vale-presente · ${config.nome || 'Soft Laser'}`, html: moldura(config, 'Vale-presente pronto', corpo) });
+    await registrar('enviou o vale-presente por e-mail', 'pedidosSite', id, { para: p.email });
   }
 
   const recebido = (s) => s === 'pago' || s === 'validado';

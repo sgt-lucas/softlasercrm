@@ -192,7 +192,11 @@ export async function abrirBanco(cfg) {
   for (let i = 0; i < MIGRACOES.length; i++) {
     if (feitas.has(i + 1)) continue;
     // Cada migração roda numa transação: se falhar no meio, nada fica pela metade (o banco volta como estava).
+    // Trava do banco: se duas cópias do sistema ligarem juntas (atualização sem parada), só uma
+    // aplica a migração; a outra espera e, ao ver que já foi feita, pula.
     await db.tx(async (q) => {
+      await q.query('select pg_advisory_xact_lock(7271501)');
+      if ((await q.query('select 1 from migracoes where n = $1', [i + 1])).rows.length) return;
       await q.exec(MIGRACOES[i]);
       await q.query('insert into migracoes (n) values ($1)', [i + 1]);
     });

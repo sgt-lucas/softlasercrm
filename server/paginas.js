@@ -5,7 +5,7 @@ import path from 'node:path';
 import { ROOT } from './config.js';
 import crypto from 'node:crypto';
 import { PAGINAS_CONTEUDO, llmsTxt } from './conteudo.js';
-import { SITE_PADRAO, VERSAO_POLITICAS, bairroDoSite, codigoVerificacao } from './routes/site.js';
+import { SITE_PADRAO, VERSAO_POLITICAS, bairroDoSite, codigoVerificacao, instagramDoSite } from './routes/site.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const soDig = (s) => String(s || '').replace(/\D/g, '');
@@ -22,11 +22,11 @@ const PAGINAS = {
   '/cookies': { titulo: (n) => `Política de cookies · ${n}`, desc: 'Quais cookies o site usa e como mudar as suas preferências.' },
 };
 // Áreas que não devem aparecer no Google (recebem o cabeçalho X-Robots-Tag: noindex).
-export const NAO_INDEXAR = ['/sistema', '/entrar', '/assinar/', '/resumo/', '/pedido/', '/api/'];
+export const NAO_INDEXAR = ['/sistema', '/entrar', '/assinar/', '/resumo/', '/pedido/', '/vale/', '/c/', '/api/'];
 // Destas, o robots.txt bloqueia só a API e os links com código (o Google precisa abrir /sistema e /entrar
 // para ler o "noindex"; se o robots.txt bloquear, ele pode listar o endereço sem descrição).
 for (const [k, v] of Object.entries(PAGINAS_CONTEUDO)) PAGINAS[k] = v;
-const BLOQUEAR_ROBOS = ['/api/', '/assinar/', '/resumo/', '/pedido/'];
+const BLOQUEAR_ROBOS = ['/api/', '/assinar/', '/resumo/', '/pedido/', '/vale/', '/c/'];
 const DIAS_LD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DIAS_PT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const BRL = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
@@ -57,7 +57,7 @@ export default async function rotasPaginas(app, ctx) {
       const k = `${h.ini}-${h.fim}`; if (!grupos.has(k)) grupos.set(k, { ini: h.ini, fim: h.fim, dias: [] }); grupos.get(k).dias.push(DIAS_LD[h.dia]);
     }
     const atendidas = String(s.areasAtendidas || '').split(/[,;\n]/).map((x) => x.trim()).filter(Boolean);
-    const sameAs = [s.instagram && `https://www.instagram.com/${s.instagram.replace(/^@/, '')}/`, d.google?.perfil].filter(Boolean);
+    const sameAs = [`https://www.instagram.com/${instagramDoSite(s)}/`, d.google?.perfil].filter(Boolean);
     const oferta = (nomeItem, preco, descItem) => ({ '@type': 'Offer', price: preco.toFixed(2), priceCurrency: 'BRL', itemOffered: { '@type': 'Service', name: nomeItem, ...(descItem ? { description: descItem } : {}) } });
     const empresa = {
       '@type': 'BeautySalon', '@id': `${url}/#clinica`, name: nome, url: `${url}/`, description: desc,
