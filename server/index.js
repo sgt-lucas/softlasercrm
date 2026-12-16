@@ -13,4 +13,19 @@ try {
   else console.error(e);
   process.exit(1);
 }
-for (const sinal of ['SIGINT', 'SIGTERM']) process.on(sinal, async () => { await app.close(); process.exit(0); });
+// Desligar com calma (atualização sem parada): a hospedagem manda SIGTERM depois que a versão nova
+// já está atendendo. Esta cópia avisa que está saindo (saúde = 503), continua atendendo por alguns
+// segundos quem ainda chegar por ela, termina o que está em andamento e só então fecha.
+// SIGINT (Ctrl+C no computador) fecha na hora. Se algo travar, sai à força depois de 25 s.
+let desligando = false;
+for (const sinal of ['SIGINT', 'SIGTERM']) {
+  process.on(sinal, async () => {
+    if (desligando) return;
+    desligando = true;
+    app.encerrando = true;
+    setTimeout(() => process.exit(0), 25000).unref();
+    if (sinal === 'SIGTERM' && cfg.esperaDesligarMs > 0) await new Promise((r) => setTimeout(r, cfg.esperaDesligarMs));
+    try { await app.close(); } catch (e) { console.error('ao desligar', e?.message || e); }
+    process.exit(0);
+  });
+}

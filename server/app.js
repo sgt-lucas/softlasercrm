@@ -117,6 +117,20 @@ export async function criarApp(cfg) {
   app.decorateRequest('usuario', null);
   const pararAgendador = cfg.dataDir === 'memory://' ? () => {} : iniciarAgendador(db, cfg, console);
   app.addHook('onClose', async () => { pararAgendador(); await db.close(); });
+  // Atualização sem parada: por alguns segundos a versão nova e a antiga rodam juntas. As configurações
+  // ficam guardadas na memória de cada uma; relê do banco a cada minuto para uma não ficar com a
+  // configuração velha se alguém salvar bem nessa hora.
+  if (cfg.dataDir !== 'memory://') {
+    const tCfg = setInterval(() => store.carregarConfig().catch((e) => console.error('configurações', e?.message || e)), 60e3);
+    tCfg.unref?.();
+    app.addHook('onClose', async () => clearInterval(tCfg));
+  }
+  // Ligado quando a hospedagem pede para esta cópia desligar (versão nova assumindo):
+  // a verificação de saúde passa a responder 503 para o proxy parar de mandar visitantes para cá.
+  app.decorate('encerrando', false);
+  // Desligando: cada resposta fecha a ligação com o proxy, para ele não reaproveitar uma ligação
+  // com esta cópia no instante em que ela fecha (o próximo visitante já abre ligação com a nova).
+  app.addHook('onSend', async (req, reply, payload) => { if (app.encerrando) reply.header('Connection', 'close'); return payload; });
 
   // IP real de quem acessa (usado no limite de tentativas e no histórico): o proxy da hospedagem
   // (Traefik do Coolify) acrescenta o IP da conexão no FIM do X-Forwarded-For, e só esse último valor
@@ -222,6 +236,7 @@ export async function criarApp(cfg) {
 
   // Usado pela hospedagem e pelo monitor de disponibilidade: confere também o banco.
   app.get('/api/saude', async (req, reply) => {
+    if (app.encerrando) return reply.code(503).send({ ok: false, erro: 'desligando (versão nova assumindo)' });
     try {
       await db.query('select 1');
       return { ok: true, banco: db.tipo, versao: cfg.versao };

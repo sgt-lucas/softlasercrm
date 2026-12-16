@@ -39,6 +39,9 @@ export function lerConfig(over = {}) {
       afinz: over.webhookAfinz ?? e.WEBHOOK_SECRET_AFINZ ?? '',
     },
     logger: over.logger ?? (e.LOG === 'debug' ? { level: 'debug' } : { level: 'warn' }),
+    // Ao receber SIGTERM (atualização), segue atendendo por este tempo antes de fechar (ms). Precisa ser maior que
+    // o tempo para o Docker marcar a cópia como "unhealthy" (saúde a cada 2 s, 3 falhas) e menor que os 25 s de saída forçada.
+    esperaDesligarMs: Number(over.esperaDesligarMs ?? e.ESPERA_DESLIGAR_MS ?? 15000),
     trustProxy: over.trustProxy ?? (e.TRUST_PROXY ? e.TRUST_PROXY === 'true' : !!e.RENDER),
     // Código exigido para criar a primeira conta de administração num servidor na internet
     // (sem ele, qualquer pessoa que achasse o endereço antes de você poderia virar administradora).
@@ -70,6 +73,6 @@ export function lerConfig(over = {}) {
     nfseBase: over.nfseBase ?? null, // só para testes automáticos
     mpBase: over.mpBase ?? e.MERCADOPAGO_API ?? 'https://api.mercadopago.com',
     graphBase: over.graphBase ?? 'https://graph.facebook.com', // só os testes mudam (servidor falso da Meta)
-    versao: (e.RENDER_GIT_COMMIT || e.VERSAO || 'local').slice(0, 7),
+    versao: (e.RENDER_GIT_COMMIT || e.VERSAO || e.SOURCE_COMMIT || 'local').slice(0, 7),
   };
 }

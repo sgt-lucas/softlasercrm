@@ -267,3 +267,30 @@ Os passos abaixo ficam como registro de como a troca foi feita.
 - Atualizações do sistema operacional: automáticas (Coolify/Ubuntu). Reinício pelo painel da Hostinger se travar.
 - Cópias: diária às 3h dentro do banco (30 guardadas). A cópia fora do servidor (R2, `COPIA_S3_*`) e o backup semanal da máquina pela Hostinger ainda precisam ser confirmados/ligados (veja "Pendências" acima). Até lá, baixe uma cópia por semana em Configurações → Segurança.
 - Memória: o banco usa até 2,5 GB e o sistema até 4 GB (Node com 3 GB). Para mudar, ajuste `mem_limit` no `docker-compose.vps.yml`.
+
+## 10. Atualizar sem tirar o site do ar (rolling update)
+
+Hoje o sistema roda no Coolify como Docker Compose (banco + app juntos). O Coolify não faz troca sem parada
+em Docker Compose: a cada PR juntado ele desliga a versão antiga antes de ligar a nova (~30-40 s fora do ar).
+
+Formato novo (depois da troca):
+- **Banco**: continua no recurso Docker Compose de hoje, mas lendo `docker-compose.banco.yml` (só o Postgres,
+  mesmo volume, nenhum dado copiado). "Connect To Predefined Network" ligado; deploy automático desligado.
+- **Sistema**: recurso novo "Dockerfile" do mesmo repositório (branch `main`), porta 3000, domínio
+  `https://www.softlaserbsb.com.br`, health check HTTP `GET` em host **`127.0.0.1`** (com "localhost" falha: o
+  wget do Alpine tenta IPv6), porta 3000, caminho `/api/saude`, intervalo 2 s, tempo limite 2 s, 3 tentativas,
+  início 10 s; limite de memória 3 GB,
+  as mesmas variáveis do compose (`DATABASE_URL` apontando para `banco-<id do recurso do banco>`).
+  Nada de porta publicada no servidor, nem nome fixo de contêiner (isso desliga a troca sem parada).
+
+Como fica cada atualização: o Coolify liga a versão nova ao lado da antiga, espera `/api/saude` responder,
+passa os visitantes para ela e só então manda a antiga desligar. A antiga responde 503 na saúde, continua
+atendendo por 15 s (`ESPERA_DESLIGAR_MS`), termina o que estava em andamento e fecha. Nesse tempo o
+Docker a marca como "unhealthy" e o proxy (Traefik) para de mandar visitantes para ela **enquanto ela ainda está
+ligada** (se ela saísse antes, o proxy ainda mandaria alguns pedidos para um contêiner que já não existe). O site e o sistema
+tentam de novo sozinhos se pegarem o proxy no meio da troca (só quando o pedido nem chegou ao sistema).
+
+**Regra para mudanças no banco (obrigatória):** por alguns segundos as duas versões rodam juntas no mesmo
+banco. Então uma migração só pode **acrescentar** (tabela, coluna com valor padrão, índice). Apagar ou
+renomear coluna/tabela é feito em duas etapas: primeiro uma versão que para de usar, numa publicação
+seguinte a que apaga.
