@@ -59,6 +59,10 @@ export const AGENTES = {
   },
 };
 export const IDS_AGENTES = Object.keys(AGENTES);
+// 16/12/2026: só o robô do WhatsApp roda dentro do sistema. Cérebro, financeiro, estratégia e social media
+// passaram a ser feitos no Claude (plano do Lucas), sem custo de API. O código fica, mas eles nunca ligam.
+export const AGENTES_APOSENTADOS = ['cerebro', 'financeiro', 'estrategia', 'social'];
+export const AGENTES_NO_SISTEMA = IDS_AGENTES.filter((id) => !AGENTES_APOSENTADOS.includes(id));
 export const segredoDe = (agente) => `ANTHROPIC_API_KEY_${agente.toUpperCase()}`;
 
 // Mensagens da Meta pagas pela clínica (lembrete da véspera): teto à parte, em reais.
@@ -149,6 +153,7 @@ export function criarAgentes(ctx) {
   }
   function ativo(agente, config = store.config()) {
     if (agente === 'whatsapp') return !!config.robo?.ativo;
+    if (AGENTES_APOSENTADOS.includes(agente)) return false;
     return !!confAgentes(config).por[agente]?.ativo;
   }
 
@@ -164,6 +169,7 @@ export function criarAgentes(ctx) {
   // Pode chamar a IA agora? Devolve null (pode) ou o motivo.
   async function bloqueio(agente) {
     if (!AGENTES[agente]) return 'desconhecido';
+    if (AGENTES_APOSENTADOS.includes(agente)) return 'aposentado';
     if (conf().pausaGeral) return 'pausa';
     const u = await uso(agente);
     if (u.reais >= tetoDe(agente)) return 'teto';

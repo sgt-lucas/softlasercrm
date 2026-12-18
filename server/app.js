@@ -295,8 +295,6 @@ export async function criarApp(cfg) {
   if (cfg.dataDir !== 'memory://') {
     const rodar = () => {
       ctx.rodadaMissoes().catch((e) => console.error('missões', e?.message || e));
-      // Agente de social media: rascunhos do dia (só ligado, nos dias e horário marcados, uma vez por dia).
-      ctx.social.rodadaDiaria().catch((e) => console.error('social media', e?.message || e));
     };
     const t1 = setTimeout(rodar, 30000); const t2 = setInterval(rodar, 15 * 60 * 1000);
     app.addHook('onClose', async () => { clearTimeout(t1); clearInterval(t2); });
@@ -308,10 +306,6 @@ export async function criarApp(cfg) {
     const contab = () => ctx.rodadaContab().catch((e) => console.error('contabilidade', e?.message || e));
     const t5 = setTimeout(contab, 90000); const t6 = setInterval(contab, 3600e3);
     app.addHook('onClose', async () => { clearTimeout(t5); clearInterval(t6); });
-    // Rotinas dos agentes (balcão sem baixa, resumo semanal, perguntas sem resposta, pauta e relatório do mês).
-    const rotinasIA = () => ctx.trabalhoAgentes.rodada().catch((e) => console.error('rotinas IA', e?.message || e));
-    const t7 = setTimeout(rotinasIA, 90000); const t8 = setInterval(rotinasIA, 15 * 60 * 1000);
-    app.addHook('onClose', async () => { clearTimeout(t7); clearInterval(t8); });
   }
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.
