@@ -198,7 +198,7 @@
   // Chamariz honesto: o pacote maior da mesma área, comparado com o menor (só quando a conta favorece o maior).
   function comparacao(p, lista) {
     const chave = (x) => [...x.areas].sort().join("|");
-    const menor = lista.filter((o) => o.id !== p.id && chave(o) === chave(p) && o.sessoes < p.sessoes && o.precoVista < p.precoVista).sort((a, b) => b.sessoes - a.sessoes)[0];
+    const menor = lista.filter((o) => o.id !== p.id && chave(o) === chave(p) && o.sessoes > 1 && o.sessoes < p.sessoes && o.precoVista < p.precoVista).sort((a, b) => b.sessoes - a.sessoes)[0];
     if (!menor) return "";
     const porSessao = p.precoVista / p.sessoes; const porSessaoMenor = menor.precoVista / menor.sessoes;
     if (!(porSessao < porSessaoMenor)) return "";
