@@ -412,3 +412,23 @@ fieldset.campo legend{font-weight:600;margin-bottom:8px}
 .codigo-vale{font-family:ui-monospace,Consolas,monospace;font-size:1.3rem;letter-spacing:.1em}
 @media (max-width:860px){.presente-caixa{grid-template-columns:1fr;padding:36px 24px;gap:24px;border-radius:28px}}
 @media (prefers-reduced-motion:reduce){.presente-valor{transition:none}.presente-valor:hover{transform:none}}
+
+/* Mudanças de 19/12/2026 (análise de psicologia de marketing, aprovadas pelo Lucas) */
+.mais.quero{width:auto;height:42px;border-radius:999px;padding:0 16px;display:inline-flex;align-items:center;gap:6px;font:600 .9rem/1 inherit;white-space:nowrap}
+.mais.quero svg{width:16px;height:16px}
+.faixa-cupom{background:var(--navy);color:#fff;font-size:.95rem}
+.faixa-cupom .secao{padding-top:10px;padding-bottom:10px}
+.faixa-cupom p{margin:0;text-align:center}
+.faixa-cupom b{letter-spacing:.04em;background:rgba(255,255,255,.14);padding:2px 8px;border-radius:6px}
+.primeiro-passo{margin-top:18px;color:#3A3F55;font-size:.95rem;max-width:52ch}
+.primeiro-passo a{color:var(--navy);font-weight:600}
+.caminhos{margin:10px 0 0;font-size:.92rem;color:#3A3F55}
+.caminhos a{color:var(--navy);font-weight:600}
+.comparar{margin:8px 0 0;font-size:.86rem;color:#4A3E22;background:var(--gold-weak);border-radius:10px;padding:8px 10px}
+.atalho-natal{display:block;margin:8px 0 0;padding:14px 16px;border-radius:14px;background:var(--gold-weak);color:#4A3E22;text-decoration:none;font-size:.95rem}
+.atalho-natal span{display:inline-block;margin-left:6px;font-weight:600;color:var(--navy);text-decoration:underline}
+.garantia{text-align:center;font-size:.84rem;color:var(--muted);margin-top:4px}
+/* No celular, o botão do WhatsApp fica menor e o "Quero este" ocupa a largura do cartão, para não ficar todo coberto pelo botão do WhatsApp. */
+@media (max-width:560px){.zap{width:48px;height:48px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom))}.zap svg{width:26px;height:26px}.cartao .rod{flex-wrap:wrap}.cartao .rod .mais.quero{flex:1 1 100%;justify-content:center;height:46px}}
+.prova-google{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 0;padding:14px 18px;border-radius:14px;background:#fff;border:1px solid #EDE3DA}
+.prova-google p{margin:0}

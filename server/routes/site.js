@@ -44,6 +44,7 @@ export const SITE_PADRAO = {
   // Google e buscas (SEO). Bairro em branco: o site tira do endereço (ex.: "Sobradinho").
   bairro: '', cep: '', areasAtendidas: '',
   perfilGoogle: '', // link do Perfil da Empresa no Google (Maps)
+  notaGoogle: 0, avaliacoesGoogle: 0, // nota e número de avaliações do Perfil no Google (a equipe atualiza; 0 = não mostra)
   googleVerificacao: '', bingVerificacao: '', // código da meta tag de verificação (Search Console / Bing)
   tituloGoogle: '', descricaoGoogle: '', // em branco = texto padrão com o bairro
 };
@@ -261,10 +262,12 @@ export default async function rotasSite(app, ctx) {
       agendamentoOnline: s.agendamentoOnline === true,
       vlibras: s.vlibras !== false,
       cupons: s.ativo !== false && !!(await ctx.cupons?.temAtivo()),
+      // Cupom que a equipe marcou "Mostrar no site": vira a faixa do topo e a dica do carrinho.
+      cupomSite: s.ativo !== false ? (await ctx.cupons?.divulgado?.()) || null : null,
       diasAgenda: +s.diasAgenda || 30,
       reservaMinutos: +s.reservaMinutos || 30,
       intervaloMin: +s.intervaloMinDias || 0,
-      google: { bairro: bairroDoSite(s), perfil: /^https:\/\//.test(s.perfilGoogle || '') ? s.perfilGoogle : '', avaliar: /^https:\/\//.test(c.google?.link || '') ? c.google.link : '' },
+      google: { nota: +s.notaGoogle > 0 && +s.notaGoogle <= 5 ? Math.round(+s.notaGoogle * 10) / 10 : 0, avaliacoes: Math.max(0, Math.floor(+s.avaliacoesGoogle || 0)), bairro: bairroDoSite(s), perfil: /^https:\/\//.test(s.perfilGoogle || '') ? s.perfilGoogle : '', avaliar: /^https:\/\//.test(c.google?.link || '') ? c.google.link : '' },
     };
   }
 

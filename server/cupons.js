@@ -53,6 +53,8 @@ export function limparCupom(b, antigo = {}) {
       descontoMax: tipo === 'pct' ? Math.max(0, Math.round((+b.descontoMax || 0) * 100) / 100) : 0, // 0 = sem teto
       aplicaA: APLICA.includes(b.aplicaA) ? b.aplicaA : 'tudo',
       soVista: b.soVista === true,
+      // Divulgado no site: o código, o desconto, o mínimo e o prazo aparecem na faixa do site e no carrinho.
+      divulgar: b.divulgar === true,
       usos: Array.isArray(antigo.usos) ? antigo.usos : [],
     },
   };
@@ -152,7 +154,19 @@ export default async function rotasCupons(app, ctx) {
     }, { usuario: quem, acao: `cupom ${p.cupom.codigo} usado no site` });
   }
 
-  ctx.cupons = { buscar, registrarUso, aplicar: aplicarCupom, temAtivo: async () => { const h = agoraLocal().data; return (await todos()).some((c) => c.ativo !== false && (!c.inicio || c.inicio <= h) && (!c.fim || c.fim >= h)); } };
+  const vigente = (c, h) => c.ativo !== false && (!c.inicio || c.inicio <= h) && (!c.fim || c.fim >= h);
+  // O cupom marcado "Mostrar no site" (o mais novo, se houver mais de um), em vigor e com vaga.
+  // Só ele é público: os outros códigos continuam sem aparecer no site.
+  async function divulgado() {
+    const h = agoraLocal().data;
+    const lista = (await todos()).filter((c) => c.divulgar === true && vigente(c, h)).sort((a, b) => String(b.criadoEm || '').localeCompare(String(a.criadoEm || '')));
+    for (const c of lista) {
+      if (c.limiteTotal > 0) { const pend = (await pendentes()).filter((p) => p.cupom?.id === c.id).length; if ((c.usos || []).length + pend >= c.limiteTotal) continue; }
+      return { codigo: c.codigo, tipo: c.tipo, valor: c.valor, minimo: c.minimo || 0, fim: c.fim || '', soVista: !!c.soVista, aplicaA: c.aplicaA || 'tudo' };
+    }
+    return null;
+  }
+  ctx.cupons = { buscar, registrarUso, aplicar: aplicarCupom, divulgado, temAtivo: async () => { const h = agoraLocal().data; return (await todos()).some((c) => vigente(c, h)); } };
 
   app.get('/api/cupons', async (req, reply) => {
     if (!ver(req)) return reply.code(403).send({ erro: 'Seu perfil não vê os cupons.', codigo: 'permissao' });

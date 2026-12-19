@@ -92,7 +92,7 @@ export default async function rotasPaginas(app, ctx) {
     // O topo (hero) precisa ser igual ao que o site.js desenha depois, senão a página "pula" (CLS).
     const online = d.agendamentoOnline === true;
     const zapNum = String(c.whatsapp || '').replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
-    const zap = zapNum ? `https://wa.me/55${zapNum}?text=${encodeURIComponent('Olá! Vim pelo site e tenho uma dúvida.')}` : '';
+    const zap = zapNum ? `https://wa.me/55${zapNum}?text=${encodeURIComponent('Olá! Vim pelo site e quero agendar a minha avaliação gratuita.')}` : '';
     const maxParc = d.pacotes.some((p) => p.maxParcelas > 1) ? Math.max(...d.pacotes.map((p) => p.maxParcelas)) : 0;
     const menorPreco = d.avulsaAPartirDe || (d.areas.length ? Math.min(...d.areas.map((a) => a.preco)) : 0);
     return `<section class="hero"><div class="secao"><div class="hero-caixa">
@@ -101,7 +101,7 @@ export default async function rotasPaginas(app, ctx) {
         <p class="sub">${esc(d.frase)}</p>
         <div class="acoes">
           <a class="btn primario" href="#${d.pacotes.length ? 'pacotes' : 'areas'}">Escolher minhas áreas</a>
-          ${online ? '<a class="btn claro" href="#cliente">Já sou cliente: agendar</a>' : zap ? `<a class="btn claro" href="${esc(zap)}" target="_blank" rel="noopener">Tirar dúvidas</a>` : ''}
+          ${online ? '<a class="btn claro" href="#cliente">Já sou cliente: agendar</a>' : zap ? `<a class="btn claro" href="${esc(zap)}" target="_blank" rel="noopener">Agendar avaliação gratuita</a>` : ''}
         </div>
       </div>
       <div class="foto" role="img" aria-label="Pernas com a pele lisa e hidratada">

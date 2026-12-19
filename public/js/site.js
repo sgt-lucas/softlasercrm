@@ -185,6 +185,28 @@
   const total = (f = forma) => Math.round((bruto(f) - descProg(f)) * 100) / 100;
   const maxParcelas = () => Math.max(1, ...carrinho.map((x) => (x.tipo === "pacote" ? pacotePorId(x.id)?.maxParcelas : x.tipo === "combo" ? comboPorId(x.id)?.maxParcelas : 1) || 1));
   const textoProg = () => (PG() ? `Leve ${PG().minPacotes} ou mais pacotes de ${PG().minSessoes} sessões e ganhe ${String(PG().pct).replace(".", ",")}% de desconto` : "");
+  // Cupom divulgado no site (a equipe marca "Mostrar no site" no cupom). O desconto de verdade é sempre o do servidor.
+  const CS = () => (C.pagamentoOnline && C.cupons ? C.cupomSite : null);
+  const ddmm = (ymd) => (ymd ? ymd.split("-").reverse().slice(0, 2).join("/") : "");
+  const descontoCS = (cs) => (cs.tipo === "valor" ? `${BRL(cs.valor)} de desconto` : `${String(cs.valor).replace(".", ",")}% de desconto`);
+  const ALVO_CS = { tudo: "", pacotes: " em pacotes", areas: " em sessões avulsas" };
+  const textoCS = (cs) => `${descontoCS(cs)}${ALVO_CS[cs.aplicaA] || ""}${cs.minimo > 0 ? ` em compras a partir de ${BRL(cs.minimo)}` : ""} no site${cs.soVista ? ", no pagamento à vista" : ""}${cs.fim ? `. Vale até ${ddmm(cs.fim)}` : ""}.`;
+  // Quanto do carrinho conta para o cupom (o servidor deixa de fora combos e pacotes com desconto progressivo).
+  const baseCS = (cs, ls) => { const prog = descProg() > 0 ? new Set(pacotesQueContam(ls).map((x) => x.id)) : new Set(); return ls.filter((x) => x.tipo !== "combo" && !(x.tipo === "pacote" && prog.has(x.id)) && (cs.aplicaA === "tudo" || (cs.aplicaA === "pacotes" ? x.tipo === "pacote" : x.tipo === "area"))).reduce((t, x) => t + x.valor, 0); };
+  // Opção B das parcelas: nos pacotes com menos de 10x, o preço por sessão aparece junto da parcela.
+  const PARC_CHEIO = 10;
+  // Chamariz honesto: o pacote maior da mesma área, comparado com o menor (só quando a conta favorece o maior).
+  function comparacao(p, lista) {
+    const chave = (x) => [...x.areas].sort().join("|");
+    const menor = lista.filter((o) => o.id !== p.id && chave(o) === chave(p) && o.sessoes < p.sessoes && o.precoVista < p.precoVista).sort((a, b) => b.sessoes - a.sessoes)[0];
+    if (!menor) return "";
+    const porSessao = p.precoVista / p.sessoes; const porSessaoMenor = menor.precoVista / menor.sessoes;
+    if (!(porSessao < porSessaoMenor)) return "";
+    const leva = p.sessoes === menor.sessoes * 2 ? "o dobro" : `${p.sessoes - menor.sessoes} sessões a mais`;
+    return `Por ${BRL(p.precoVista - menor.precoVista)} a mais que o de ${menor.sessoes} sessões, você leva ${leva}. Cada sessão sai ${BRL(porSessao)} em vez de ${BRL(porSessaoMenor)}.`;
+  }
+  const NATAL_ATE = "2026-12-25";
+  const hojeYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const duracao = () => { const ids = new Set(linhas().flatMap((x) => x.areas)); return Math.max(15, [...ids].reduce((t, id) => t + (areaPorId(id)?.duracao || 15), 0)); };
   const online = () => C.agendamentoOnline === true;
   const MSG_AGENDAR = "Olá! Vim pelo site e gostaria de agendar uma sessão.";
@@ -201,7 +223,8 @@
     document.querySelectorAll("[data-add]").forEach((b) => {
       const ok = noCarrinho(b.dataset.add, b.dataset.id);
       b.classList.toggle("adicionado", ok);
-      if (b.classList.contains("mais")) b.innerHTML = ok ? ICONE_OK : ICONE_MAIS;
+      if (b.classList.contains("quero")) b.innerHTML = ok ? `${ICONE_OK}<span>No carrinho</span>` : "<span>Quero este</span>";
+      else if (b.classList.contains("mais")) b.innerHTML = ok ? ICONE_OK : ICONE_MAIS;
       else b.innerHTML = ok ? `${ICONE_OK.replace("<svg", '<svg width="18" height="18"')} No carrinho` : "Adicionar";
       b.setAttribute("aria-pressed", ok ? "true" : "false");
       if (b.dataset.rotulo) b.setAttribute("aria-label", ok ? `${b.dataset.rotulo}: no carrinho (clique para remover)` : `Adicionar ${b.dataset.rotulo} ao carrinho`);
@@ -221,9 +244,10 @@
     const semPromo = (n) => String(n).replace(/^\s*(plano\s+\d+\s+sess(õ|o)es\s*-\s*)?promocional\s*(\||-)\s*/i, "").trim() || n;
     // Preço do cartão: com parcelamento, a parcela vem em destaque (mesma conta do carrinho e da cobrança:
     // total a prazo ÷ número de parcelas); o à vista e o total a prazo ficam sempre legíveis logo abaixo (CDC).
+    const porSessao = (p) => p.sessoes > 1 && p.maxParcelas > 1 && p.maxParcelas < PARC_CHEIO && !(p.precoPrazo > p.precoVista);
     const blocoPreco = (p) => p.maxParcelas > 1
       ? `<div><div class="preco"><span class="nx">${p.maxParcelas}x</span> ${BRL(p.precoPrazo / p.maxParcelas)}</div>
-          <div class="parcela">${p.precoPrazo > p.precoVista ? `Total ${BRL(p.precoPrazo)} no cartão` : "Sem juros no cartão"}<br>ou <b>${BRL(p.precoVista)} à vista</b></div></div>`
+          <div class="parcela">${porSessao(p) ? `${p.sessoes} sessões por ${BRL(p.precoPrazo / p.sessoes)} cada, sem juros no cartão` : p.precoPrazo > p.precoVista ? `Total ${BRL(p.precoPrazo)} no cartão` : "Sem juros no cartão"}<br>ou <b>${BRL(p.precoVista)} à vista</b></div></div>`
       : `<div><div class="preco">${BRL(p.precoVista)} <small>à vista</small></div></div>`;
     const cartaoPac = (p, promo) => `
         <article class="cartao" data-nome="${esc(p.nome.toLowerCase())}" data-gen="${genero(p.nome)}">
@@ -231,23 +255,30 @@
           <h3>${esc(promo ? semPromo(nomeCurto(p.nome)) : nomeCurto(p.nome))}</h3>
           <div class="info">${p.sessoes} ${p.sessoes === 1 ? "sessão" : "sessões"}${genero(p.nome) === "m" ? " · masculino" : ""}</div>
           ${p.economia > 0 ? `<div class="etiquetas"><span class="etq economia">Economia de ${BRL(p.economia)}</span></div>` : ""}
+          ${(() => { const t = comparacao(p, C.pacotes.filter((o) => !!o.promocional === !!p.promocional)); return t ? `<p class="comparar">${esc(t)}</p>` : ""; })()}
           <div class="rod">${blocoPreco(p)}
-          <button type="button" class="mais" data-add="pacote" data-id="${esc(p.id)}" data-rotulo="${esc(p.nome)}"></button></div>
+          <button type="button" class="mais quero" data-add="pacote" data-id="${esc(p.id)}" data-rotulo="${esc(p.nome)}"></button></div>
         </article>`;
-    const promoPac = C.pacotes.filter((p) => p.promocional);
-    const normais = C.pacotes.filter((p) => !p.promocional);
+    // O pacote com o selo "Mais escolhido" abre a lista; o resto mantém a ordem do sistema.
+    const primeiroOsEscolhidos = (l) => l.map((p, i) => [p, i]).sort((a, b) => (b[0].maisEscolhido - a[0].maisEscolhido) || (a[1] - b[1])).map((x) => x[0]);
+    const promoPac = primeiroOsEscolhidos(C.pacotes.filter((p) => p.promocional));
+    const normais = primeiroOsEscolhidos(C.pacotes.filter((p) => !p.promocional));
     // "A partir de": a menor parcela entre os pacotes parcelados da seção (mesma conta dos cartões).
     const aPartirDe = normais.filter((p) => p.maxParcelas > 1).map((p) => ({ n: p.maxParcelas, v: p.precoPrazo / p.maxParcelas })).sort((a, b) => a.v - b.v)[0];
     const generoCombo = (cb) => { const g = new Set(cb.pacotes.map((p) => genero(p.nome))); return g.size === 1 ? [...g][0] : ""; };
+    const cs = CS();
+    const ig = (c.instagram || "").replace(/^@/, "");
     $("#conteudo").innerHTML = `
+    ${cs ? `<div class="faixa-cupom" role="note"><div class="secao"><p>Cupom de estreia: <b>${esc(cs.codigo)}</b> dá ${esc(textoCS(cs))}${(C.combos || []).length ? " Não soma com os combos promocionais." : ""}</p></div></div>` : ""}
     <section class="hero"><div class="secao"><div class="hero-caixa">
       <div class="texto">
         <h1>Menos lâmina. Menos cera. <span>Mais tempo pra você.</span></h1>
         <p class="sub">${esc(C.frase)}</p>
         <div class="acoes">
           <a class="btn primario" href="#${normais.length ? "pacotes" : promoPac.length || (C.combos || []).length ? "promocoes" : "areas"}">Escolher minhas áreas</a>
-          ${online() ? `<a class="btn claro" href="#cliente">Já sou cliente: agendar</a>` : c.whatsapp ? `<a class="btn claro" href="${esc(zapLink("Olá! Vim pelo site e tenho uma dúvida."))}" target="_blank" rel="noopener">Tirar dúvidas</a>` : ""}
+          ${online() ? `<a class="btn claro" href="#cliente">Já sou cliente: agendar</a>` : c.whatsapp ? `<a class="btn claro" href="${esc(zapLink("Olá! Vim pelo site e quero agendar a minha avaliação gratuita."))}" target="_blank" rel="noopener">Agendar avaliação gratuita</a>` : ""}
         </div>
+        <p class="primeiro-passo">Não precisa decidir tudo agora. ${menorPreco ? `Experimente uma <a href="#areas">sessão avulsa a partir de ${BRL(menorPreco)}</a>, ou converse` : "Converse"} com a gente${c.whatsapp ? ` pelo <a href="${esc(zapLink("Olá! Vim pelo site e tenho uma dúvida."))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}${c.whatsapp && ig ? " ou" : ""}${ig ? ` pelo <a href="https://ig.me/m/${esc(ig)}" target="_blank" rel="noopener">direct do Instagram</a>` : ""}, como sempre.</p>
       </div>
       <div class="foto" role="img" aria-label="Pernas com a pele lisa e hidratada">
         ${maxParc > 1 ? `<div class="tag t2"><b>Pix ou cartão</b>em até ${maxParc}x no cartão</div>` : `<div class="tag t2"><b>Pix ou cartão</b>pagamento online seguro</div>`}
@@ -255,8 +286,10 @@
       </div>
     </div></div></section>
 
+    ${C.google?.nota > 0 && C.google?.avaliacoes > 0 ? `<div class="secao"><div class="prova-google"><p><b>Nota ${esc(String(C.google.nota).replace(".", ","))} no Google</b>, com ${C.google.avaliacoes} ${C.google.avaliacoes === 1 ? "avaliação" : "avaliações"} de clientes de ${C.google.bairro ? esc(C.google.bairro) : "Brasília"} e região.</p>${C.google.perfil ? `<a class="btn claro pequeno" href="${esc(C.google.perfil)}" target="_blank" rel="noopener">Ver as avaliações no Google</a>` : ""}</div></div>` : ""}
+
     ${(C.combos || []).length || promoPac.length ? `<section class="bloco promo-bloco" id="promocoes"><div class="secao">
-      <div class="cabeca"><div><h2>Pacotes promocionais</h2><p>Preços especiais em pacotes e combinações de pacotes, por tempo limitado.</p></div>
+      <div class="cabeca"><div><h2>Pacotes promocionais</h2><p>Preços especiais em pacotes e combinações de pacotes.</p></div>
         ${temGenero ? `<div class="chips" role="group" aria-label="Mostrar promoções para"><button type="button" data-gen="" aria-pressed="true">Todos</button><button type="button" data-gen="f" aria-pressed="false">Feminino</button><button type="button" data-gen="m" aria-pressed="false">Masculino</button></div>` : ""}</div>
       <div class="areas-grade"><div>
       <div class="grade" id="gradePromo">${(C.combos || []).map((cb) => `
@@ -267,15 +300,18 @@
           <ul class="combo-itens">${cb.pacotes.map((p) => `<li>${esc(nomeCurto(p.nome))} <small>${p.sessoes} ${p.sessoes === 1 ? "sessão" : "sessões"}</small></li>`).join("")}</ul>
           <div class="etiquetas">${cb.economia > 0 ? `<span class="etq economia">Economia de ${BRL(cb.economia)}</span>` : ""}${cb.fim ? `<span class="etq">Até ${esc(cb.fim.split("-").reverse().slice(0, 2).join("/"))}</span>` : ""}</div>
           <div class="rod">${blocoPreco(cb)}
-          <button type="button" class="mais" data-add="combo" data-id="${esc(cb.id)}" data-rotulo="${esc(cb.nome)}"></button></div>
+          <button type="button" class="mais quero" data-add="combo" data-id="${esc(cb.id)}" data-rotulo="${esc(cb.nome)}"></button></div>
         </article>`).join("")}${promoPac.map((p) => cartaoPac(p, true)).join("")}</div>
       <div class="vazio" id="semPromo" hidden>Nenhuma promoção para esse filtro.</div>
       <div class="mostrar-mais" id="maisPromo" hidden><button type="button" class="btn" data-txt="Ver todas as {n} promoções"></button></div>
       </div><aside class="manequim" data-ctx="promo" hidden aria-label="Áreas escolhidas no corpo"></aside></div>
     </div></section>` : ""}
 
+    ${C.vale && hojeYmd() <= NATAL_ATE ? `<div class="secao"><a class="atalho-natal" href="#presente"><b>Presente de Natal de última hora?</b> O vale-presente chega no seu e-mail na hora, pronto para imprimir ou mandar no WhatsApp.${C.vale.validadeMeses ? ` Vale por ${C.vale.validadeMeses} meses.` : ""} <span>Ver o vale-presente</span></a></div>` : ""}
+
     ${normais.length ? `<section class="bloco" id="pacotes"><div class="secao">
-      <div class="cabeca"><div><h2>Escolha seu pacote</h2><p>A maioria dos nossos clientes chega a um resultado satisfatório por volta de 10 sessões. Nos pacotes, cada sessão sai mais barata.</p>${PG() ? `<p class="faixa-promo"><b>${esc(textoProg())}</b> nos pacotes. O desconto entra sozinho no carrinho.</p>` : ""}${aPartirDe ? `<p class="faixa-promo"><b>A partir de ${aPartirDe.n}x ${BRL(aPartirDe.v)}</b> no cartão. O total e o valor à vista aparecem em cada pacote.</p>` : ""}</div>
+      <div class="cabeca"><div><h2>Escolha seu pacote</h2><p>A gente prefere ser sincera: o laser funciona melhor em pelos escuros, e a maioria das clientes precisa de cerca de 10 sessões. Por isso a profissional avalia a sua pele antes da primeira sessão. Nos pacotes, cada sessão sai mais barata.</p>
+          <p class="caminhos"><b>Não sabe por onde começar?</b> <a href="#areas">Quero experimentar: sessão avulsa</a> · <a href="#pacotes">Uma área: pacote de 10 sessões</a>${(C.combos || []).length || promoPac.length ? ` · <a href="#promocoes">Várias áreas: combos e corpo todo</a>` : ""}</p>${PG() ? `<p class="faixa-promo"><b>${esc(textoProg())}</b> nos pacotes. O desconto entra sozinho no carrinho.</p>` : ""}${aPartirDe ? `<p class="faixa-promo"><b>A partir de ${aPartirDe.n}x ${BRL(aPartirDe.v)}</b> no cartão. O total e o valor à vista aparecem em cada pacote.</p>` : ""}</div>
         ${temGenero ? `<div class="chips" role="group" aria-label="Mostrar áreas"><button type="button" data-gen="" aria-pressed="true">Todos</button><button type="button" data-gen="f" aria-pressed="false">Feminino</button><button type="button" data-gen="m" aria-pressed="false">Masculino</button></div>` : ""}</div>
       ${normais.length > 12 ? `<div class="filtro"><input type="search" id="buscaPacote" placeholder="Buscar pacote (ex.: axilas, buço)" aria-label="Buscar pacote"></div>` : ""}
       <div class="areas-grade"><div>
@@ -314,7 +350,7 @@
       ${online()
         ? `<div><h3>Marque e pague</h3><p>Escolha um dia e horário livres na nossa agenda e pague com Pix ou cartão em ambiente seguro.</p></div>
       <div><h3>Venha para a sessão</h3><p>Seu horário fica confirmado assim que o pagamento é aprovado. As próximas sessões você marca aqui mesmo.</p></div>`
-        : `<div><h3>Pague online</h3><p>Pix ou cartão em ambiente seguro. Seu cadastro e o pacote ficam prontos na clínica na hora.</p></div>
+        : `<div><h3>Pague online</h3><p>Pix ou cartão em ambiente seguro. Seu cadastro e o pacote ficam prontos na clínica na hora. Se a avaliação mostrar que o laser não é indicado para você, você escolhe entre o reembolso integral ou crédito.</p></div>
       <div><h3>Agende pelo WhatsApp</h3><p>Fale com a nossa equipe e escolha o melhor dia e horário. Antes da primeira sessão a profissional avalia sua pele.</p></div>`}
     </div></div></section>
 
@@ -470,14 +506,15 @@
           : `<label for="campoCupom">Cupom de desconto</label><div class="cupom-linha"><input id="campoCupom" name="cupom" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="Digite o código"><button class="btn claro" type="submit">Aplicar</button></div>`}
         <div class="msg erro" id="erroCupom" role="alert" ${cupomErro ? "" : "hidden"}>${esc(cupomErro)}</div>
       </form>` : ""}
+      ${(() => { const cs = CS(); if (!cs || cupom) return ""; const base = baseCS(cs, ls); if (!base) return ""; if (cs.soVista && forma === "parcelado") return `<div class="msg promo">O cupom ${esc(cs.codigo)} vale no pagamento à vista.</div>`; return cs.minimo > 0 && base < cs.minimo ? `<div class="msg promo">Faltam ${BRL(cs.minimo - base)} para usar o cupom ${esc(cs.codigo)} (${esc(descontoCS(cs))}).</div>` : `<div class="msg promo">Seu pedido já pode usar o cupom ${esc(cs.codigo)}. Digite o código acima.</div>`; })()}
       ${faltaProg > 0 ? `<div class="msg promo">Adicione mais ${faltaProg === 1 ? "um pacote" : `${faltaProg} pacotes`} de ${PG().minSessoes} sessões e ganhe ${String(PG().pct).replace(".", ",")}% de desconto nos pacotes.</div>` : ""}
       ${dp || cupom ? `<div class="subtotal"><span>Subtotal</span><span>${BRL(bruto())}</span></div>` : ""}
       ${dp ? `<div class="subtotal desconto"><span>Desconto progressivo (${String(PG().pct).replace(".", ",")}%)</span><span>− ${BRL(dp)}</span></div>` : ""}
-      ${cupom ? `<div class="subtotal desconto"><span>Cupom ${esc(cupom.codigo)}</span><span>− ${BRL(cupom.desconto)}</span></div>` : ""}
+      ${cupom ? `<div class="subtotal desconto"><span>Cupom ${esc(cupom.codigo)}: você economizou</span><span>− ${BRL(cupom.desconto)}</span></div>` : ""}
       <div class="total"><span>Total${forma === "parcelado" && mx > 1 ? ` (cartão em ${mx}x)` : ""}</span><span>${BRL(totalFinal())}</span></div>
       ${forma === "parcelado" && mx > 1 ? `<p class="parcela" style="text-align:right;margin-top:-6px">${mx}x de <b>${BRL(totalFinal() / mx)}</b> no cartão</p>` : ""}
       ${C.pagamentoOnline
-        ? `<button type="button" class="btn dourado largo" id="finalizar">Continuar</button><p class="parcela" style="text-align:center">${online() ? "Na próxima etapa você escolhe o horário da sessão." : "Depois do pagamento, você agenda a sessão pelo WhatsApp."}</p>`
+        ? `<button type="button" class="btn dourado largo" id="finalizar">Continuar</button><p class="parcela" style="text-align:center">${online() ? "Na próxima etapa você escolhe o horário da sessão." : "Depois do pagamento, você agenda a sessão pelo WhatsApp."}</p><p class="garantia">Se na avaliação a profissional ver que o laser não é indicado para você, você escolhe entre o reembolso integral ou crédito. E você tem 7 dias para desistir da compra, sem precisar explicar.</p>`
         : `<div class="msg info">O pagamento online estará disponível em breve. Envie seu pedido pelo WhatsApp e a equipe confirma com você.</div>${C.contato.whatsapp ? `<a class="btn primario largo" target="_blank" rel="noopener" href="${esc(zapLink(`Olá! Quero comprar pelo site:\n${ls.map((x) => `• ${x.nome} (${BRL(x.valor)})`).join("\n")}\nTotal: ${BRL(total())}`))}">Enviar pedido pelo WhatsApp</a>` : ""}`}`;
   }
   // Teclado: o foco fica preso dentro da janela aberta e volta para o botão que a abriu ao fechar.
