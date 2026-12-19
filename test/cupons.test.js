@@ -84,6 +84,17 @@ test('só a equipe autorizada cria cupons; a coleção não aceita gravação di
   assert.ok(!JSON.stringify((await pub('GET', '/api/publico/site')).json()).includes('NATAL10'));
 });
 
+test('"Mostrar no site": só o cupom marcado aparece no site, com mínimo e prazo; pausado, some', async () => {
+  const r = await req('POST', '/api/cupons', admin, { codigo: 'estreia15', tipo: 'pct', valor: 15, minimo: 390, fim: '2099-12-31', divulgar: true });
+  assert.equal(r.statusCode, 200, r.body); const id = r.json().id;
+  const site = (await pub('GET', '/api/publico/site')).json();
+  assert.deepEqual(site.cupomSite, { codigo: 'ESTREIA15', tipo: 'pct', valor: 15, minimo: 390, fim: '2099-12-31', soVista: false, aplicaA: 'tudo' });
+  assert.ok(!JSON.stringify(site).includes('NATAL10'), 'os cupons não marcados continuam sem aparecer');
+  assert.equal((await req('PUT', `/api/cupons/${id}`, admin, { codigo: 'ESTREIA15', tipo: 'pct', valor: 15, minimo: 390, fim: '2099-12-31', divulgar: true, ativo: false })).statusCode, 200);
+  assert.equal((await pub('GET', '/api/publico/site')).json().cupomSite, null, 'pausado sai do site');
+  assert.equal((await req('DELETE', `/api/cupons/${id}`, admin)).statusCode, 200);
+});
+
 test('conferir no carrinho: desconto do servidor; código errado repetido bloqueia o IP', async () => {
   const ok = await pub('POST', '/api/publico/site/cupom', { codigo: 'natal10', itens: [{ tipo: 'pacote', id: 'pm1', valor: 1 }] });
   assert.equal(ok.statusCode, 200, ok.body); assert.equal(ok.json().total, 810);

@@ -596,7 +596,7 @@ function cupomModal(c) {
     <div class="fgrid">
       ${fld("cp_aplica", "Vale para", `<select id="cp_aplica" name="aplicaA">${Object.entries(APLICA_TXT).map(([k, l]) => opt(k, l, (c.aplicaA || "tudo") === k)).join("")}</select>`)}
     </div>
-    <div class="checks"><label><input type="checkbox" name="soVista" ${c.soVista ? "checked" : ""}> Só para pagamento à vista (Pix ou cartão 1x)</label><label><input type="checkbox" name="ativo" ${c.ativo !== false ? "checked" : ""}> Cupom ativo (desmarque para pausar)</label></div>
+    <div class="checks"><label><input type="checkbox" name="soVista" ${c.soVista ? "checked" : ""}> Só para pagamento à vista (Pix ou cartão 1x)</label><label><input type="checkbox" name="ativo" ${c.ativo !== false ? "checked" : ""}> Cupom ativo (desmarque para pausar)</label><label><input type="checkbox" name="divulgar" ${c.divulgar ? "checked" : ""}> Mostrar no site (faixa no topo e dica no carrinho, com o código, o mínimo e o prazo)</label></div>
     <p class="muted" style="font-size:.85rem">O desconto nunca deixa a compra abaixo de R$ 1,00. Prefira códigos difíceis de adivinhar (use “Gerar”); depois de 8 códigos errados, o site bloqueia a pessoa por 15 minutos.</p>
     ${ed ? usosHtml(c) : ""}`,
     left: ed && !usado && !(c.aguardando) ? `<button type="button" class="btn danger" data-act="cupomApagar" data-id="${esc(c.id)}">Apagar</button>` : "",
