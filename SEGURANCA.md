@@ -177,3 +177,21 @@ Revisão do site e do sistema contra a lista de 40 requisitos (segurança, LGPD,
 3. **Avisar (até 3 dias úteis):** se o incidente puder causar risco ou dano relevante às clientes (ex.: dados de saúde, CPF, contatos de muitas pessoas), comunicar a ANPD pelo formulário em gov.br/anpd e avisar as clientes atingidas, em linguagem simples, dizendo o que aconteceu, quais dados e o que fazer (Resolução CD/ANPD nº 15/2024).
 4. **Registrar:** guardar por 5 anos um relatório do incidente (o que houve, medidas tomadas), mesmo quando não precisar comunicar.
 5. **Corrigir:** abrir PR com a correção e repetir esta auditoria no ponto afetado.
+
+## Teste de intrusão de 20/12/2026
+
+Feito numa cópia do sistema com dados falsos (mesma versão do ar, 379f4b0) e, no site em produção, só com pedidos que o sistema deve recusar.
+
+| Ataque | Resultado |
+|--------|-----------|
+| Chave `__proto__` no PATCH de `/api/dados` (poluição de protótipo) | **CORRIGIDO.** Qualquer login da equipe mudava o "molde" dos objetos do servidor até reiniciar; numa instalação sem permissões salvas, a aplicadora ganhava o financeiro. `mesclar` agora ignora `__proto__`, `constructor` e `prototype`, com teste automático. |
+| 213 rotas da API sem login | OK: todas recusam (401/403/404). |
+| Pedido sem o cabeçalho anti-CSRF | OK: recusado em todas as rotas que alteram dados. |
+| SQL injection no login e nos links com código | OK: recusado. |
+| Caminhos para arquivos do servidor (`..%2f`, `.env`, `package.json`) | OK: 404 (também no ar). |
+| Sessão depois de sair ou de trocar a senha | OK: deixa de valer. |
+| Upload de arquivo disfarçado de imagem, SVG e arquivo grande | OK: SVG e grande recusados; o disfarçado sai como imagem com `nosniff`. |
+| Pedido do site com item ou preço forjado | OK: recusado (também no ar). |
+| Avisos (webhooks) sem assinatura | OK: WhatsApp e Meta recusam; Mercado Pago reconsulta o pagamento. PagoLivre/Afinz: tentativa inválida agora guarda só o resumo. |
+
+Observações sem correção no código: a política de conteúdo das páginas públicas libera todo o `cdn.jsdelivr.net` (por causa do VLibras); o limite de cupom por CPF aceita outro CPF válido (o limite total continua valendo); o link "Área da equipe" saiu do rodapé do site, mas `/entrar` e `/sistema` continuam no mesmo domínio.

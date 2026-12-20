@@ -2,7 +2,7 @@
 
 Guia para a administração da clínica. Tudo é feito na tela do sistema, em **Configurações**. Nenhuma senha ou credencial precisa ser mandada por WhatsApp ou e-mail: cole direto no sistema, que guarda tudo cifrado.
 
-> **Situação atual (10/12/2026):** site e sistema rodam no servidor próprio da Hostinger (VPS KVM 2 no Brasil, painel **Coolify** em `https://painel.softlaserbsb.com.br`), em `https://www.softlaserbsb.com.br`. Cada atualização da `main` no GitHub é publicada sozinha. O Render não é mais usado (serviço suspenso; o `render.yaml` ficou só como histórico). E-mails automáticos saem pela **Hostinger** (sem Brevo). A **nota fiscal está pausada** a pedido da administração até 24/12/2026 (a Receita ainda recusa com o erro E1235).
+> **Situação atual (10/12/2026):** site e sistema rodam no servidor próprio da Hostinger (VPS KVM 2 no Brasil, painel **Coolify** em `https://painel.softlaserbsb.com.br`), em `https://www.softlaserbsb.com.br`. Cada atualização da `main` no GitHub é publicada sozinha. O Render não é mais usado (serviço suspenso; o `render.yaml` foi removido em 20/12/2026). E-mails automáticos saem pela **Hostinger** (sem Brevo). A **nota fiscal está pausada** a pedido da administração até 24/12/2026 (a Receita ainda recusa com o erro E1235).
 
 ---
 

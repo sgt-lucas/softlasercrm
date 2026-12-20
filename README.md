@@ -4,7 +4,7 @@ Sistema da clínica Soft Laser (depilação a laser): agenda, clientes e anamnes
 
 Cada pessoa da equipe entra com usuário e senha próprios, e vê só o que a função dela permite (Administração, Gerência, Vendas, Aplicadora).
 
-**Em produção (10/12/2026):** `https://www.softlaserbsb.com.br`, num servidor próprio da Hostinger (VPS no Brasil) publicado pelo **Coolify** com o arquivo `docker-compose.vps.yml`. Cada atualização da `main` é publicada sozinha. E-mails automáticos pela Hostinger. Nota fiscal pausada até 24/12/2026. O Render não é mais usado (`render.yaml` ficou só como histórico). Detalhes em [CONFIGURAR.md](CONFIGURAR.md), seção 9.
+**Em produção (10/12/2026):** `https://www.softlaserbsb.com.br`, num servidor próprio da Hostinger (VPS no Brasil) publicado pelo **Coolify** com o arquivo `docker-compose.vps.yml`. Cada atualização da `main` é publicada sozinha. E-mails automáticos pela Hostinger. Nota fiscal pausada até 24/12/2026. O Render não é mais usado (o `render.yaml` foi removido em 20/12/2026). Detalhes em [CONFIGURAR.md](CONFIGURAR.md), seção 9.
 
 ---
 
