@@ -46,6 +46,17 @@ before(async () => {
 });
 after(async () => { await app.close(); });
 
+test('chave "__proto__" no PATCH não muda o servidor (poluição de protótipo)', async () => {
+  await req('PUT', '/api/dados/clientes/pp1', admin, { nome: 'Cliente Protótipo' });
+  for (const chave of ['__proto__.permissoes', '__proto__', 'constructor.prototype.permissoes', 'a.__proto__.x']) {
+    const r = await req('PATCH', '/api/dados/clientes/pp1', aplicadora, { [chave]: { aplicadora: { financeiro: true } } });
+    assert.equal(r.statusCode, 200);
+  }
+  assert.equal(({}).permissoes, undefined, 'Object.prototype continua limpo');
+  assert.equal(({}).x, undefined);
+  assert.equal((await req('PUT', '/api/dados/despesas/pp-d1', aplicadora, { descricao: 'x', valor: 1 })).statusCode, 403, 'aplicadora segue sem o financeiro');
+});
+
 test('sem login a API recusa', async () => {
   assert.equal((await app.inject({ method: 'GET', url: '/api/dados' })).statusCode, 401);
 });

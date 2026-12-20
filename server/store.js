@@ -23,15 +23,22 @@ function enxugar(v) {
 }
 
 // Aplica uma atualização parcial; chaves com ponto ("contrato.status") alteram campos internos.
+// Nomes que mexem no "molde" de todos os objetos do JavaScript. Uma chave como "__proto__.x" enviada
+// por qualquer login mudava o servidor inteiro até reiniciar (teste de intrusão de 20/12/2026).
+const CHAVES_PROIBIDAS = new Set(['__proto__', 'constructor', 'prototype']);
+export const chaveSegura = (k) => !String(k).split('.').some((p) => CHAVES_PROIBIDAS.has(p));
+
 export function mesclar(base, parcial) {
   const out = structuredClone(base || {});
   for (const [k, v] of Object.entries(parcial)) {
+    if (!chaveSegura(k)) continue;
     if (!k.includes('.')) { out[k] = v; continue; }
     const partes = k.split('.');
     let o = out;
     for (let i = 0; i < partes.length - 1; i++) {
-      if (!o[partes[i]] || typeof o[partes[i]] !== 'object') o[partes[i]] = {};
-      o = o[partes[i]];
+      const p = partes[i];
+      if (!Object.prototype.hasOwnProperty.call(o, p) || !o[p] || typeof o[p] !== 'object') o[p] = {};
+      o = o[p];
     }
     o[partes[partes.length - 1]] = v;
   }

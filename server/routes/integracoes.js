@@ -246,9 +246,11 @@ export default async function rotasIntegracoes(app, { db, cfg, store }) {
     if (!['pagolivre', 'afinz'].includes(provedor)) return reply.code(404).send({ erro: 'Provedor desconhecido.' });
     const segredo = cfg.webhookSecrets[provedor];
     const cabecalhos = { 'content-type': req.headers['content-type'], 'user-agent': req.headers['user-agent'] };
+    // Tentativa inválida guarda só o resumo (sem o conteúdo enviado): qualquer pessoa pode chamar este endereço,
+    // e guardar o corpo inteiro de cada tentativa enchia o banco aos poucos.
     const registrar = (valido, resultado) => db.query(
       'insert into webhook_eventos (provedor, valido, resultado, payload, headers) values ($1,$2,$3,$4::jsonb,$5::jsonb)',
-      [provedor, valido, resultado, JSON.stringify(req.body ?? null), JSON.stringify(cabecalhos)],
+      [provedor, valido, resultado, JSON.stringify(valido ? (req.body ?? null) : { tamanho: String(req.corpoBruto || '').length }), JSON.stringify(cabecalhos)],
     );
     if (!segredo) { await registrar(false, 'segredo não configurado'); return reply.code(503).send({ erro: 'Integração não configurada.' }); }
     const assinatura = String(req.headers['x-signature'] || req.headers['x-hub-signature-256'] || '').replace(/^sha256=/, '');
