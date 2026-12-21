@@ -23,7 +23,7 @@
     "@fastify/static": "^11.0.0",
     "@xmldom/xmldom": "^0.9.12",
     "aws4": "^1.13.2",
-    "fastify": "^5.12.9",
+    "fastify": "^5.12.10",
     "node-forge": "^1.4.4",
     "nodemailer": "^10.6.6",
     "pg": "^8.23.1",
