@@ -18,12 +18,18 @@ export function agoraLocal(d = new Date()) {
   return { dia: `${p.year}-${p.month}-${p.day}`, hora: Number(p.hour) };
 }
 
+// Acervo do sistema antigo (PDFs de contratos e termos assinados no SPA Solutions, ~2 GB): fica no banco,
+// mas FORA das cópias diárias. Com ele, cada cópia teria ~2 GB, montada inteira na memória, e as 50 cópias
+// guardadas encheriam o disco da VPS. Os PDFs não mudam depois de importados; a cópia deles fica no
+// computador da clínica (os arquivos baixados do SPA). Restaurar uma cópia não apaga o acervo.
+export const FORA_DAS_COPIAS = ['contratosArquivos'];
+
 // Lê todos os documentos em lotes, do banco direto para o texto da cópia, sem montar tudo na memória
 // (com centenas de milhares de registros, montar de uma vez derrubava o servidor).
 async function* lotesDocs(db, lote = 3000) {
   let ultimo = ['', ''];
   for (;;) {
-    const { rows } = await db.query('select col, id, data::text as data from docs where (col, id) > ($1, $2) order by col, id limit $3', [ultimo[0], ultimo[1], lote]);
+    const { rows } = await db.query('select col, id, data::text as data from docs where (col, id) > ($1, $2) and col <> all($4::text[]) order by col, id limit $3', [ultimo[0], ultimo[1], lote, FORA_DAS_COPIAS]);
     if (!rows.length) return;
     yield rows;
     const u = rows[rows.length - 1]; ultimo = [u.col, u.id];
@@ -159,7 +165,7 @@ export async function restaurar(db, cfg, colecoes, { usuario } = {}) {
   if (!colecoes || typeof colecoes !== 'object') throw Object.assign(new Error('Arquivo inválido: falta "colecoes".'), { statusCode: 400 });
   const linhas = [];
   for (const [col, docs] of Object.entries(colecoes)) {
-    if (!colecaoValida(col) || !Array.isArray(docs)) continue;
+    if (!colecaoValida(col) || FORA_DAS_COPIAS.includes(col) || !Array.isArray(docs)) continue;
     for (const d of docs) {
       if (!d || typeof d !== 'object' || !idValido(d.id)) continue;
       const { id, ...data } = d;
@@ -170,7 +176,7 @@ export async function restaurar(db, cfg, colecoes, { usuario } = {}) {
   if (!linhas.length) throw Object.assign(new Error('A cópia não tem nenhum registro.'), { statusCode: 400 });
   const antes = await gerarCopia(db, cfg, { motivo: 'antes de restaurar', usuario });
   await db.tx(async (q) => {
-    await q.query('delete from docs');
+    await q.query('delete from docs where col <> all($1::text[])', [FORA_DAS_COPIAS]);
     for (const [col, id, data] of linhas) {
       await q.query('insert into docs (col, id, data, atualizado_por) values ($1,$2,$3::jsonb,$4)', [col, id, data, usuario?.id || null]);
     }
