@@ -18,6 +18,19 @@ const novoId = () => `pr${Date.now().toString(36)}${crypto.randomBytes(4).toStri
 export const PROGRESSIVO_ID = 'progressivo';
 export const PROGRESSIVO_PADRAO = { ativo: false, pct: 0, minPacotes: 2, minSessoes: 10 };
 
+// Oferta "cadastre-se e ganhe": quem deixa nome e WhatsApp no site recebe um cupom individual de uso único.
+export const CADASTRO_ID = 'cadastro';
+export const CADASTRO_PADRAO = { ativo: true, pct: 15, minimo: 390, dias: 7 };
+export function limparCadastro(b = {}) {
+  const pct = dinheiro(b.pct); const dias = Math.floor(+b.dias || 0); const minimo = dinheiro(b.minimo);
+  if (!(pct >= 1 && pct <= 50)) return { erro: 'Desconto do cadastro: de 1% a 50%.' };
+  if (!(dias >= 1 && dias <= 90)) return { erro: 'Validade do cupom: de 1 a 90 dias.' };
+  if (!(minimo >= 0 && minimo <= 100000)) return { erro: 'Confira a compra mínima.' };
+  return { cadastro: { ativo: b.ativo === true, pct, minimo, dias } };
+}
+// Documentos fixos desta coleção: não são pacotes promocionais.
+const FIXOS = [PROGRESSIVO_ID, CADASTRO_ID];
+
 export const vigente = (x, hoje = agoraLocal().data) => x && x.ativo !== false && (!x.inicio || x.inicio <= hoje) && (!x.fim || x.fim >= hoje);
 
 export function limparProgressivo(b = {}) {
@@ -85,13 +98,17 @@ export default async function rotasPromocoes(app, ctx) {
     const p = (await todos()).find((x) => x.id === PROGRESSIVO_ID);
     return { ...PROGRESSIVO_PADRAO, ...(p || {}) };
   }
+  async function cadastro() {
+    const p = (await todos()).find((x) => x.id === CADASTRO_ID);
+    return { ...CADASTRO_PADRAO, ...(p || {}) };
+  }
   const combos = async () => (await todos()).filter((x) => x.tipo === 'combo');
   const combosVigentes = async () => (await combos()).filter((c) => vigente(c));
-  ctx.promocoes = { progressivo, combosVigentes, aplicarProgressivo };
+  ctx.promocoes = { progressivo, cadastro, combosVigentes, aplicarProgressivo };
 
   app.get('/api/promocoes', async (req, reply) => {
     if (!ver(req)) return reply.code(403).send({ erro: 'Seu perfil não vê as promoções.', codigo: 'permissao' });
-    return { progressivo: await progressivo(), combos: await combos(), podeGerir: gerir(req) };
+    return { progressivo: await progressivo(), cadastro: await cadastro(), combos: await combos(), podeGerir: gerir(req) };
   });
 
   app.put('/api/promocoes/progressivo', async (req, reply) => {
@@ -100,6 +117,15 @@ export default async function rotasPromocoes(app, ctx) {
     if (r.erro) return reply.code(400).send({ erro: r.erro });
     await store.gravar('promocoes', PROGRESSIVO_ID, (a) => ({ ...(a || {}), tipo: 'progressivo', ...r.progressivo, alteradoEm: new Date().toISOString(), alteradoPor: req.usuario.nome }),
       meta(req, `desconto progressivo do site ${r.progressivo.ativo ? `ligado (${r.progressivo.pct}%)` : 'desligado'}`));
+    return { ok: true };
+  });
+
+  app.put('/api/promocoes/cadastro', async (req, reply) => {
+    if (!gerir(req)) return reply.code(403).send({ erro: 'Só a administração ou o financeiro alteram promoções.', codigo: 'permissao' });
+    const r = limparCadastro(req.body || {});
+    if (r.erro) return reply.code(400).send({ erro: r.erro });
+    await store.gravar('promocoes', CADASTRO_ID, (a) => ({ ...(a || {}), tipo: 'cadastro', ...r.cadastro, alteradoEm: new Date().toISOString(), alteradoPor: req.usuario.nome }),
+      meta(req, `cupom de cadastro do site ${r.cadastro.ativo ? `ligado (${r.cadastro.pct}%)` : 'desligado'}`));
     return { ok: true };
   });
 
@@ -115,7 +141,7 @@ export default async function rotasPromocoes(app, ctx) {
   app.put('/api/promocoes/:id', async (req, reply) => {
     if (!gerir(req)) return reply.code(403).send({ erro: 'Só a administração ou o financeiro alteram promoções.', codigo: 'permissao' });
     const id = req.params.id;
-    const antigo = idValido(id) && id !== PROGRESSIVO_ID && await store.obter('promocoes', id);
+    const antigo = idValido(id) && !FIXOS.includes(id) && await store.obter('promocoes', id);
     if (!antigo) return reply.code(404).send({ erro: 'Promoção não encontrada.' });
     const r = limparCombo(req.body || {}, tabela());
     if (r.erro) return reply.code(400).send({ erro: r.erro });
@@ -126,7 +152,7 @@ export default async function rotasPromocoes(app, ctx) {
   app.delete('/api/promocoes/:id', async (req, reply) => {
     if (!gerir(req)) return reply.code(403).send({ erro: 'Só a administração ou o financeiro apagam promoções.', codigo: 'permissao' });
     const id = req.params.id;
-    const c = idValido(id) && id !== PROGRESSIVO_ID && await store.obter('promocoes', id);
+    const c = idValido(id) && !FIXOS.includes(id) && await store.obter('promocoes', id);
     if (!c) return reply.code(404).send({ erro: 'Promoção não encontrada.' });
     await store.apagar('promocoes', id, { usuario: req.usuario, ip: req.ip });
     return { ok: true };

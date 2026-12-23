@@ -558,7 +558,7 @@ function viewCupons() {
   const r = carregarCupons();
   if (!r) return `<div class="empty">Carregando os cupons…</div>`;
   if (r.erro) return `<div class="note warn">${esc(r.erro)}</div>`;
-  const ls = [...r.cupons].sort((a, b) => (b.criadoEm || "").localeCompare(a.criadoEm || ""));
+  const ls = r.cupons.filter((c) => c.origem !== "cadastro").sort((a, b) => (b.criadoEm || "").localeCompare(a.criadoEm || ""));
   const usos = ls.reduce((n, c) => n + (c.usos || []).length, 0);
   const descontos = ls.reduce((n, c) => n + (c.usos || []).reduce((m, u) => m + (+u.desconto || 0), 0), 0);
   return `<div class="row" style="margin-bottom:12px"><p class="muted grow" style="margin:0">Cupons que a cliente digita no carrinho do site. O uso só conta depois do pagamento aprovado; compras aguardando pagamento já ocupam a vaga. ${usos} uso${usos === 1 ? "" : "s"} no total, ${BRL(descontos)} em descontos.</p>
@@ -570,6 +570,38 @@ function viewCupons() {
         <td class="num">${u}${c.limiteTotal > 0 ? ` de ${c.limiteTotal}` : ""}${c.aguardando ? `<br><small class="muted">+${c.aguardando} aguardando</small>` : ""}</td><td><span class="pill ${cls}">${st}</span></td>
         <td>${r.podeGerir ? `<button class="btn sm" data-act="cupomEditar" data-id="${esc(c.id)}">Editar</button>` : ""}</td></tr>`; }).join("")}
   </tbody></table></div>` : `<div class="empty"><b>Nenhum cupom ainda</b>${r.podeGerir ? "Crie o primeiro em “Novo cupom”." : "A administração cria os cupons."}</div>`}`;
+}
+// Oferta "cadastre-se e ganhe" do site: liga/desliga, regras e a lista dos cupons individuais.
+function cardCadastro(cad, podeGerir) {
+  const r = carregarCupons(); const h = today();
+  const ls = (r?.cupons || []).filter((c) => c.origem === "cadastro").sort((a, b) => (b.criadoEm || "").localeCompare(a.criadoEm || ""));
+  const usado = (c) => (c.usos || []).length > 0;
+  const st = (c) => (usado(c) ? ["Usado", "realizado"] : c.ativo === false ? ["Pausado", "cancelado"] : c.fim && c.fim < h ? ["Vencido", "vencido"] : ["Não usado", "pendente"]);
+  const n = (t) => ls.filter((c) => st(c)[0] === t).length; const LIM = 50;
+  return `<div class="card" style="margin-bottom:14px"><div class="card-head"><h2>Cupom de cadastro</h2><span class="pill ${cad.ativo ? "realizado" : "cancelado"}">${cad.ativo ? "Ligado" : "Desligado"}</span></div>
+    <p class="muted" style="margin:0 0 10px">Quem deixa nome e WhatsApp no site ganha um cupom individual de ${pctTxt(cad.pct)}, de um uso só, válido por ${cad.dias} dia${cad.dias === 1 ? "" : "s"}${cad.minimo > 0 ? `, em compras a partir de ${BRL(cad.minimo)}` : ""}. Vale também nos pacotes promocionais e não soma com o desconto progressivo. A pessoa entra em Leads com a mídia “Cadastro do site”.</p>
+    ${podeGerir ? `<button class="btn" data-act="cadCupom">Alterar ou ${cad.ativo ? "desligar" : "ligar"}</button>` : ""}
+    ${ls.length ? `<p style="margin:12px 0 8px"><b>${ls.length}</b> gerado${ls.length === 1 ? "" : "s"} · <b>${n("Usado")}</b> usado${n("Usado") === 1 ? "" : "s"} · <b>${n("Não usado")}</b> não usado${n("Não usado") === 1 ? "" : "s"} · <b>${n("Vencido")}</b> vencido${n("Vencido") === 1 ? "" : "s"}</p>
+    <div class="tbl-wrap"><table><thead><tr><th>Código</th><th>Lead</th><th>Cadastro</th><th>Vale até</th><th>Situação</th></tr></thead><tbody>
+      ${ls.slice(0, LIM).map((c) => { const [t, cls] = st(c); const l = S.leads.find((x) => x.id === c.leadId); return `<tr ${l ? `class="click" data-act="openLead" data-id="${esc(l.id)}"` : ""}><td><b>${esc(c.codigo)}</b></td><td>${esc(l?.nome || "—")}</td><td>${esc(new Date(c.criadoEm).toLocaleDateString("pt-BR"))}</td><td>${esc(fmtDate(c.fim))}</td><td><span class="pill ${cls}">${t}</span></td></tr>`; }).join("")}
+    </tbody></table></div>${ls.length > LIM ? `<p class="muted">Mostrando os ${LIM} mais novos.</p>` : ""}` : ""}</div>`;
+}
+function cadCupomModal() {
+  const cad = S._promos?.cadastro || {};
+  openModal({
+    title: "Cupom de cadastro",
+    body: `<div class="checks"><label><input type="checkbox" name="ativo" ${cad.ativo ? "checked" : ""}> Ligado (a faixa e a janela de cadastro aparecem no site)</label></div>
+    <div class="fgrid">
+      ${fld("cc_pct", "Desconto (%)", `<input type="number" id="cc_pct" name="pct" value="${esc(cad.pct ?? 15)}" min="1" max="50" step="0.5" required>`)}
+      ${fld("cc_min", "Compra mínima em R$ (0 = sem mínimo)", `<input type="number" id="cc_min" name="minimo" value="${esc(cad.minimo ?? 390)}" min="0" step="0.01" required>`)}
+      ${fld("cc_dias", "Validade (dias)", `<input type="number" id="cc_dias" name="dias" value="${esc(cad.dias ?? 7)}" min="1" max="90" step="1" required>`)}
+    </div>
+    <p class="muted" style="font-size:.85rem">As mudanças valem para os próximos cadastros. Os cupons já entregues continuam com as regras que a pessoa viu.</p>`,
+    onSubmit: async (fd, form) => {
+      try { await api("PUT", "/api/promocoes/cadastro", { ativo: form.ativo.checked, pct: +fd.get("pct"), minimo: +fd.get("minimo"), dias: +fd.get("dias") }); toast("Cupom de cadastro salvo"); carregarPromos(true); return true; }
+      catch (e) { toast(e.userMessage); return false; }
+    },
+  });
 }
 const cupomDe = (id) => (S._cupons?.cupons || []).find((c) => c.id === id);
 function cupomModal(c) {
@@ -621,6 +653,7 @@ function cupomVerModal(c) {
 }
 Object.assign(A, {
   cupomNovo: () => cupomModal(null),
+  cadCupom: () => cadCupomModal(),
   cupomEditar: (d, e) => { e?.stopPropagation?.(); const c = cupomDe(d.id); if (c) cupomModal(c); },
   cupomVer: (d) => { const c = cupomDe(d.id); if (!c) return; if (S._cupons.podeGerir) cupomModal(c); else cupomVerModal(c); },
   cupomGerar: async () => { try { const r = await api("GET", "/api/cupons/gerar"); const el = document.getElementById("cp_codigo"); if (el) el.value = r.codigo; } catch (e) { toast(e.userMessage); } },
@@ -656,6 +689,7 @@ function viewPromocoes() {
   return `<div class="card" style="margin-bottom:14px"><div class="card-head"><h2>Desconto progressivo</h2><span class="pill ${pg.ativo && pg.pct > 0 ? "realizado" : "cancelado"}">${pg.ativo && pg.pct > 0 ? "Ligado" : "Desligado"}</span></div>
     <p class="muted" style="margin:0 0 10px">${pg.ativo && pg.pct > 0 ? `No site aparece: <b>“Leve ${pg.minPacotes} ou mais pacotes de ${pg.minSessoes} sessões e ganhe ${pctTxt(pg.pct)} de desconto”</b>. O desconto entra sozinho no carrinho, nos pacotes da tabela (os pacotes promocionais já têm preço especial).` : "Quando ligado, o site mostra o desconto para quem compra mais de um pacote de 10 sessões e aplica sozinho no carrinho."}</p>
     ${r.podeGerir ? `<button class="btn" data-act="promoProg">${pg.ativo ? "Alterar" : "Ligar desconto progressivo"}</button>` : ""}</div>
+  ${r.cadastro ? cardCadastro(r.cadastro, r.podeGerir) : ""}
   <div class="card" style="margin-bottom:14px"><div class="card-head"><h2>Pacotes promocionais</h2><span>${ls.length}</span></div>
     <div class="row" style="margin-bottom:10px"><p class="muted grow" style="margin:0">Pacotes com preço especial, de um ou mais pacotes da tabela (combos), para datas especiais (Black Friday, fim de ano, Dia das Mães…). Aparecem na seção “Promoções” do site só dentro do período. Para deixar um pacote da tabela sempre em promoção, marque “Pacote promocional” em Configurações > Catálogo.</p>
       <input type="search" id="promoQ" placeholder="Buscar promoção" value="${esc(S.promoQ || "")}" style="max-width:200px">${r.podeGerir ? `<button class="btn primary" data-act="promoNovo">Novo pacote promocional</button>` : ""}</div>

@@ -160,6 +160,22 @@
     try { const r = await api("POST", "/api/publico/site/cupom", { codigo, itens: carrinho, forma }); cupom = r; cupomErro = ""; }
     catch (err) { cupom = null; cupomErro = err.message; }
   }
+  // Cupom individual de quem se cadastrou no site: fica guardado neste aparelho e entra sozinho no carrinho.
+  const LS_CUPOM = "sl_cupom"; const LS_OFERTA = "sl_oferta";
+  let cupomRecusado = false; let cupomAviso = "";
+  function cupomGuardado() {
+    try { const g = JSON.parse(localStorage.getItem(LS_CUPOM) || "null"); if (g?.codigo && g.fim >= hojeYmd()) return g; if (g) localStorage.removeItem(LS_CUPOM); } catch (e) { /* sem armazenamento */ }
+    return null;
+  }
+  async function aplicarGuardado() {
+    const g = cupomGuardado(); cupomAviso = "";
+    if (!g || cupomRecusado || cupom || !carrinho.length || !C.pagamentoOnline) return;
+    await conferirCupom(g.codigo);
+    if (cupom) return;
+    const m = cupomErro; cupomErro = "";
+    if (/inválido/.test(m)) { try { localStorage.removeItem(LS_CUPOM); } catch (e) { /* ignore */ } desenharFaixaCadastro(); } // já usado ou vencido
+    else if (/^(Este cupom|Os itens)/.test(m)) cupomAviso = `Seu cupom ${g.codigo} está guardado. ${m}`;
+  }
   const totalFinal = () => (cupom ? cupom.total : total());
   const guardar = () => { try { localStorage.setItem(LS, JSON.stringify(carrinho)); } catch { /* sem armazenamento */ } };
 
@@ -216,7 +232,8 @@
     if (noCarrinho(tipo, id)) { carrinho = carrinho.filter((x) => !(x.tipo === tipo && x.id === id)); passoVivo("rm", `${tipo}:${id}`); }
     else { carrinho.push({ tipo, id }); passoVivo("add", `${tipo}:${id}`); aviso("Adicionado ao carrinho"); medir("AddToCart", { currency: "BRL" }); }
     if (!temPacote()) forma = "vista";
-    if (cupom) { const c = cupom.codigo; conferirCupom(carrinho.length ? c : "").then(() => { if (!$("#gaveta").hidden) desenharGaveta(); }); }
+    if (cupom) { const c = cupom.codigo; conferirCupom(carrinho.length ? c : "").then(() => (!cupom && c === cupomGuardado()?.codigo ? aplicarGuardado() : null)).then(() => { if (!$("#gaveta").hidden) desenharGaveta(); }); }
+    else if (!$("#gaveta").hidden) aplicarGuardado().then(() => { if (!$("#gaveta").hidden) desenharGaveta(); });
     guardar(); atualizarCarrinho(); marcarBotoes(); window.desenharManequim?.();
   }
   function marcarBotoes() {
@@ -270,6 +287,7 @@
     const ig = (c.instagram || "").replace(/^@/, "");
     $("#conteudo").innerHTML = `
     ${cs ? `<div class="faixa-cupom" role="note"><div class="secao"><p>Cupom de estreia: <b>${esc(cs.codigo)}</b> dá ${esc(textoCS(cs))}${(C.combos || []).length ? " Não soma com os combos promocionais." : ""}</p></div></div>` : ""}
+    <div id="faixaCadastro"></div>
     <section class="hero"><div class="secao"><div class="hero-caixa">
       <div class="texto">
         <h1>Menos lâmina. Menos cera. <span>Mais tempo pra você.</span></h1>
@@ -473,6 +491,7 @@
     filtrarTudo();
     marcarBotoes();
     if (online()) clienteEntrar();
+    desenharFaixaCadastro(); agendarCadastro();
     // Site ao vivo: avisa a seção que está na tela (pacotes, promoções, sessão avulsa…), sem repetir a mesma em seguida.
     if ("IntersectionObserver" in window && !vivoDesligado()) {
       let ultimaSecao = "";
@@ -506,7 +525,8 @@
           : `<label for="campoCupom">Cupom de desconto</label><div class="cupom-linha"><input id="campoCupom" name="cupom" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="30" placeholder="Digite o código"><button class="btn claro" type="submit">Aplicar</button></div>`}
         <div class="msg erro" id="erroCupom" role="alert" ${cupomErro ? "" : "hidden"}>${esc(cupomErro)}</div>
       </form>` : ""}
-      ${(() => { const cs = CS(); if (!cs || cupom) return ""; const base = baseCS(cs, ls); if (!base) return ""; if (cs.soVista && forma === "parcelado") return `<div class="msg promo">O cupom ${esc(cs.codigo)} vale no pagamento à vista.</div>`; return cs.minimo > 0 && base < cs.minimo ? `<div class="msg promo">Faltam ${BRL(cs.minimo - base)} para usar o cupom ${esc(cs.codigo)} (${esc(descontoCS(cs))}).</div>` : `<div class="msg promo">Seu pedido já pode usar o cupom ${esc(cs.codigo)}. Digite o código acima.</div>`; })()}
+      ${cupomAviso && !cupom ? `<div class="msg promo">${esc(cupomAviso)}</div>` : ""}
+      ${(() => { const cs = CS(); if (!cs || cupom || cupomAviso) return ""; const base = baseCS(cs, ls); if (!base) return ""; if (cs.soVista && forma === "parcelado") return `<div class="msg promo">O cupom ${esc(cs.codigo)} vale no pagamento à vista.</div>`; return cs.minimo > 0 && base < cs.minimo ? `<div class="msg promo">Faltam ${BRL(cs.minimo - base)} para usar o cupom ${esc(cs.codigo)} (${esc(descontoCS(cs))}).</div>` : `<div class="msg promo">Seu pedido já pode usar o cupom ${esc(cs.codigo)}. Digite o código acima.</div>`; })()}
       ${faltaProg > 0 ? `<div class="msg promo">Adicione mais ${faltaProg === 1 ? "um pacote" : `${faltaProg} pacotes`} de ${PG().minSessoes} sessões e ganhe ${String(PG().pct).replace(".", ",")}% de desconto nos pacotes.</div>` : ""}
       ${dp || cupom ? `<div class="subtotal"><span>Subtotal</span><span>${BRL(bruto())}</span></div>` : ""}
       ${dp ? `<div class="subtotal desconto"><span>Desconto progressivo (${String(PG().pct).replace(".", ",")}%)</span><span>− ${BRL(dp)}</span></div>` : ""}
@@ -530,7 +550,7 @@
     if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
     else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
   }
-  function abrirGaveta() { passoVivo("carrinho"); guardarFoco(); $("#gaveta").hidden = false; desenharGaveta(); document.body.style.overflow = "hidden"; setTimeout(() => $("#gaveta .fechar").focus(), 30); }
+  function abrirGaveta() { passoVivo("carrinho"); guardarFoco(); $("#gaveta").hidden = false; desenharGaveta(); document.body.style.overflow = "hidden"; setTimeout(() => $("#gaveta .fechar").focus(), 30); if (!cupom && cupomGuardado()) aplicarGuardado().then(() => { if (!$("#gaveta").hidden) desenharGaveta(); }); }
   function fecharGaveta() { if ($("#gaveta").hidden) return; $("#gaveta").hidden = true; document.body.style.overflow = ""; devolverFoco(); }
 
   // ---------- Compra (janela em 3 passos) ----------
@@ -832,6 +852,76 @@
     mostrar();
   }
 
+  // ---------- Cadastre-se e ganhe (cupom individual) ----------
+  const pctCad = (v) => `${String(v).replace(".", ",")}%`;
+  const regrasCad = (o) => `${o.minimo > 0 ? `Compra mínima de ${BRL(o.minimo)} no site. ` : "Só para compras no site. "}Um uso por pessoa, em até ${o.dias} ${o.dias === 1 ? "dia" : "dias"}. Não soma com outros cupons nem com o desconto progressivo.`;
+  function desenharFaixaCadastro() {
+    const el = $("#faixaCadastro"); if (!el) return;
+    const g = cupomGuardado(); const o = C.cadastro;
+    el.innerHTML = g ? `<div class="faixa-cadastro"><div class="secao"><p>Seu cupom <b>${esc(g.codigo)}</b> vale até ${esc(ddmm(g.fim))}</p><a class="btn pequeno" href="#pacotes">Usar agora</a></div></div>`
+      : o ? `<div class="faixa-cadastro"><div class="secao"><p><strong>${esc(pctCad(o.pct))} de desconto</strong> na compra pelo site${o.minimo > 0 ? `, a partir de ${esc(BRL(o.minimo).replace(/,00$/, ""))}` : ""}</p><button type="button" class="btn pequeno" data-cadastro>Pegar cupom</button></div></div>` : "";
+  }
+  const ofertaVista = () => { try { return !!localStorage.getItem(LS_OFERTA); } catch (e) { return true; } }; // sem armazenamento: não insiste
+  // Abre sozinha uma vez só, 20 segundos depois, e nunca por cima do carrinho, da compra ou de quem está digitando.
+  function agendarCadastro() {
+    if (!C.cadastro || cupomGuardado() || ofertaVista()) return;
+    const tentar = () => {
+      if (ofertaVista() || cupomGuardado()) return;
+      const ocupada = !$("#janela").hidden || !$("#gaveta").hidden || document.hidden || $(".manequim.aberto") || $("#menuPrincipal.aberto") || $("#painelAcess:not([hidden])") || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "");
+      if (ocupada) { setTimeout(tentar, 5000); return; }
+      abrirCadastro(false);
+    };
+    setTimeout(tentar, 20000);
+  }
+  function abrirCadastro(pediu) {
+    const o = C.cadastro; if (!o) return;
+    try { localStorage.setItem(LS_OFERTA, "1"); } catch (e) { /* ignore */ }
+    guardarFoco(); $("#passos").innerHTML = ""; abrirJanela(`Cadastre-se e ganhe ${pctCad(o.pct)} de desconto`);
+    $("#janelaCorpo").innerHTML = `
+      <form class="form" id="fCadastro" novalidate>
+        <p>O cupom aparece aqui na hora e vale também nos pacotes promocionais.</p>
+        <div class="campo"><label for="kNome">Nome</label><input id="kNome" name="nome" autocomplete="name" maxlength="100" required></div>
+        <div class="campo"><label for="kTel">WhatsApp com DDD</label><input id="kTel" name="tel" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(61) 90000-0000" required></div>
+        <div class="campo-escondido" aria-hidden="true"><label for="kEmpresa">Não preencha</label><input id="kEmpresa" name="empresa" tabindex="-1" autocomplete="off"></div>
+        <label class="chk"><input type="checkbox" name="aceite" required> <span>${esc(o.aceite)} <a href="/privacidade" target="_blank">Política de privacidade<span class="sr"> (abre em nova aba)</span></a></span></label>
+        <div id="eCadastro" class="msg erro" role="alert" hidden></div>
+        <button class="btn primario largo">Quero meu cupom</button>
+        <p class="parcela">${esc(regrasCad(o))}</p>
+      </form>`;
+    mascaraTel($("#kTel"));
+    $("#fCadastro").onsubmit = async (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(e.target)); const el = $("#eCadastro"); el.hidden = true;
+      const erro = (t) => { el.textContent = t; el.hidden = false; };
+      if (String(f.nome).trim().length < 2) { $("#kNome").focus(); return erro("Informe o seu nome."); }
+      if (!/^[1-9][1-9]9\d{8}$/.test(soDig(f.tel))) { $("#kTel").focus(); return erro("Confira o WhatsApp: DDD e celular com 9 dígitos."); }
+      if (!f.aceite) return erro("Marque a caixinha de aceite para receber o cupom.");
+      const b = e.target.querySelector("button"); b.disabled = true; b.textContent = "Gerando seu cupom…";
+      try {
+        const r = await api("POST", "/api/publico/site/cadastro", { nome: f.nome, tel: f.tel, empresa: f.empresa, aceite: true, utm: lerUtm() });
+        try { localStorage.setItem(LS_CUPOM, JSON.stringify({ codigo: r.codigo, fim: r.fim })); } catch (err) { /* o código aparece na tela */ }
+        cupomRecusado = false; Object.assign(compra.dados, { nome: f.nome, tel: f.tel });
+        medir("Lead"); desenharFaixaCadastro();
+        if (!$("#fCadastro")) { aviso(`Seu cupom: ${r.codigo}`); return; } // fechou a janela enquanto gerava
+        cupomPronto(r);
+      } catch (err) { erro(err.message); b.disabled = false; b.textContent = "Quero meu cupom"; }
+    };
+    setTimeout(() => (pediu ? $("#kNome") : $("#fecharJanela"))?.focus(), 30);
+  }
+  function cupomPronto(r) {
+    const comItens = carrinho.length > 0;
+    $("#janelaTitulo").textContent = "Seu cupom está pronto";
+    $("#janelaCorpo").innerHTML = `
+      <p>Ele entra sozinho no carrinho quando a compra chega ao mínimo. Anote o código se for comprar em outro aparelho.</p>
+      <div class="cupom-pronto" role="status"><b id="codigoCupom">${esc(r.codigo)}</b><span>${esc(pctCad(r.pct))} de desconto, válido até ${esc(ddmm(r.fim))}</span></div>
+      <button type="button" class="btn primario largo" id="usarCupom">${comItens ? "Ir para o carrinho" : "Escolher meu pacote"}</button>
+      <button type="button" class="btn largo" id="copiarCupom">Copiar o código</button>
+      <p class="parcela">${r.minimo > 0 ? `Compra mínima de ${BRL(r.minimo)} no site. ` : ""}Um uso só. Não soma com outros cupons nem com o desconto progressivo.</p>`;
+    $("#usarCupom").onclick = () => { fecharJanela(); if (comItens) abrirGaveta(); else (document.getElementById("pacotes") || document.getElementById("promocoes"))?.scrollIntoView(); };
+    $("#copiarCupom").onclick = async () => { try { await navigator.clipboard.writeText(r.codigo); aviso("Código copiado"); } catch (e) { const s = getSelection(); s.selectAllChildren($("#codigoCupom")); aviso("Código selecionado: agora é só copiar"); } };
+    setTimeout(() => $("#usarCupom")?.focus(), 30);
+  }
+
   // ---------- Vale-presente: compra pelo site ----------
   // Uma janela só: valor, para quem, mensagem e os dados de quem compra. O valor é conferido no servidor.
   function comprarVale(valorPre) {
@@ -974,6 +1064,7 @@
         <tr><td>Nota fiscal e registros contábeis</td><td>Obrigação legal (art. 7º, II)</td></tr>
         <tr><td>Avaliação de saúde e prontuário, para atender com segurança</td><td>Tutela da saúde e obrigação legal (art. 11, II, “a” e “f”)</td></tr>
         <tr><td>Segurança, prevenção a fraudes e registros de acesso</td><td>Legítimo interesse e Marco Civil da Internet (art. 7º, IX; Lei 12.965/2014)</td></tr>
+        <tr><td>Cadastro no site para ganhar um cupom (nome e WhatsApp), para gerar o cupom e a equipe chamar você pelo WhatsApp</td><td>Consentimento na caixinha do cadastro (art. 7º, I), que você pode retirar quando quiser</td></tr>
         <tr><td>Novidades e promoções por WhatsApp e e-mail</td><td>Consentimento (art. 7º, I), que você pode retirar quando quiser</td></tr>
         <tr><td>Ver em tempo real em que etapa do site cada visita está, sem nome e sem IP, para saber se o site está funcionando e ajudar quem tiver dificuldade na compra</td><td>Legítimo interesse (art. 7º, IX), com opção de não aparecer</td></tr>
         <tr><td>Contagem de acessos, carrinhos e compras iniciadas, sem dados pessoais</td><td>Legítimo interesse, dados anonimizados (art. 7º, IX; art. 12)</td></tr>
@@ -998,6 +1089,7 @@
         <li>Prontuário e avaliação de saúde: pelo prazo exigido pelas normas de saúde (até 20 anos);</li>
         <li>Registros de acesso ao site: 6 meses (Marco Civil da Internet);</li>
         <li>Compra começada e não concluída: os itens escolhidos ficam guardados por até 30 dias e o contato com a equipe por até 6 meses, se você não virar cliente. Para não receber esse contato, é só responder pedindo ou usar o formulário no fim desta página;</li>
+        <li>Cadastro para ganhar o cupom: nome, WhatsApp e o registro do seu aceite (com data, IP e navegador, como prova) por até 6 meses, se você não virar cliente;</li>
         <li>Movimento no site: só na memória do servidor, apagado 30 minutos depois da sua última ação;</li>
         <li>Consentimento para promoções e cookies de medição: até você retirar.</li></ul>
       <p>Depois desses prazos, os dados são apagados ou anonimizados.</p>
@@ -1066,6 +1158,8 @@
       <h2>Essenciais (sempre ligados)</h2><p>Sem eles o site não funciona. Não identificam você para publicidade.</p>
       <div class="tabela-legal" role="region" aria-label="Cookies essenciais" tabindex="0"><table><thead><tr><th scope="col">Nome</th><th scope="col">Para que serve</th><th scope="col">Duração</th></tr></thead><tbody>
         <tr><td>sl_carrinho</td><td>Guarda os itens do carrinho no seu navegador</td><td>Até você esvaziar o carrinho</td></tr>
+        <tr><td>sl_cupom</td><td>Guarda o seu cupom de cadastro para ele entrar sozinho no carrinho</td><td>Até o cupom vencer ou ser usado</td></tr>
+        <tr><td>sl_oferta</td><td>Lembra que você já viu a oferta de cadastro, para ela não abrir de novo</td><td>Até limpar o navegador</td></tr>
         <tr><td>sl_dados</td><td>Guarda os dados do formulário de compra enquanto você navega, para não precisar digitar de novo</td><td>Até fechar a aba ou concluir a compra</td></tr>
         <tr><td>sl_ultimo_pedido</td><td>Mostra a situação do seu último pedido</td><td>Até limpar o navegador</td></tr>
         <tr><td>sl_cookies</td><td>Lembra a sua escolha neste aviso</td><td>Até limpar o navegador</td></tr>
@@ -1171,7 +1265,8 @@
     if (t.closest("#abrirCarrinho")) { abrirGaveta(); return; }
     if (t.closest("#finalizar")) { iniciarCompra(); return; }
     const vl = t.closest("[data-vale]"); if (vl) { comprarVale(vl.dataset.vale); return; }
-    if (t.closest("#tirarCupom")) { cupom = null; cupomErro = ""; desenharGaveta(); return; }
+    if (t.closest("#tirarCupom")) { cupom = null; cupomErro = ""; cupomAviso = ""; cupomRecusado = true; desenharGaveta(); return; }
+    if (t.closest("[data-cadastro]")) { abrirCadastro(true); return; }
     if (t.closest("[data-voltar-carrinho]")) { fecharJanela(); abrirGaveta(); return; }
     if (t.closest("#fecharJanela")) { fecharJanela(); return; }
     const ck = t.closest("[data-cookies]"); if (ck) { guardarEscolha(ck.dataset.cookies === "sim"); if (location.pathname === "/cookies") paginaTexto("cookies"); return; }
@@ -1199,7 +1294,7 @@
     if (!cupom) { const c = $("#campoCupom"); if (c) { c.value = codigo; c.focus(); } } else aviso("Cupom aplicado");
   });
   document.addEventListener("submit", (e) => { const f = e.target.closest("[data-form-pedido]"); if (f) { e.preventDefault(); enviarPedido(f); } });
-  document.addEventListener("change", (e) => { if (e.target.name === "forma") { forma = e.target.value; if (cupom) conferirCupom(cupom.codigo).then(desenharGaveta); else desenharGaveta(); } });
+  document.addEventListener("change", (e) => { if (e.target.name === "forma") { forma = e.target.value; if (cupom) conferirCupom(cupom.codigo).then(desenharGaveta); else aplicarGuardado().then(desenharGaveta); } });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { if (!$("#janela").hidden) fecharJanela(); else fecharGaveta(); } if (e.key === "Tab") prenderFoco(e); });
 
   async function carregar() {
@@ -1207,7 +1302,7 @@
     const emb = document.getElementById("dadosSite");
     try { C = emb ? JSON.parse(emb.textContent) : null; } catch { C = null; }
     if (!C) C = await api("GET", "/api/publico/site");
-    const ids = new Set([...C.areas.map((a) => "area:" + a.id), ...C.pacotes.map((p) => "pacote:" + p.id)]);
+    const ids = new Set([...C.areas.map((a) => "area:" + a.id), ...C.pacotes.map((p) => "pacote:" + p.id), ...(C.combos || []).map((c) => "combo:" + c.id)]);
     carrinho = carrinho.filter((x) => ids.has(`${x.tipo}:${x.id}`)); guardar();
   }
 
