@@ -79,6 +79,7 @@ Em **Configurações → Segurança → Baixar cópia de segurança**. Faça pel
 Veja o passo a passo em **[CONFIGURAR.md](CONFIGURAR.md)**:
 
 - **Mercado Pago**: link de pagamento (Pix, boleto, cartão), Pix copia e cola, cobrança recorrente no cartão e baixa automática.
+- **Stone (Conciliação)**: vendas de cartão, Pix e link de pagamento do dia anterior para conferir as parcelas, com aviso toda manhã.
 - **Nota fiscal (NFS-e)**: emissão direto no Emissor Nacional do governo (gratuito), com o certificado A1 da clínica e modo de teste. **Pausada até 24/12/2026** (a Receita ainda recusa com o erro E1235).
 - **Cópias de segurança** automáticas todo dia, com botão para restaurar.
 - **LGPD**: exportar ou anonimizar os dados de uma cliente.
@@ -106,6 +107,7 @@ server/            servidor (Node.js + Fastify)
   copias.js        cópias automáticas, restauração e envio opcional para S3/R2
   lgpd.js          exportar e anonimizar dados de uma cliente
   mercadopago.js   cliente da API do Mercado Pago e validação dos avisos
+  stone.js         Conciliação da Stone: baixa e lê o arquivo de vendas do dia anterior
   nfse.js          DPS (leiaute nacional), assinatura XML e envio com certificado A1 (mTLS)
   segredos.js      credenciais cifradas no banco
 public/            telas (HTML/CSS/JS sem etapa de build)
