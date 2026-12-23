@@ -8,7 +8,7 @@
 import crypto from 'node:crypto';
 import { papelDoUsuario, pode } from './permissions.js';
 import { idValido } from './store.js';
-import { agoraLocal } from './agenda.js';
+import { agoraLocal, somarDias } from './agenda.js';
 
 const CODIGO_OK = /^[A-Z0-9][A-Z0-9_-]{3,29}$/;
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -71,7 +71,8 @@ export function aplicarCupom(cupom, car, forma, { ocupados = 0, doCliente = null
   }
   if (cupom.soVista && forma === 'parcelado') return { erro: 'Este cupom vale só para pagamento à vista.' };
   // Cupom não soma com outra promoção: itens de pacote promocional (combo) ou com desconto progressivo ficam de fora.
-  const promo = (it) => !!it.comboId || +it.descontoProgressivo > 0;
+  // O cupom de cadastro do site (valeCombos) vale nos combos, mas também não soma com o progressivo.
+  const promo = (it) => (!!it.comboId && !cupom.valeCombos) || +it.descontoProgressivo > 0;
   const vale = (it) => !promo(it) && (cupom.aplicaA === 'tudo' || (cupom.aplicaA === 'pacotes' ? it.tipo === 'pacote' : it.tipo === 'area'));
   const idx = car.itens.map((it, i) => (vale(it) ? i : -1)).filter((i) => i >= 0);
   if (!idx.length) {
@@ -97,6 +98,10 @@ export function aplicarCupom(cupom, car, forma, { ocupados = 0, doCliente = null
   const total = itens.reduce((s, it) => s + centavos(it.valor), 0);
   return { itens, total: reais(total), subtotal: reais(totalAntes), desconto: reais(desc) };
 }
+
+// Cupom individual de quem se cadastrou no site ("cadastre-se e ganhe"): uso único, ligado ao lead.
+export const ORIGEM_CUPOM_CADASTRO = 'cadastro';
+const PENDENTES_MAX = 3; // compras abertas ao mesmo tempo, pela mesma cliente, com o cupom individual
 
 // Protege contra quem tenta adivinhar códigos: depois de várias tentativas erradas, o IP espera.
 export function criarTrava({ max = 8, janelaMin = 15, bloqueioMin = 15 } = {}) {
@@ -134,12 +139,20 @@ export default async function rotasCupons(app, ctx) {
   async function buscar(codigo, clienteId = null) {
     const c = normalizarCodigo(codigo);
     if (!CODIGO_OK.test(c)) return null;
-    const cupom = (await todos()).find((x) => x.codigo === c);
-    if (!cupom) return null;
+    const achado = (await store.listarPor('cupons', 'codigo', c))[0];
+    if (!achado) return null;
+    const cupom = { id: achado.id, ...achado.data };
     const pend = (await pendentes()).filter((p) => p.cupom?.id === cupom.id);
     const usos = cupom.usos || [];
+    // Cupom individual: a própria cliente pode refazer a compra (trocar a forma de pagamento, mudar o carrinho)
+    // sem esperar o pedido anterior vencer. O uso pago continua valendo uma vez só para pedidos novos.
+    const minhas = clienteId ? pend.filter((p) => p.clienteId === clienteId).length : 0;
+    if (cupom.origem === ORIGEM_CUPOM_CADASTRO) {
+      const presas = clienteId ? pend.length - minhas + (minhas >= PENDENTES_MAX ? 1 : 0) : 0;
+      return { cupom, ocupados: usos.length + presas, doCliente: null };
+    }
     const ocupados = usos.length + pend.length;
-    const doCliente = clienteId ? usos.filter((u) => u.clienteId === clienteId).length + pend.filter((p) => p.clienteId === clienteId).length : null;
+    const doCliente = clienteId ? usos.filter((u) => u.clienteId === clienteId).length + minhas : null;
     return { cupom, ocupados, doCliente };
   }
 
@@ -152,6 +165,23 @@ export default async function rotasCupons(app, ctx) {
       if (usos.some((u) => u.pedidoId === pedidoId)) return a;
       return { ...a, usos: [...usos, { pedidoId, clienteId: p.clienteId, nome: p.nome, desconto: p.descontoCupom ?? p.desconto, total: p.total, em: new Date().toISOString() }] };
     }, { usuario: quem, acao: `cupom ${p.cupom.codigo} usado no site` });
+    // Cupom de cadastro: a situação aparece no lead de quem recebeu.
+    const c = await store.obter('cupons', p.cupom.id);
+    if (c?.origem === ORIGEM_CUPOM_CADASTRO && c.leadId) {
+      const em = new Date().toISOString();
+      await store.gravar('leads', c.leadId, (a) => (!a || a.cupomSite?.id !== p.cupom.id || a.cupomSite.usadoEm ? a : {
+        ...a, cupomSite: { ...a.cupomSite, usadoEm: em }, historico: [...(a.historico || []), { em, texto: `Cupom ${c.codigo} usado em uma compra paga no site${p.nome ? ` (${p.nome})` : ''}.` }],
+      }), { usuario: quem, acao: 'lead: cupom de cadastro usado' });
+    }
+  }
+
+  // Cria o cupom individual de um lead do site. O código é sorteado (não dá para adivinhar em sequência).
+  async function criarDoCadastro({ leadId, pct, minimo, dias }) {
+    let codigo; do codigo = `SL${Math.round(pct)}-${gerarCodigo(6)}`; while ((await store.listarPor('cupons', 'codigo', codigo)).length);
+    const id = novoId(); const hoje = agoraLocal().data; const fim = somarDias(hoje, dias);
+    const { cupom } = limparCupom({ codigo, tipo: 'pct', valor: pct, minimo, inicio: hoje, fim, limiteTotal: 1, limitePorCliente: 1, aplicaA: 'tudo', descricao: 'Cadastro do site' });
+    await store.gravar('cupons', id, () => ({ ...cupom, valeCombos: true, origem: ORIGEM_CUPOM_CADASTRO, leadId, criadoEm: new Date().toISOString(), criadoPor: 'Site' }), { usuario: { id: null, nome: 'Site' }, acao: `cupom de cadastro ${codigo} criado` });
+    return { id, codigo, valor: cupom.valor, minimo: cupom.minimo, fim };
   }
 
   const vigente = (c, h) => c.ativo !== false && (!c.inicio || c.inicio <= h) && (!c.fim || c.fim >= h);
@@ -166,7 +196,7 @@ export default async function rotasCupons(app, ctx) {
     }
     return null;
   }
-  ctx.cupons = { buscar, registrarUso, aplicar: aplicarCupom, divulgado, temAtivo: async () => { const h = agoraLocal().data; return (await todos()).some((c) => vigente(c, h)); } };
+  ctx.cupons = { buscar, registrarUso, criarDoCadastro, aplicar: aplicarCupom, divulgado, temAtivo: async () => { const h = agoraLocal().data; return (await todos()).some((c) => vigente(c, h)); } };
 
   app.get('/api/cupons', async (req, reply) => {
     if (!ver(req)) return reply.code(403).send({ erro: 'Seu perfil não vê os cupons.', codigo: 'permissao' });

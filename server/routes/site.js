@@ -73,10 +73,17 @@ export function codigoVerificacao(v) {
 }
 // Versão das políticas do site (termos, privacidade, cancelamento, cookies). Mude ao alterar os textos:
 // cada compra e cada consentimento guardam a versão que a cliente aceitou.
-export const VERSAO_POLITICAS = '2026-12-15';
+export const VERSAO_POLITICAS = '2026-12-23';
 export const IDADE_MINIMA = 18;
 // Lead de quem começou a compra no site e não pagou (desistiu nos dados, na revisão ou no pagamento).
 export const ORIGEM_ABANDONO = 'Site - carrinho abandonado';
+// Lead de quem se cadastrou no site para ganhar o cupom individual.
+export const ORIGEM_CADASTRO = 'Cadastro do site';
+// Leads que nasceram no site: uma pessoa = um lead aberto; compra paga converte; sem cadastro, são apagados no prazo.
+const ORIGENS_SITE = [ORIGEM_CADASTRO, ORIGEM_ABANDONO];
+// Texto da caixinha de aceite (o mesmo que aparece no site): fica guardado no lead como prova do consentimento.
+export const ACEITE_WHATSAPP = 'Aceito receber mensagens da Soft Laser pelo WhatsApp, com ofertas e novidades. Posso cancelar quando quiser.';
+const CADASTROS_POR_DIA_IP = 20; // folga para redes de celular, onde várias pessoas dividem o mesmo IP
 const CARRINHO_DIAS = 30; // carrinhos guardados (sem CPF, sem IP) são apagados depois disso
 const LEAD_ABANDONO_DIAS = 180; // lead de compra não concluída, sem cadastro e sem conversão, é apagado depois disso
 export const TIPOS_PEDIDO_DIREITO = {
@@ -254,6 +261,8 @@ export default async function rotasSite(app, ctx) {
         return { id: cb.id, nome: cb.nome, descricao: cb.descricao, selo: cb.selo, fim: cb.fim, pacotes: partes.map((m) => ({ id: m.id, nome: m.nome, sessoes: +m.sessoes || 1 })), precoVista: cb.precoVista, precoPrazo: cb.precoPrazo || cb.precoVista, maxParcelas: cb.maxParcelas || 1, economia: separado > cb.precoVista ? arred(separado - cb.precoVista) : 0 };
       }),
       progressivo: await (async () => { const p = await ctx.promocoes.progressivo(); return p.ativo && p.pct > 0 ? { pct: p.pct, minPacotes: p.minPacotes, minSessoes: p.minSessoes } : null; })(),
+      // "Cadastre-se e ganhe": só com a venda online ligada (o cupom é usado no carrinho).
+      cadastro: await (async () => { const p = await ctx.promocoes.cadastro(); return p.ativo && s.ativo !== false && (await segredos.ler('mp_token')) ? { pct: p.pct, minimo: p.minimo, dias: p.dias, aceite: ACEITE_WHATSAPP } : null; })(),
       // "Sessão avulsa a partir de": valor fixo de Configurações > Site (vazio = menor preço das áreas).
       avulsaAPartirDe: +s.avulsaAPartirDe > 0 ? +s.avulsaAPartirDe : (areasVisiveis().length ? Math.min(...areasVisiveis().map((a) => +a.preco)) : 0),
       pagamentoOnline: !!(await segredos.ler('mp_token')),
@@ -323,6 +332,11 @@ export default async function rotasSite(app, ctx) {
     if (tipo === 'revogar' && cli) {
       await store.gravar('clientes', cli.id, (a) => ({ ...a, tags: { ...(a.tags && typeof a.tags === 'object' ? a.tags : {}), semPromo: true }, consentimentos: { ...(a.consentimentos || {}), marketing: { aceito: false, em: doc.criadoEm, versao: VERSAO_POLITICAS, origem: 'site (revogação)' } } }), { usuario: SISTEMA, ip: req.ip, acao: 'revogou promoções pelo site' });
     }
+    if (tipo === 'revogar' && tel.length >= 10) {
+      for (const l of (await listar('leads')).filter((x) => x.consentimentos?.marketing?.aceito && soDig(x.tel).slice(-11) === tel.slice(-11))) {
+        await store.gravar('leads', l.id, (a) => ({ ...a, consentimentos: { ...a.consentimentos, marketing: { ...a.consentimentos.marketing, aceito: false, revogadoEm: doc.criadoEm } }, historico: [...(a.historico || []), { em: doc.criadoEm, texto: 'Pediu pelo site para não receber mais mensagens.' }] }), { usuario: SISTEMA, ip: req.ip, acao: 'lead: revogou mensagens pelo site' });
+      }
+    }
     const titulo = `${lgpd ? 'LGPD' : 'Cancelamento'}: ${doc.tipoNome} · ${nome} (${protocolo})`;
     const desc = [
       `Pedido feito pelo site em ${hoje.split('-').reverse().join('/')}. Prazo para responder: ${prazo.split('-').reverse().join('/')}${lgpd ? ' (LGPD: até 15 dias)' : ''}.`,
@@ -375,6 +389,66 @@ export default async function rotasSite(app, ctx) {
     return { ok: true, codigo: achado.cupom.codigo, desconto: r.desconto, subtotal: r.subtotal, total: r.total };
   });
 
+  // ---------- Cadastro com cupom ("cadastre-se e ganhe") ----------
+  // Nome, WhatsApp e aceite viram um lead "Cadastro do site" com um cupom individual, de uso único e com prazo.
+  // O mesmo WhatsApp recebe sempre o mesmo cupom enquanto ele valer; depois de usado ou vencido, não sai outro.
+  const cadastrosDoIp = new Map();
+  function passouDoLimite(ip) {
+    const dia = agoraLocal().data;
+    if (cadastrosDoIp.size > 5000) for (const [k, v] of cadastrosDoIp) if (v.dia !== dia) cadastrosDoIp.delete(k);
+    const v = cadastrosDoIp.get(ip);
+    return v?.dia === dia && v.n >= CADASTROS_POR_DIA_IP;
+  }
+  function contarCadastro(ip) { const dia = agoraLocal().data; const v = cadastrosDoIp.get(ip); cadastrosDoIp.set(ip, { dia, n: v?.dia === dia ? v.n + 1 : 1 }); }
+  app.post('/api/publico/site/cadastro', { ...limite(5), bodyLimit: 4096 }, async (req, reply) => {
+    const oferta = (await dadosPublicos()).cadastro;
+    if (!oferta) return reply.code(403).send({ erro: 'Esta oferta não está disponível no momento.' });
+    const b = req.body || {};
+    if (b.empresa) return reply.code(400).send({ erro: 'Não foi possível concluir o cadastro.' }); // robô (campo escondido preenchido)
+    const nome = texto(b.nome, 100).replace(/\s+/g, ' ');
+    let tel = soDig(b.tel); if (tel.length === 13 && tel.startsWith('55')) tel = tel.slice(2);
+    if ((nome.match(/\p{L}/gu) || []).length < 2) return reply.code(400).send({ erro: 'Informe o seu nome.' });
+    if (!/^[1-9][1-9]9\d{8}$/.test(tel) || /^(\d)\1+$/.test(tel.slice(2))) return reply.code(400).send({ erro: 'Confira o WhatsApp: DDD e celular com 9 dígitos.' });
+    if (b.aceite !== true) return reply.code(400).send({ erro: 'Marque a caixinha de aceite para receber o cupom.' });
+    if (passouDoLimite(req.ip)) return reply.code(429).send({ erro: 'Muitos cadastros feitos desta rede hoje. Fale com a gente pelo WhatsApp.' });
+    const utm = Object.fromEntries(['source', 'medium', 'campaign'].map((k) => [k, texto(b.utm?.[k], 80)]).filter(([, v]) => v));
+    const campanha = utm.campaign || (utm.source ? [utm.source, utm.medium].filter(Boolean).join(' / ') : '');
+    const hoje = agoraLocal().data;
+    const publico = (c) => ({ ok: true, codigo: c.codigo, pct: c.valor, minimo: c.minimo, fim: c.fim });
+    const r = await umPorVez(async () => {
+      const daPessoa = (await listar('leads')).filter((l) => soDig(l.tel).slice(-11) === tel);
+      const com = daPessoa.find((l) => l.cupomSite?.id);
+      if (com) {
+        const c = await store.obter('cupons', com.cupomSite.id);
+        if (c && c.ativo !== false && !(c.usos || []).length && c.fim >= hoje) return publico(c);
+        return { erro: 'Este WhatsApp já recebeu o cupom de cadastro. Fale com a gente pelo WhatsApp para ver as ofertas de hoje.' };
+      }
+      const em = new Date().toISOString();
+      const abertos = daPessoa.filter((l) => !['convertido', 'descartado'].includes(l.etapa));
+      const doSite = abertos.find((l) => ORIGENS_SITE.includes(l.origem));
+      const leadId = doSite?.id || novoId();
+      const cp = await ctx.cupons.criarDoCadastro({ leadId, pct: oferta.pct, minimo: oferta.minimo, dias: oferta.dias });
+      const cli = await acharCliente({ tel });
+      const novos = {
+        origem: ORIGEM_CADASTRO, cadastroSiteEm: em, proximoContato: hoje, cupomSite: cp,
+        consentimentos: { marketing: { aceito: true, em, versao: VERSAO_POLITICAS, origem: 'cadastro do site', texto: ACEITE_WHATSAPP, ip: req.ip, ua: texto(req.headers['user-agent'], 200) } },
+      };
+      // Sem nota no histórico: ele registra os contatos da equipe.
+      await store.gravar('leads', leadId, (a) => (a ? { ...a, ...novos, ...(a.campanha || !campanha ? {} : { campanha }) } : {
+        nome, tel, email: '', etapa: 'novo', temperatura: 'quente', clienteId: cli?.id || '', interesse: [], criadoEm: hoje, cadastradoPor: 'Site', obs: '', historico: [], ...(campanha ? { campanha } : {}), ...novos,
+      }), { usuario: SISTEMA, acao: 'lead: cadastro do site com cupom' });
+      for (const o of abertos.filter((l) => l.id !== leadId)) {
+        await store.gravar('leads', o.id, (a) => ({ ...a, historico: [...(a.historico || []), { em, texto: `Cadastrou-se no site e ganhou um cupom. Veja o lead "${ORIGEM_CADASTRO}" desta pessoa.` }] }), { usuario: SISTEMA, acao: 'lead: aviso de cadastro no site' });
+      }
+      contarCadastro(req.ip);
+      return { ...publico(cp), novo: true };
+    });
+    if (r.erro) return reply.code(409).send({ erro: r.erro });
+    const { novo, ...resposta } = r;
+    if (novo) ctx.avisos?.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'Novo cadastro no site', corpo: `${nome} ganhou o cupom de ${String(oferta.pct).replace('.', ',')}%. Chame no WhatsApp em até 24h.`, url: '/sistema#comercial', tag: 'lead' })?.catch?.(() => {});
+    return resposta;
+  });
+
   // ---------- Carrinho com contato (compra começada) ----------
   // Quando a cliente preenche os dados e clica em Continuar, o site avisa aqui. Guarda só nome, WhatsApp,
   // e-mail e o carrinho (sem CPF, nascimento ou IP). Se ela não chegar ao pagamento, a rodada passa o contato
@@ -417,8 +491,8 @@ export default async function rotasSite(app, ctx) {
     const t = soDig(tel).slice(-11);
     const daPessoa = (l) => (t.length >= 10 && soDig(l.tel).slice(-11) === t) || (clienteId && l.clienteId === clienteId);
     const abertos = (await listar('leads')).filter((l) => !['convertido', 'descartado'].includes(l.etapa) && daPessoa(l));
-    const existente = abertos.find((l) => l.origem === ORIGEM_ABANDONO);
-    const outros = abertos.filter((l) => l.origem !== ORIGEM_ABANDONO);
+    const existente = abertos.find((l) => ORIGENS_SITE.includes(l.origem));
+    const outros = abertos.filter((l) => !ORIGENS_SITE.includes(l.origem));
     const lista = itens.map((x) => x.nome).join(' + ');
     const valor = `R$ ${Number(total).toFixed(2).replace('.', ',')}`;
     const carrinho = { itens: itens.map((x) => ({ nome: x.nome, valor: x.valor })), total, forma, maxParcelas: maxParcelas || 1, ...(parcelado ? { parcelado } : {}), em: new Date().toISOString(), etapa: etapaCompra };
@@ -744,9 +818,9 @@ export default async function rotasSite(app, ctx) {
         }
       }
       if (p.cupom) await ctx.cupons.registrarUso(pedidoId, p, quem);
-      // Lead de compra não concluída da mesma pessoa (pagou depois): fica como convertido.
+      // Lead do site da mesma pessoa (cadastro com cupom ou compra não concluída): fica como convertido.
       const t = soDig(p.tel).slice(-11);
-      for (const l of (await listar('leads')).filter((x) => x.origem === ORIGEM_ABANDONO && !['convertido', 'descartado'].includes(x.etapa) && (x.id === p.leadId || (t.length >= 10 && soDig(x.tel).slice(-11) === t)))) {
+      for (const l of (await listar('leads')).filter((x) => ORIGENS_SITE.includes(x.origem) && !['convertido', 'descartado'].includes(x.etapa) && (x.id === p.leadId || (t.length >= 10 && soDig(x.tel).slice(-11) === t)))) {
         await store.gravar('leads', l.id, (a) => ({ ...a, etapa: 'convertido', convertidoEm: hoje, clienteId: a.clienteId || p.clienteId, historico: [...(a.historico || []), { em: new Date().toISOString(), texto: 'Comprou pelo site (pagamento aprovado).' }] }), { usuario: quem, acao: 'lead convertido: comprou pelo site' });
       }
       const cli = await store.obter('clientes', p.clienteId);
@@ -816,10 +890,14 @@ export default async function rotasSite(app, ctx) {
         await store.gravar('carrinhosSite', id, (a) => ({ ...a, status: comprou ? 'comprou' : 'lead', ...(leadId ? { leadId } : {}) }), { usuario: SISTEMA, acao: comprou ? 'carrinho: comprou em outra visita' : 'carrinho virou lead' });
       });
     }
-    // Lead de compra não concluída sem cadastro e sem conversão: apagado depois do prazo (política de privacidade).
+    // Lead do site (cadastro com cupom ou compra não concluída) sem ficha e sem conversão: apagado depois do prazo (política de privacidade).
     const limite = somarDias(agoraLocal().data, -LEAD_ABANDONO_DIAS);
     for (const l of await listar('leads')) {
-      if (l.origem === ORIGEM_ABANDONO && !l.clienteId && l.etapa !== 'convertido' && l.criadoEm && l.criadoEm < limite) await store.apagar('leads', l.id, { usuario: SISTEMA });
+      const desde = l.cadastroSiteEm && l.cadastroSiteEm.slice(0, 10) > (l.criadoEm || '') ? l.cadastroSiteEm.slice(0, 10) : l.criadoEm;
+      if (!ORIGENS_SITE.includes(l.origem) || l.clienteId || l.etapa === 'convertido' || !desde || desde >= limite) continue;
+      const cp = l.cupomSite?.id && await store.obter('cupons', l.cupomSite.id);
+      if (cp && !(cp.usos || []).length) await store.apagar('cupons', l.cupomSite.id, { usuario: SISTEMA });
+      await store.apagar('leads', l.id, { usuario: SISTEMA });
     }
   }
   ctx.site.rodada = rodadaPedidos;

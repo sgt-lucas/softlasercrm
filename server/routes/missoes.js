@@ -4,6 +4,7 @@
 import crypto from 'node:crypto';
 import { papelDoUsuario, pode } from '../permissions.js';
 import { idValido } from '../store.js';
+import { ORIGEM_CADASTRO } from './site.js';
 import { agoraLocal, diaSemana, somarDias, horariosClinica } from '../agenda.js';
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -317,6 +318,24 @@ export default async function rotasMissoes(app, ctx) {
           desc: `A cliente comprou ${p.nome || 'um pacote'} e ainda não tem sessão marcada.`,
           vinculo: p.clienteId ? { tipo: 'cliente', id: p.clienteId, nome } : null,
         }, p.vendedorId);
+      }
+    }
+    // Cadastro do site com cupom: sem contato registrado em 24h, vira missão para vendas (vale mesmo com a regra geral
+    // desligada, porque o cupom vence em poucos dias). A chave é a mesma da regra geral, então não duplica.
+    {
+      const { rows } = await db.query(
+        `select id, data from docs where col = 'leads' and data->>'origem' = $1 and coalesce(data->>'etapa','novo') = 'novo'
+           and coalesce(data->>'ultimoContato','') = '' and coalesce(data->'cupomSite'->>'usadoEm','') = ''
+           and data->'consentimentos'->'marketing'->>'aceito' = 'true'
+           and data->'cupomSite'->>'fim' >= $2 and data->>'cadastroSiteEm' < $3
+           and not exists (select 1 from docs m where m.col = 'missoes' and m.id = left('a_lead_' || docs.id, 80)) limit 30`, [ORIGEM_CADASTRO, hoje, new Date(Date.now() - 24 * 3600e3).toISOString()]);
+      for (const { id, data: l } of rows) {
+        await nova(`lead_${id}`, { ...(auto.leadSemContato || {}), funcaoPadrao: 'vendas' }, {
+          titulo: `Fazer o primeiro contato: ${l.nome || 'lead'}`,
+          desc: `Cadastrou-se no site há mais de 24 horas e ainda não tem contato registrado. Cupom ${l.cupomSite.codigo}, válido até ${l.cupomSite.fim.split('-').reverse().join('/')}.${l.tel ? ` Telefone: ${l.tel}.` : ''}`,
+          vinculo: { tipo: 'lead', id, nome: l.nome || '' },
+          passos: ['Contato feito', 'Registrado no histórico do lead'],
+        }, l.responsavelId);
       }
     }
     if (auto.leadSemContato?.on) {

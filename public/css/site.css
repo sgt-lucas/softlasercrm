@@ -410,7 +410,8 @@ h1,h2,h3{overflow-wrap:break-word;hyphens:auto}
 fieldset.campo{border:0;padding:0;margin:0}
 fieldset.campo legend{font-weight:600;margin-bottom:8px}
 .codigo-vale{font-family:ui-monospace,Consolas,monospace;font-size:1.3rem;letter-spacing:.1em}
-@media (max-width:860px){.presente-caixa{grid-template-columns:1fr;padding:36px 24px;gap:24px;border-radius:28px}}
+@media (max-width:860px){.presente-caixa{grid-template-columns:minmax(0,1fr);padding:36px 24px;gap:24px;border-radius:28px}}
+@media (max-width:400px){.presente-caixa{padding:28px 16px}.presente-valor{font-size:1.2rem;padding:16px 12px}} /* sem isto, a página rolava para o lado em celulares estreitos */
 @media (prefers-reduced-motion:reduce){.presente-valor{transition:none}.presente-valor:hover{transform:none}}
 
 /* Mudanças de 19/12/2026 (análise de psicologia de marketing, aprovadas pelo Lucas) */
@@ -432,3 +433,14 @@ fieldset.campo legend{font-weight:600;margin-bottom:8px}
 @media (max-width:560px){.zap{width:48px;height:48px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom))}.zap svg{width:26px;height:26px}.cartao .rod{flex-wrap:wrap}.cartao .rod .mais.quero{flex:1 1 100%;justify-content:center;height:46px}}
 .prova-google{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 0;padding:14px 18px;border-radius:14px;background:#fff;border:1px solid #EDE3DA}
 .prova-google p{margin:0}
+
+/* Cadastre-se e ganhe: faixa no topo e cupom pronto na janela. */
+.faixa-cadastro{background:var(--navy);color:#fff}
+.faixa-cadastro .secao{display:flex;align-items:center;justify-content:center;gap:16px;padding-top:8px;padding-bottom:8px}
+.faixa-cadastro p{margin:0;line-height:1.4}
+.faixa-cadastro b{letter-spacing:.04em}
+.faixa-cadastro .btn{flex:none;min-height:44px}
+.cupom-pronto{background:var(--nude);border-radius:16px;padding:20px 16px;text-align:center;color:var(--navy)}
+.cupom-pronto b{display:block;font:800 1.7rem/1.15 var(--f-display);letter-spacing:.04em;overflow-wrap:anywhere}
+.cupom-pronto span{display:block;margin-top:8px}
+@media (max-width:600px){.faixa-cadastro .secao{justify-content:space-between;gap:12px;padding-left:16px;padding-right:16px}.faixa-cadastro p{font-size:.92rem}}

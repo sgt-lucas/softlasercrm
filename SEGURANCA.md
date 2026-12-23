@@ -166,6 +166,7 @@ Revisão do site e do sistema contra a lista de 40 requisitos (segurança, LGPD,
 | Anamnese, prontuário, sessões | Atender com segurança | Tutela da saúde, obrigação legal | Até 20 anos | Ninguém de fora |
 | Fotos de antes e depois | Acompanhar o resultado | Consentimento por escrito | Até a cliente pedir a exclusão | Ninguém de fora |
 | Conversas do WhatsApp | Atendimento | Execução de contrato | Enquanto for cliente | Meta, Anthropic (se o robô estiver ligado) |
+| Cadastro do site com cupom (nome, WhatsApp, aceite com data, IP e navegador) | Gerar o cupom e chamar no WhatsApp | Consentimento | 180 dias, se não virar cliente | Hostinger, Meta (WhatsApp) |
 | Promoções | Marketing | Consentimento | Até retirar | Meta (WhatsApp), Hostinger (e-mail) |
 | IP e registros de acesso | Segurança e Marco Civil | Obrigação legal / legítimo interesse | 6 meses ou mais | Ninguém de fora |
 | Medição (Pixel, Analytics, UTM) | Anúncios e visitas | Consentimento (cookies) | Até retirar | Meta, Google (se configurados) |

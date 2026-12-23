@@ -8,7 +8,7 @@ import { chaveTel } from './whatsapp.js';
 const FICHA_MANTER = ['criadoEm', 'origem', 'campanha', 'genero', 'fototipo'];
 // Campos removidos dos registros ligados à cliente, por coleção.
 const REMOVER = {
-  leads: ['nome', 'tel', 'whatsapp', 'email', 'instagram', 'obs', 'historico'],
+  leads: ['nome', 'tel', 'whatsapp', 'email', 'instagram', 'obs', 'historico', 'consentimentos'],
   orcamentos: ['nome', 'tel', 'whatsapp', 'email', 'obs'],
   agendamentos: ['obs', 'registro', 'observacoes'],
   nps: ['comentario', 'obs'],
