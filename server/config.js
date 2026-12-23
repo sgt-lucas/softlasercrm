@@ -64,6 +64,7 @@ export function lerConfig(over = {}) {
     env: {
       mp_token: e.MERCADOPAGO_ACCESS_TOKEN || '',
       mp_webhook_segredo: e.MERCADOPAGO_WEBHOOK_SECRET || '',
+      stone_conc_chave: e.STONE_CONCILIACAO_CHAVE || '',
       nfse_token: e.NFSE_TOKEN || '',
       ANTHROPIC_API_KEY: e.ANTHROPIC_API_KEY || '',
       WHATSAPP_TOKEN: e.WHATSAPP_TOKEN || '',
@@ -72,6 +73,7 @@ export function lerConfig(over = {}) {
     anthropicBase: over.anthropicBase ?? null, // só para testes automáticos
     nfseBase: over.nfseBase ?? null, // só para testes automáticos
     mpBase: over.mpBase ?? e.MERCADOPAGO_API ?? 'https://api.mercadopago.com',
+    stoneConcBase: over.stoneConcBase ?? e.STONE_CONCILIACAO_API ?? 'https://conciliation.stone.com.br',
     graphBase: over.graphBase ?? 'https://graph.facebook.com', // só os testes mudam (servidor falso da Meta)
     versao: (e.RENDER_GIT_COMMIT || e.VERSAO || e.SOURCE_COMMIT || 'local').slice(0, 7),
   };

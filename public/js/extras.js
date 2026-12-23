@@ -379,6 +379,7 @@ function lerOFX(buf) {
   }
   return out;
 }
+const ontem = () => { const d = new Date(Date.now() - 864e5); return d.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }); };
 const diasEntre = (a, b) => Math.abs((new Date(a + "T12:00") - new Date(b + "T12:00")) / 864e5);
 const chaveOfx = (t) => "ofx_" + (t.fitid + "_" + t.data + "_" + t.valor).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 70);
 function candidatos(t) {
@@ -394,6 +395,9 @@ function viewConciliacao() {
   return `<div class="card"><div class="card-head"><h2>Conciliação pelo extrato do banco</h2></div>
     <p style="margin:0 0 10px;color:var(--muted);max-width:80ch">No internet banking, exporte o extrato no formato <b>OFX</b> e escolha o arquivo aqui. O sistema procura, para cada entrada, a parcela com o mesmo valor e data próxima (inclusive Afinz, PagoLivre e pagamentos na clínica), e para cada saída, a conta a pagar. Você confere e confirma uma a uma. O arquivo não é guardado.</p>
     <input type="file" id="ofxArq" accept=".ofx,.OFX,application/x-ofx"></div>
+    <div class="card"><div class="card-head"><h2>Vendas da Stone</h2></div>
+    <p style="margin:0 0 10px;color:var(--muted);max-width:80ch">Com a Conciliação da Stone ligada (Configurações → Integrações → Pagamentos), o sistema busca as vendas de cartão, Pix e link de pagamento de cada dia e procura a parcela de mesmo valor e data próxima. A Stone libera o dia no dia seguinte, depois das 6h. Você confere e confirma uma a uma.</p>
+    <div class="row"><label>De <input type="date" id="stDe" value="${esc(S._stDe || ontem())}" style="width:auto"></label><label>Até <input type="date" id="stAte" value="${esc(S._stAte || ontem())}" style="width:auto"></label><button type="button" class="btn" data-act="stoneBuscar">Buscar na Stone</button></div>${S._stInfo ? `<p style="margin:8px 0 0;color:var(--muted)">${esc(S._stInfo)}</p>` : ""}</div>
     ${tr.length ? `<div class="card"><div class="card-head"><h2>Lançamentos do extrato</h2><span>${pend.length} a conferir de ${tr.length}</span></div>
       <div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Descrição no banco</th><th class="num">Valor</th><th>No sistema</th><th></th></tr></thead><tbody>${tr.map((t, i) => {
         const f = feitos.get(chaveOfx(t));
@@ -402,10 +406,27 @@ function viewConciliacao() {
         return `<tr><td>${fmtDate(t.data)}</td><td>${esc(t.memo)}</td><td class="num ${t.valor < 0 ? "neg" : ""}">${BRL(t.valor)}</td><td>${cs.length ? `<select id="ofxSel${i}" aria-label="Registro correspondente">${cs.map((x, k) => opt(k, rot(x), k === 0)).join("")}</select>` : `<small style="color:var(--muted)">Nada com esse valor</small>`}</td><td><div class="row" style="flex-wrap:nowrap">${cs.length ? `<button class="btn sm primary" data-act="ofxBaixar" data-i="${i}">Confirmar</button>` : ""}<button class="btn sm ghost" data-act="ofxIgnorar" data-i="${i}" title="Marcar como conferido sem lançar">Ignorar</button></div></td></tr>`;
       }).join("")}</tbody></table></div></div>` : ""}`;
 }
+const FORMA_STONE = { pix: "pix", boleto: "boleto", debito: "debito", credito: "credito" };
+async function stoneBuscar() {
+  const de = document.getElementById("stDe")?.value || ontem(); const ate = document.getElementById("stAte")?.value || de;
+  S._stDe = de; S._stAte = ate; S._stInfo = "Buscando na Stone…"; render();
+  try {
+    const r = await api("GET", `/api/stone/vendas?de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`);
+    const novos = (r.transacoes || []).map((t) => ({ ...t, fonte: "stone" }));
+    const outros = (S._ofx || []).filter((t) => t.fonte !== "stone");
+    S._ofx = [...outros, ...novos].sort((a, b) => a.data.localeCompare(b.data));
+    const pend = (r.dias || []).filter((d) => d.situacao !== "ok").map((d) => `${fmtDate(d.data)}: ${d.situacao}`);
+    S._stInfo = `${novos.length} ${novos.length === 1 ? "venda encontrada" : "vendas encontradas"} na Stone.${pend.length ? " " + pend.join("; ") + "." : ""}`;
+  } catch (e) { S._stInfo = e.userMessage || "Não foi possível buscar na Stone."; }
+  render();
+}
 async function ofxBaixar(i) {
   const t = S._ofx[i]; const cs = candidatos(t); const sel = document.getElementById("ofxSel" + i); const x = cs[+(sel?.value || 0)]; if (!x) return;
   let ok, rotulo;
-  if (x.p) { ok = await patch("pagamentos", x.p.id, x.p.status === "pago" ? { status: "validado", validadoEm: today(), obsValidacao: `Conferido no extrato (${t.memo})`.slice(0, 200) } : { status: "validado", pagoEm: t.data, validadoEm: today(), formaPrevista: x.p.formaPrevista || x.p.forma || "", comprovante: `Extrato ${t.fitid}`.slice(0, 80), obsValidacao: `Conferido no extrato (${t.memo})`.slice(0, 200) }); rotulo = `${cli(x.p.clienteId)?.nome || ""} ${x.p.parcela || ""}`.trim(); }
+  const onde = t.fonte === "stone" ? "na Stone" : "no extrato";
+  const taxa = t.liquido != null ? { valorLiquido: t.liquido, taxaGateway: t.taxa } : {};
+  const forma = t.fonte === "stone" && FORMA_STONE[t.forma] ? { forma: FORMA_STONE[t.forma] } : {};
+  if (x.p) { ok = await patch("pagamentos", x.p.id, x.p.status === "pago" ? { status: "validado", validadoEm: today(), obsValidacao: `Conferido ${onde} (${t.memo})`.slice(0, 200), ...taxa } : { status: "validado", pagoEm: t.data, validadoEm: today(), formaPrevista: x.p.formaPrevista || x.p.forma || "", ...forma, comprovante: `${t.fonte === "stone" ? "Stone" : "Extrato"} ${t.fitid}`.slice(0, 80), obsValidacao: `Conferido ${onde} (${t.memo})`.slice(0, 200), ...taxa }); rotulo = `${cli(x.p.clienteId)?.nome || ""} ${x.p.parcela || ""}`.trim(); }
   else { ok = await patch("despesas", x.d.id, { status: "pago", pagoEm: t.data }); rotulo = x.d.descricao || "Despesa"; }
   if (ok) { await save("conciliacao", chaveOfx(t), { data: t.data, valor: t.valor, memo: t.memo, fitid: t.fitid, ...(x.p ? { pagamentoId: x.p.id } : { despesaId: x.d.id }), rotulo, em: agoraISO(), por: S.me?.nome || "" }); toast("Conciliado"); }
 }
@@ -419,7 +440,12 @@ function cardsIntegracoes() {
   const me = carregar("_meta", "/api/admin/meta") || {};
   const g = S.config.google || {};
   const pt = S.config.mpPoint || {};
-  return { email: `<div class="card"><div class="card-head"><h2>E-mails automáticos</h2>${em.ativo && em.senhaSmtp?.configurado ? `<span class="pill realizado">Ligado</span>` : `<span class="pill pendente">Desligado</span>`}</div>
+  const st = carregar("_stone", "/api/admin/stone") || {};
+  return { stone: `<div class="card"><div class="card-head"><h2>Stone (Conciliação)</h2>${st.chave?.configurado && (st.stoneCode || st.paymentProfileId) ? `<span class="pill realizado">Ligada</span>` : `<span class="pill pendente">Desligada</span>`}</div>
+      <p style="margin:0 0 10px;color:var(--muted);max-width:80ch">Traz as vendas da Stone (cartão, Pix e link de pagamento) do dia anterior para conferir as parcelas em Financeiro → Contas e extrato, e avisa a administração e a gerência toda manhã. O titular da conta cria a chave no Portal Stone: <b>Perfil → Chaves de Autenticação → Criar Chave → API de Conciliação Stone</b>. O identificador da loja (StoneCode, ou PaymentProfileId com PoiType) o atendimento da Stone informa; com PaymentProfileId o Pix também entra. A chave fica guardada cifrada e nunca aparece de novo na tela. A baixa não é na hora: a Stone libera cada dia no dia seguinte, depois das 6h.</p>
+      <form id="stoneForm"><div class="fgrid">${fld("st_k", `Chave da Conciliação ${resumo(st.chave)}`, `<input type="password" id="st_k" name="chave" autocomplete="off" placeholder="${st.chave?.configurado ? "deixe vazio para manter" : "chave criada no Portal Stone"}">`)}${fld("st_c", "StoneCode", `<input type="text" id="st_c" name="stoneCode" inputmode="numeric" value="${esc(st.stoneCode || "")}">`)}${fld("st_p", "PaymentProfileId (se a Stone passar)", `<input type="text" id="st_p" name="paymentProfileId" value="${esc(st.paymentProfileId || "")}">`)}${fld("st_t", "PoiType (junto do PaymentProfileId)", `<input type="text" id="st_t" name="poiType" value="${esc(st.poiType || "")}">`)}</div>
+        <div class="row"><button type="submit" class="btn primary">Salvar</button><button type="button" class="btn" data-act="stoneTestar">Testar</button></div><div id="stoneBox" style="margin-top:10px"></div></form></div>`,
+    email: `<div class="card"><div class="card-head"><h2>E-mails automáticos</h2>${em.ativo && em.senhaSmtp?.configurado ? `<span class="pill realizado">Ligado</span>` : `<span class="pill pendente">Desligado</span>`}</div>
       <p style="margin:0 0 10px;color:var(--muted);max-width:80ch">Os e-mails saem por uma conta de e-mail da clínica na Hostinger (até 1.000 por dia). Crie no hPanel uma conta só para o sistema (ex.: naoresponda@softlaserbsb.com.br), informe aqui o endereço e a senha dela e, em "Respostas vão para", o e-mail que a equipe lê (ex.: contato@). A senha fica guardada cifrada e nunca aparece de novo na tela.</p>
       <form id="emailForm"><div class="fgrid">${fld("em_r", "Conta de envio (remetente)", `<input type="email" id="em_r" name="remetente" value="${esc(em.remetente || "")}" placeholder="naoresponda@softlaserbsb.com.br" autocomplete="off">`)}${fld("em_k", `Senha da conta de envio ${resumo(em.senhaSmtp)}`, `<input type="password" id="em_k" name="senhaSmtp" autocomplete="new-password" placeholder="${em.senhaSmtp?.configurado ? "deixe vazio para manter" : "senha da conta no hPanel"}">`)}${fld("em_n", "Nome do remetente", `<input type="text" id="em_n" name="nomeRemetente" value="${esc(em.nomeRemetente || S.config.nome || "")}">`)}${fld("em_rp", "Respostas vão para", `<input type="email" id="em_rp" name="responderPara" value="${esc(em.responderPara || "")}" placeholder="contato@softlaserbsb.com.br">`)}${fld("em_s", "Servidor (não mude se for Hostinger)", `<input type="text" id="em_s" name="servidor" value="${esc(em.servidor || "smtp.hostinger.com")}">`)}</div>
         <div class="stack" style="margin:6px 0 10px">${[["ativo", "Ligar os e-mails automáticos"], ["compra", "Compra confirmada quando a cliente paga pelo site (resumo, total e como agendar)"], ["recibo", "Recibo quando um pagamento é registrado"], ["contrato", "Cópia do contrato quando a cliente assina pelo link"], ["nota", "Nota fiscal (XML e DANFSe) quando é emitida"], ["senha", "\"Esqueci minha senha\" na tela de entrada (usa o e-mail da pessoa em Equipe)"]].map(([k, l]) => `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="${k}" ${em[k] ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div>
@@ -445,6 +471,7 @@ async function salvarForm(form, url, extra) { const fd = new FormData(form); con
 document.addEventListener("submit", async (e) => {
   const f = e.target;
   if (f.id === "emailForm") { e.preventDefault(); if (await salvarForm(f, "/api/admin/email")) { S._email = null; S._c_email = false; render(); } }
+  else if (f.id === "stoneForm") { e.preventDefault(); if (await salvarForm(f, "/api/admin/stone")) { S._stone = null; S._c_stone = false; render(); } }
   else if (f.id === "metaForm") { e.preventDefault(); if (await salvarForm(f, "/api/admin/meta")) { S._meta = null; S._c_meta = false; render(); } }
   else if (f.id === "googleForm") { e.preventDefault(); const link = f.link.value.trim(); if (link && !/^https:\/\//.test(link)) { toast("O link precisa começar com https://"); return; } if (await patch("config", "clinica", { google: { link, msg: f.msg.value.trim() } })) toast("Salvo"); }
   else if (f.id === "autoForm") { e.preventDefault(); const auto = {}; for (const [k] of REGRAS) auto[k] = { on: f[k + "_on"].checked, resp: f[k + "_resp"].value, dias: f.atraso_dias?.value, horas: f.leadSemContato_horas?.value };
@@ -528,6 +555,8 @@ Object.assign(A, {
   googlePedir: async (d) => { const c = cli(d.id); if (!c) return; const u = waTo(c.tel, msgGoogle(c)); if (u) window.open(u, "_blank", "noopener"); await patch("clientes", c.id, { avaliacaoGoogle: today() }); },
   googlePular: async (d) => { await patch("clientes", d.id, { avaliacaoGoogle: "pular" }); },
   ofxBaixar: (d) => ofxBaixar(+d.i),
+  stoneBuscar: () => stoneBuscar(),
+  stoneTestar: async () => { const box = document.getElementById("stoneBox"); if (box) box.innerHTML = "Testando…"; try { const r = await api("POST", "/api/admin/stone/testar"); if (box) box.innerHTML = `<div class="note info">A Stone respondeu. Dia ${esc(fmtDate(r.data))}: ${r.situacao === "ok" ? `${r.vendas} ${r.vendas === 1 ? "venda" : "vendas"}` : esc(r.situacao)}.</div>`; } catch (e) { if (box) box.innerHTML = `<div class="note warn">${esc(e.userMessage)}</div>`; } },
   ofxIgnorar: async (d) => { const t = S._ofx[+d.i]; if (t) await save("conciliacao", chaveOfx(t), { data: t.data, valor: t.valor, memo: t.memo, fitid: t.fitid, rotulo: "Ignorado", em: agoraISO(), por: S.me?.nome || "" }); },
   emailTeste: async () => { const para = document.getElementById("em_teste")?.value.trim(); if (!para) { toast("Digite o e-mail para o teste"); return; } try { await api("POST", "/api/admin/email/teste", { para }); toast("E-mail de teste enviado"); } catch (e) { toast(e.userMessage); } },
   pointListar: async () => { const box = document.getElementById("pointBox"); if (box) box.innerHTML = "Procurando…"; try { const r = await api("GET", "/api/admin/mp-point/terminais"); if (!box) return; box.innerHTML = r.terminais.length ? `<div class="list">${r.terminais.map((t) => `<div class="li"><div class="who"><b>${esc(t.id)}</b><small>Modo: ${esc(t.modo || "")}</small></div><button class="btn sm primary" data-act="pointEscolher" data-id="${esc(t.id)}" data-modo="${esc(t.modo || "")}">Usar esta</button></div>`).join("")}</div>` : `<div class="empty">Nenhuma maquininha nesta conta. Faça login na Point com a conta do Mercado Pago da clínica.</div>`; } catch (e) { if (box) box.innerHTML = `<div class="note warn">${esc(e.userMessage)}</div>`; } },

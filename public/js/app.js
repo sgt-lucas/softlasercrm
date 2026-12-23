@@ -47,8 +47,8 @@ const ANAMNESE=[
 const ST_AG={agendado:"Agendado",confirmado:"Confirmado",compareceu:"Compareceu",andamento:"Em andamento",realizado:"Realizado",faltou:"Faltou",cancelado:"Cancelado"};
 const ABERTO=s=>s==="agendado"||s==="confirmado"||s==="compareceu"||s==="andamento";
 const ST_PG={pendente:"Pendente",pago:"Pago, a validar",validado:"Validado",cancelado:"Cancelado"};
-const CANAIS={mercadopago:"Mercado Pago (baixa automática)",afinz:"Afinz (baixa manual)",pagolivre:"PagoLivre (baixa manual)",clinica:"Na clínica: dinheiro, maquininha ou Pix na conta (baixa manual)"};
-const CANAL_CURTO={mercadopago:"Mercado Pago",afinz:"Afinz",pagolivre:"PagoLivre",clinica:"Na clínica"};
+const CANAIS={mercadopago:"Mercado Pago (baixa automática)",stone:"Stone: link ou maquininha (conferência pela Stone no dia seguinte)",afinz:"Afinz (baixa manual)",pagolivre:"PagoLivre (baixa manual)",clinica:"Na clínica: dinheiro, maquininha ou Pix na conta (baixa manual)"};
+const CANAL_CURTO={mercadopago:"Mercado Pago",stone:"Stone",afinz:"Afinz",pagolivre:"PagoLivre",clinica:"Na clínica"};
 const canalTag=p=>p.canal&&p.canal!=="clinica"?`<br><small style="color:var(--muted)">via ${esc(CANAL_CURTO[p.canal]||p.canal)}${p.canal!=="mercadopago"&&p.status==="pendente"?" · baixa manual":""}</small>`:"";
 const cobravelMP=p=>!p.canal||p.canal==="mercadopago";
 const FORMAS={pix:"PIX",credito:"Cartão de crédito",recorrente:"Cartão recorrente",boleto:"Boleto",debito:"Cartão de débito",dinheiro:"Dinheiro"};
@@ -860,6 +860,7 @@ function integracoesTab(){if(!S.integ&&!S._carregInteg){S._carregInteg=true;SL.a
     const linhas=[
       ["pagamentos","Mercado Pago","Cobrar online (Pix, boleto, cartão), recorrente e baixa automática",S.mp?on(S.mp.token?.configurado):""],
       ["pagamentos","Maquininha Point","Cobrar na maquininha do Mercado Pago",on(!!S.config.mpPoint?.terminalId)],
+      ["pagamentos","Stone (Conciliação)","Vendas do dia anterior para conferir as parcelas",S._stone&&!S._stone.erro?on(S._stone.chave?.configurado&&(S._stone.stoneCode||S._stone.paymentProfileId)):""],
       ["nfse","Nota fiscal (NFS-e)","Emitir a nota de serviço pelo Emissor Nacional",S.nfse?(!nf?`<span class="pill pendente">Falta o certificado</span>`:!nf.ok?`<span class="pill vencido">Certificado com problema</span>`:S.nfse.config?.ambiente==="producao"?`<span class="pill realizado">Emitindo de verdade</span>`:`<span class="pill pendente">Modo de teste</span>`):""],
       ["whatsapp","Robô do WhatsApp","Atendimento automático no número da clínica",rb&&!rb.erro?on(rb.ativo):""],
       ["email","E-mails para as clientes","Recibos, compra confirmada e régua de mensagens",S._email?on(em.ativo&&em.senhaSmtp?.configurado):""],
@@ -870,7 +871,7 @@ function integracoesTab(){if(!S.integ&&!S._carregInteg){S._carregInteg=true;SL.a
       ${intro("Cada integração liga o sistema a um serviço de fora. Toque em uma para configurar.")}
       <div class="list">${linhas.map(([k,n,d,st])=>`<div class="li click" data-act="intSub" data-t="${k}" style="cursor:pointer"><div class="who"><b>${esc(n)}</b><small>${esc(d)}</small></div>${st||`<span class="pill">…</span>`}<button type="button" class="btn sm ghost" data-act="intSub" data-t="${k}">Abrir</button></div>`).join("")}</div></div>`;
   }
-  else if(sub==="pagamentos")corpo=`${mercadoPagoCard()}${X.point||""}${X.pix||""}${eventos}`;
+  else if(sub==="pagamentos")corpo=`${mercadoPagoCard()}${X.stone||""}${X.point||""}${X.pix||""}${eventos}`;
   else if(sub==="nfse")corpo=nfseCard();
   else if(sub==="whatsapp")corpo=`${XC?XC.cardRobo():""}<div class="note info">O gasto de IA, a Base da clínica (o que o robô sabe) e o registro das conversas ficam em <a href="#config" data-act="cfgGo" data-t="agentes">Configurações → Robô de IA</a>. As conversas aparecem em Dia a dia → Conversas.</div>`;
   else if(sub==="email")corpo=`${X.email||""}${XV?XV.cardRegua():""}`;

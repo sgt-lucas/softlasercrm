@@ -45,6 +45,7 @@ import rotasAdmin from './routes/admin.js';
 import rotasMigracao from './migracao.js';
 import rotasIntegracoes from './routes/integracoes.js';
 import rotasMercadoPago from './routes/mercadopago.js';
+import rotasStone from './routes/stone.js';
 import rotasInadimplencia from './routes/inadimplencia.js';
 import rotasNotas from './routes/notas.js';
 import rotasSite from './routes/site.js';
@@ -257,6 +258,7 @@ export async function criarApp(cfg) {
   await app.register(rotasDados, ctx);
   await app.register(rotasIntegracoes, ctx);
   await app.register(async (sub) => rotasMercadoPago(sub, ctx));
+  await app.register(async (sub) => rotasStone(sub, ctx));
   await app.register(async (sub) => rotasInadimplencia(sub, ctx));
   await app.register(async (sub) => rotasCupons(sub, ctx));
   await app.register(async (sub) => rotasPromocoes(sub, ctx));
@@ -306,6 +308,10 @@ export async function criarApp(cfg) {
     const contab = () => ctx.rodadaContab().catch((e) => console.error('contabilidade', e?.message || e));
     const t5 = setTimeout(contab, 90000); const t6 = setInterval(contab, 3600e3);
     app.addHook('onClose', async () => { clearTimeout(t5); clearInterval(t6); });
+    // Stone: depois das 6h, avisa as vendas do dia anterior para conferir (se a Conciliação estiver ligada).
+    const stone = () => ctx.rodadaStone().catch((e) => console.error('stone', e?.message || e));
+    const t7 = setTimeout(stone, 120000); const t8 = setInterval(stone, 30 * 60e3);
+    app.addHook('onClose', async () => { clearTimeout(t7); clearInterval(t8); });
   }
 
   // Sem cache das telas: depois de atualizar o sistema, todos já recebem a versão nova.
