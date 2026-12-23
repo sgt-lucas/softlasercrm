@@ -14,7 +14,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.22.0",
+    "@anthropic-ai/sdk": "^1.23.0",
     "@electric-sql/pglite": "^0.6.3",
     "@fastify/compress": "^9.4.2",
     "@fastify/cookie": "^11.1.5",
