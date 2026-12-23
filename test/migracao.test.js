@@ -388,3 +388,59 @@ test('contratos do sistema antigo ficam fora das cópias diárias e restaurar um
   assert.equal((await req('POST', `/api/admin/copias/${c.id}/restaurar`, { confirmar: 'RESTAURAR' })).statusCode, 200);
   assert.equal((await req('GET', `/api/contratos-arquivos/${ctId}`)).statusCode, 200, 'restaurar não apaga o contrato');
 });
+
+// Complemento do dia da virada: a equipe já trabalha no sistema novo e a planilha do sistema antigo
+// é importada de novo. A reimportação atualiza o que veio do sistema antigo, sem desfazer o trabalho da equipe.
+test('reimportar vendas mantém os PDFs anexados, o contrato assinado no sistema novo e as áreas escolhidas à mão', async () => {
+  const planilha = csv('Código da venda;Data da venda;Cliente;Celular;Pacote;Sessões contratadas;Valor do item;Contrato assinado?\n9100;01/12/2026;Rosa Reimporta;(11) 91234-0000;Combo Desconhecido;10;900;Sim\n9101;02/12/2026;Rosa Reimporta;(11) 91234-0000;Axila;10;500;Não\n');
+  await req('POST', '/api/admin/migracao', { arquivo: planilha, nome: 'v.csv', tipo: 'vendas', criarClientes: true, aplicar: true });
+  const pdf = Buffer.from('%PDF-1.4 contrato de teste').toString('base64');
+  assert.equal((await req('POST', '/api/admin/migracao/contratos', { arquivos: [{ nome: 'venda-9100-contrato.pdf', arquivo: pdf }], aplicar: true })).json().ok, 1);
+  let vs = await todos('vendas');
+  const v100 = vs.find((x) => x.codigoAntigo === '9100'), v101 = vs.find((x) => x.codigoAntigo === '9101');
+  assert.equal(v101.contrato.status, 'pendente');
+  // A equipe colhe a assinatura no sistema novo e escolhe as áreas do pacote que não bateu com o catálogo.
+  await req('PUT', `/api/dados/vendas/${v101.id}`, { ...v101, contrato: { status: 'assinado', assinadoEm: '2026-12-24T10:00:00Z', por: 'Vera Vendas' } });
+  const p100 = (await todos('pacotes')).find((p) => p.vendaId === v100.id);
+  assert.deepEqual(p100.areas, []);
+  await req('PUT', `/api/dados/pacotes/${p100.id}`, { ...p100, areas: ['a1', 'a2'] });
+
+  const r = await req('POST', '/api/admin/migracao', { arquivo: planilha, nome: 'v.csv', tipo: 'vendas', aplicar: true });
+  assert.equal(r.statusCode, 200, r.body);
+  vs = await todos('vendas');
+  assert.equal(vs.find((x) => x.id === v100.id).contrato.arquivos?.length, 1, 'o PDF continua na venda');
+  const c101 = vs.find((x) => x.id === v101.id).contrato;
+  assert.equal(c101.status, 'assinado', 'assinatura do sistema novo não volta para pendente');
+  assert.equal(c101.assinadoEm, '2026-12-24T10:00:00Z');
+  assert.deepEqual((await todos('pacotes')).find((p) => p.id === p100.id).areas, ['a1', 'a2'], 'áreas escolhidas à mão ficam');
+});
+
+test('reimportar contas a receber não desfaz pagamento já confirmado no sistema novo', async () => {
+  await req('POST', '/api/admin/migracao', { arquivo: csv('Código da venda;Data da venda;Cliente;Celular;Pacote;Sessões contratadas;Valor do item\n9200;01/12/2026;Paula Parcela;(11) 91234-1111;Axila;10;600\n'), nome: 'v.csv', tipo: 'vendas', criarClientes: true, aplicar: true });
+  const planilha = csv('Código da parcela;Código da venda;Cliente;Celular;Valor;Vencimento;Situação\nP9200;9200;Paula Parcela;(11) 91234-1111;300;20/12/2026;Em aberto\n');
+  await req('POST', '/api/admin/migracao', { arquivo: planilha, nome: 'r.csv', tipo: 'receber', aplicar: true });
+  const pg = (await todos('pagamentos')).find((x) => x.codigoAntigo === 'P9200');
+  assert.equal(pg.status, 'pendente');
+  await req('PUT', `/api/dados/pagamentos/${pg.id}`, { ...pg, status: 'validado', pagoEm: '2026-12-24', validadoEm: '2026-12-24', forma: 'pix', contaId: 'conta-x' });
+  const r = await req('POST', '/api/admin/migracao', { arquivo: planilha, nome: 'r.csv', tipo: 'receber', aplicar: true });
+  assert.equal(r.statusCode, 200, r.body);
+  const depois = (await todos('pagamentos')).find((x) => x.id === pg.id);
+  assert.equal(depois.status, 'validado');
+  assert.equal(depois.pagoEm, '2026-12-24');
+  assert.equal(depois.contaId, 'conta-x');
+});
+
+test('reimportar a agenda não apaga a sessão registrada no sistema novo', async () => {
+  const planilha = csv('Data Hora Inicio;Cliente;Telefone;Servico;Status;Agenda\n2026-12-24T09:00:00;Paula Parcela;(11) 91234-1111;Axilas;Agendado;Vera Vendas\n');
+  await req('POST', '/api/admin/migracao', { arquivo: planilha, nome: 'agenda.csv', tipo: 'agenda', aplicar: true });
+  const ag = (await todos('agendamentos')).find((a) => a.data === '2026-12-24' && a.hora === '09:00');
+  assert.equal(ag.status, 'agendado');
+  const registro = { em: '2026-12-24', obs: 'Sessão feita no sistema novo', assinatura: true };
+  await req('PUT', `/api/dados/agendamentos/${ag.id}`, { ...ag, status: 'realizado', registro });
+  const r = await req('POST', '/api/admin/migracao', { arquivo: planilha, nome: 'agenda.csv', tipo: 'agenda', aplicar: true });
+  assert.equal(r.statusCode, 200, r.body);
+  const depois = (await todos('agendamentos')).find((a) => a.id === ag.id);
+  assert.equal(depois.status, 'realizado');
+  assert.deepEqual(depois.registro, registro);
+  assert.equal(depois.criadoEm, ag.criadoEm, 'data de criação não muda a cada reimportação');
+});

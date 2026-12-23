@@ -370,6 +370,7 @@ const BASE_DO_TIPO = {
 // Coleções enormes (agenda, parcelas) não são carregadas inteiras: depois de uma primeira passada,
 // busca no banco só os registros que esta planilha vai tocar.
 const SOB_DEMANDA = { agenda: 'agendamentos', receber: 'pagamentos' };
+const ABERTO_AG = ['agendado', 'confirmado', 'compareceu', 'andamento'];
 async function completarBase(db, base, col, ids) {
   for (let i = 0; i < ids.length; i += 5000) {
     const { rows } = await db.query('select id, data from docs where col = $1 and id = any($2::text[])', [col, ids.slice(i, i + 5000)]);
@@ -751,8 +752,11 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
           // Reimportar não apaga o que a equipe já ajustou à mão no pacote (sessões por área do vitalício).
           if (antes?.jaRealizadasArea) pk.jaRealizadasArea = antes.jaRealizadasArea;
           if (modelo) pk.modeloId = modelo.id;
-          if (!areas.length) pk.areasTexto = [texto(ri.item), texto(ri.areas)].filter(Boolean).join(' / ');
-          escrever('pacotes', pid, pk, base.pacotes.get(pid) || null);
+          if (!areas.length && antes?.areas?.length) pk.areas = antes.areas; // escolhidas à mão no sistema novo
+          else if (!areas.length) pk.areasTexto = [texto(ri.item), texto(ri.areas)].filter(Boolean).join(' / ');
+          const pfinal = antes ? { ...antes, ...pk } : pk;
+          if (pfinal.areas.length) delete pfinal.areasTexto;
+          escrever('pacotes', pid, pfinal, antes);
           resumo.push({ pacoteId: pid, nome, valor, valorTabela: valor, vendedorId: pk.vendedorId, sessoes });
         });
         if (texto(r.vendedor) && !acharMembro(cfg, r.vendedor)) aviso(n, `Vendedora "${texto(r.vendedor)}" não está na equipe: venda fica sem vendedora`, nomeCli);
@@ -770,8 +774,18 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
           codigoAntigo: texto(r.codigoVenda), obs: 'Importada do sistema antigo', criadoEm: data || hoje, importado: true, migracao: marca,
         };
         if (cancelada) vdoc.motivoCancel = texto(r.status);
-        const ja = base.vendas.has(vid);
-        escrever('vendas', vid, vdoc, base.vendas.get(vid) || null);
+        const antesV = base.vendas.get(vid) || null;
+        const ja = !!antesV;
+        let vfinal = vdoc;
+        if (antesV) {
+          // Reimportar (complemento da virada) não desfaz o que a equipe fez no sistema novo.
+          const ac = antesV.contrato || {};
+          if (ac.status === 'assinado' && !ac.migrado) vdoc.contrato = ac;
+          else if (ac.arquivos?.length) vdoc.contrato = { ...vdoc.contrato, arquivos: ac.arquivos };
+          vfinal = { ...antesV, ...vdoc };
+          if (!cancelada) delete vfinal.motivoCancel;
+        }
+        escrever('vendas', vid, vfinal, antesV);
         if (ja) rel.atualizados++; else rel.novos++;
         amostra(n, ja ? 'atualizar' : 'novo', `${base.clientes.get(clienteId)?.nome || nomeCli} · ${resumo.map((x) => x.nome).join(' + ') || 'venda sem pacote'} · R$ ${vdoc.total.toFixed(2).replace('.', ',')}`);
       }
@@ -828,8 +842,17 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
         }
         if (status === 'realizado' && data <= hoje) doc.registro = { em: data, obs: 'Sessão do sistema antigo' };
         const id = 'mig-a-' + hash(k);
-        const ja = base.agendamentos?.has(id);
-        escrever('agendamentos', id, doc, base.agendamentos?.get(id) || null);
+        const antesA = base.agendamentos?.get(id) || null;
+        const ja = !!antesA;
+        let afinal = doc;
+        if (antesA) {
+          // Sessão registrada no sistema novo, ou já encerrada lá enquanto o antigo ainda mostra em aberto: fica a do sistema novo.
+          const registradaNoNovo = antesA.registro && antesA.registro.obs !== 'Sessão do sistema antigo';
+          const encerradaNoNovo = !ABERTO_AG.includes(antesA.status) && ABERTO_AG.includes(doc.status);
+          afinal = registradaNoNovo || encerradaNoNovo ? { ...doc, ...antesA } : { ...antesA, ...doc };
+          afinal.criadoEm = antesA.criadoEm || doc.criadoEm;
+        }
+        escrever('agendamentos', id, afinal, antesA);
         if (ja) rel.atualizados++; else rel.novos++;
         amostra(n, ja ? 'atualizar' : 'novo', `${base.clientes.get(clienteId)?.nome || nomeCli} · ${data.split('-').reverse().join('/')} ${hora} · ${servicos.join(', ') || tipoAg} · ${status}`);
       }
@@ -853,7 +876,7 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
         const status = statusParcela(r.status, pagoEm);
         const forma = formaPagamento(r.forma) || (status === 'pago' ? '' : formaPagamento(r.formaPrevista));
         const formaPrev = formaPagamento(r.formaPrevista) || forma;
-        const doc = {
+        let doc = {
           clienteId, vendaId, pacoteId: '', agendamentoId: '', descricao: texto(r.descricao) || (vendaId ? 'Venda do sistema antigo' : 'Cobrança do sistema antigo'),
           parcela: texto(r.parcela), valor, vencimento, forma, formaPrevista: formaPrev, status, pagoEm: status === 'pago' ? pagoEm || vencimento || hoje : '',
           obs: texto(r.obs), criadoEm: hoje, importado: true, migracao: marca,
@@ -868,8 +891,14 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
         let id = texto(r.codigo) ? 'mig-r-' + hash('c', norm(r.codigo)) : 'mig-r-' + hash(texto(r.codigoVenda), doc.parcela, vencimento, valor, clienteId);
         // Duas linhas iguais na mesma planilha são duas cobranças diferentes.
         if (porId.has(`pagamentos/${id}`)) id = 'mig-r-' + hash(texto(r.codigoVenda), doc.parcela, vencimento, valor, clienteId, n);
-        const ja = base.pagamentos.has(id);
-        escrever('pagamentos', id, doc, base.pagamentos.get(id) || null);
+        const antesP = base.pagamentos.get(id) || null;
+        const ja = !!antesP;
+        if (antesP) {
+          // Parcela recebida, conferida ou cancelada no sistema novo não volta a ficar em aberto.
+          const fechada = (s) => ['pago', 'validado', 'cancelado'].includes(s);
+          doc = fechada(antesP.status) && !fechada(doc.status) ? { ...doc, ...antesP } : { ...antesP, ...doc, criadoEm: antesP.criadoEm || doc.criadoEm };
+        }
+        escrever('pagamentos', id, doc, antesP);
         if (ja) rel.atualizados++; else rel.novos++;
         amostra(n, ja ? 'atualizar' : 'novo', `${base.clientes.get(clienteId)?.nome || nomeCli} · ${doc.parcela ? doc.parcela + ' · ' : ''}R$ ${valor.toFixed(2).replace('.', ',')} · venc. ${vencimento || '?'} · ${status}`);
       }
