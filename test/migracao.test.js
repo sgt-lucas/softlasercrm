@@ -351,3 +351,23 @@ test('contratos em PDF: liga à venda pelo número no nome do arquivo e só acei
   assert.equal(g.headers['content-type'], 'application/pdf');
   assert.ok((await req('GET', '/api/dados')).json().colecoes.contratosArquivos === undefined, 'PDFs não vêm no carregamento geral');
 });
+
+test('vendas: pacote vitalício do sistema antigo vira vitalício no CRM e reimportar mantém o ajuste por área', async () => {
+  const planilha = csv('Código da venda;Data da venda;Cliente;Celular;Pacote;Sessões contratadas;Valor do item;Validade;Pacote vitalício?\nV700;01/04/2024;Vivi Vitalícia;(11) 94444-0000;Axila Vitalício;1;2000;01/04/2025;\nV701;01/04/2024;Vivi Vitalícia;(11) 94444-0000;Buço;10;500;01/04/2025;Sim\nV702;01/04/2024;Vivi Vitalícia;(11) 94444-0000;Meia perna;10;500;01/04/2025;Não\n');
+  await req('POST', '/api/admin/migracao', { arquivo: planilha, nome: 'v.csv', tipo: 'vendas', criarClientes: true, aplicar: true });
+  const vendas = await todos('vendas');
+  const pac = (cod) => { const v = vendas.find((x) => x.codigoAntigo === cod); return v.itens[0].pacoteId; };
+  let pks = await todos('pacotes');
+  const p0 = pks.find((p) => p.id === pac('V700')), p1 = pks.find((p) => p.id === pac('V701')), p2 = pks.find((p) => p.id === pac('V702'));
+  assert.equal(p0.vitalicio, true, 'pelo nome');
+  assert.equal(p0.validade, '');
+  assert.equal(p1.vitalicio, true, 'pela coluna');
+  assert.equal(p2.vitalicio, undefined);
+  assert.equal(p2.validade, '2025-04-01');
+  // A equipe registra sessões feitas por área; reimportar a mesma planilha não pode apagar isso.
+  await req('PUT', `/api/dados/pacotes/${p0.id}`, { ...p0, jaRealizadasArea: { a1: 7 } });
+  await req('POST', '/api/admin/migracao', { arquivo: planilha, nome: 'v.csv', tipo: 'vendas', aplicar: true });
+  pks = await todos('pacotes');
+  assert.deepEqual(pks.find((p) => p.id === p0.id).jaRealizadasArea, { a1: 7 });
+  assert.equal(pks.find((p) => p.id === p0.id).vitalicio, true);
+});

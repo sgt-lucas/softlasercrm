@@ -237,6 +237,7 @@ export const TIPOS = {
       C('validade', 'Validade do pacote', ['validade', 'vencimentopacote', 'expiracao']),
       C('contratoAssinado', 'Contrato assinado?', ['contratoassinado', 'contrato', 'assinaturacontrato']),
       C('termoAssinado', 'Termo de ciência assinado?', ['termoassinado', 'termodeciencia', 'termociencia', 'termodecienciaassinado']),
+      C('vitalicio', 'Pacote vitalício?', ['vitalicio', 'pacotevitalicio', 'vitalicia', 'ilimitado']),
     ],
   },
   receber: {
@@ -738,10 +739,17 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
           if (texto(ri.valor) && dinheiro(ri.valor) == null) aviso(ni, `Valor não reconhecido (${texto(ri.valor)})`, nomeCli);
           subtotal += valor;
           const pid = `mig-p-${hash(k, idx)}`;
+          const antes = base.pacotes.get(pid) || null;
+          // Vitalício: pelo catálogo, pela coluna "vitalício" ou pelo nome do pacote no sistema antigo.
+          const simV = texto(ri.vitalicio) && /^(sim|s|true|1|vitalic)/.test(norm(ri.vitalicio));
+          const vitalicio = !!(modelo?.vitalicio || simV || /vitalic/.test(norm(nome)) || antes?.vitalicio);
           const pk = {
             clienteId, vendaId: vid, nome, areas, sessoes, jaRealizadas: feitas, valor, valorTabela: valor, vendedorId: acharMembro(cfg, ri.vendedor),
-            validade: dataISO(ri.validade), criadoEm: data || hoje, status: cancelada ? 'cancelado' : 'ativo', importado: true, migracao: marca,
+            validade: vitalicio ? '' : dataISO(ri.validade), criadoEm: data || hoje, status: cancelada ? 'cancelado' : 'ativo', importado: true, migracao: marca,
           };
+          if (vitalicio) pk.vitalicio = true;
+          // Reimportar não apaga o que a equipe já ajustou à mão no pacote (sessões por área do vitalício).
+          if (antes?.jaRealizadasArea) pk.jaRealizadasArea = antes.jaRealizadasArea;
           if (modelo) pk.modeloId = modelo.id;
           if (!areas.length) pk.areasTexto = [texto(ri.item), texto(ri.areas)].filter(Boolean).join(' / ');
           escrever('pacotes', pid, pk, base.pacotes.get(pid) || null);
