@@ -9,6 +9,7 @@ import {
   textoCopia, gerarCopia, lerCopia, corpoCopia, listarCopias, restaurar, s3Ligado,
 } from '../copias.js';
 import { exportarCliente, anonimizarCliente } from '../lgpd.js';
+import { quandoPublicou } from '../versao.js';
 
 const LOGIN_OK = /^[a-z0-9._-]{3,40}$/;
 
@@ -228,12 +229,14 @@ export default async function rotasAdmin(app, { db, store, cfg }) {
   });
 
   // Situação do sistema para a administração (e para conferir se as cópias estão em dia).
+  const publicadaEm = quandoPublicou();
   app.get('/api/admin/status', async (req) => {
     const { rows } = await db.query('select em, motivo, externa from copias order by id desc limit 1');
     const { rows: usu } = await db.query('select count(*)::int as n from usuarios where ativo');
     const { rows: reg } = await db.query('select count(*)::int as n from docs');
     return {
       versao: cfg.versao,
+      publicadaEm,
       banco: db.tipo,
       endereco: cfg.publicUrl || `${req.protocol}://${req.headers.host}`,
       https: (cfg.publicUrl || '').startsWith('https://') || req.protocol === 'https',
