@@ -860,7 +860,7 @@ function integracoesTab(){if(!S.integ&&!S._carregInteg){S._carregInteg=true;SL.a
     const linhas=[
       ["pagamentos","Mercado Pago","Cobrar online (Pix, boleto, cartão), recorrente e baixa automática",S.mp?on(S.mp.token?.configurado):""],
       ["pagamentos","Maquininha Point","Cobrar na maquininha do Mercado Pago",on(!!S.config.mpPoint?.terminalId)],
-      ["pagamentos","Stone (Conciliação)","Vendas do dia anterior para conferir as parcelas",S._stone&&!S._stone.erro?on(S._stone.chave?.configurado&&((S._stone.stoneCodes||[]).length||S._stone.paymentProfileId)):""],
+      ["pagamentos","Stone (Conciliação)","Vendas do dia anterior para conferir as parcelas",S._stone&&!S._stone.erro?on((S._stone.contas||[]).some(c=>c.chave?.configurado)):""],
       ["nfse","Nota fiscal (NFS-e)","Emitir a nota de serviço pelo Emissor Nacional",S.nfse?(!nf?`<span class="pill pendente">Falta o certificado</span>`:!nf.ok?`<span class="pill vencido">Certificado com problema</span>`:S.nfse.config?.ambiente==="producao"?`<span class="pill realizado">Emitindo de verdade</span>`:`<span class="pill pendente">Modo de teste</span>`):""],
       ["whatsapp","Robô do WhatsApp","Atendimento automático no número da clínica",rb&&!rb.erro?on(rb.ativo):""],
       ["email","E-mails para as clientes","Recibos, compra confirmada e régua de mensagens",S._email?on(em.ativo&&em.senhaSmtp?.configurado):""],

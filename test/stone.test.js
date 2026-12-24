@@ -108,23 +108,34 @@ test('sem credencial explica o que falta', async () => {
   assert.match(r.json().erro, /Conciliação/);
 });
 
-test('só a administração salva a chave, que fica cifrada e nunca volta para a tela', async () => {
-  assert.equal((await req('PUT', '/api/admin/stone', vendas, { chave: CHAVE, stoneCodes: '111111' })).statusCode, 403);
-  assert.equal((await req('PUT', '/api/admin/stone', admin, { chave: 'curta', stoneCodes: '111111' })).statusCode, 400);
-  assert.equal((await req('PUT', '/api/admin/stone', admin, { chave: CHAVE, paymentProfileId: 'abc' })).statusCode, 400, 'falta o PoiType');
-  // Números grudados não viram um StoneCode errado.
-  assert.equal((await req('PUT', '/api/admin/stone', admin, { chave: CHAVE, stoneCodes: '111111222222333333444' })).statusCode, 400);
-  assert.equal((await req('POST', '/api/admin/stone', admin, { chave: CHAVE, stoneCodes: '111111, 222222\n111111' })).statusCode, 200);
+test('o formato salvo pela primeira versão (um StoneCode e uma chave) continua valendo', async () => {
+  await app.segredos.gravar('stone_conc_chave', CHAVE);
+  await app.segredos.gravar('stone_conc_ids', JSON.stringify({ stoneCode: '111111', paymentProfileId: '', poiType: '' }));
   const s = (await req('GET', '/api/admin/stone', admin)).json();
-  assert.equal(s.chave.configurado, true);
-  assert.deepEqual(s.stoneCodes, ['111111', '222222']);
-  assert.equal(s.chaves.length, 1);
+  assert.deepEqual(s.contas.map((c) => [c.stoneCode, c.chave.configurado]), [['111111', true]]);
+  const r = (await req('GET', '/api/stone/vendas?de=2026-12-01&ate=2026-12-01', admin)).json();
+  assert.equal(r.transacoes.length, 2);
+});
+
+test('cada StoneCode tem a sua linha e a sua chave, que fica cifrada e nunca volta para a tela', async () => {
+  const linhas = (...xs) => ({ contas: xs.map(([stoneCode, chave]) => ({ stoneCode, chave })) });
+  assert.equal((await req('PUT', '/api/admin/stone', vendas, linhas(['111111', CHAVE]))).statusCode, 403);
+  assert.equal((await req('PUT', '/api/admin/stone', admin, linhas(['111111', 'curta']))).statusCode, 400);
+  assert.equal((await req('PUT', '/api/admin/stone', admin, linhas(['111111222222333333', CHAVE]))).statusCode, 400, 'StoneCodes grudados');
+  assert.equal((await req('PUT', '/api/admin/stone', admin, linhas(['111111', CHAVE], ['111111', CHAVE]))).statusCode, 400, 'repetido');
+  assert.equal((await req('PUT', '/api/admin/stone', admin, { ...linhas(['111111', CHAVE]), pix: { paymentProfileId: 'abc' } })).statusCode, 400, 'falta o PoiType');
+  // A mesma chave pode se repetir em vários StoneCodes.
+  assert.equal((await req('POST', '/api/admin/stone', admin, linhas(['111111', CHAVE], ['222222', CHAVE]))).statusCode, 200);
+  const s = (await req('GET', '/api/admin/stone', admin)).json();
+  assert.deepEqual(s.contas.map((c) => [c.stoneCode, c.chave.configurado, c.chave.final]), [['111111', true, CHAVE.slice(-4)], ['222222', true, CHAVE.slice(-4)]]);
   assert.ok(!JSON.stringify(s).includes(CHAVE));
-  const { rows } = await app.db.query("select valor from segredos where chave = 'stone_conc_chaves'");
+  const { rows } = await app.db.query("select valor from segredos where chave = 'stone_conc_contas'");
   assert.ok(!rows[0].valor.includes(CHAVE), 'guardado cifrado');
-  // Salvar de novo sem a chave mantém a chave.
-  assert.equal((await req('POST', '/api/admin/stone', admin, { stoneCodes: '111111,222222' })).statusCode, 200);
-  assert.equal((await req('GET', '/api/admin/stone', admin)).json().chaves.length, 1);
+  // O formato antigo sai de cena.
+  assert.equal((await app.db.query("select 1 from segredos where chave in ('stone_conc_ids','stone_conc_chave')")).rows.length, 0);
+  // Salvar de novo sem digitar a chave mantém a de cada linha.
+  assert.equal((await req('POST', '/api/admin/stone', admin, linhas(['111111', ''], ['222222', '']))).statusCode, 200);
+  assert.ok((await req('GET', '/api/admin/stone', admin)).json().contas.every((c) => c.chave.configurado));
 });
 
 test('junta os StoneCodes sem contar a mesma venda duas vezes; quem não vê o financeiro não pode', async () => {
@@ -148,26 +159,34 @@ test('junta os StoneCodes sem contar a mesma venda duas vezes; quem não vê o f
   assert.equal((await req('GET', '/api/stone/vendas?de=2026-01-01&ate=2026-03-01', admin)).statusCode, 400);
 });
 
-test('um StoneCode sem chave que sirva não impede os outros, e o teste mostra qual falhou', async () => {
-  await req('POST', '/api/admin/stone', admin, { stoneCodes: '111111, 222222, 333333' });
+test('um StoneCode com a chave errada não impede os outros, e o teste mostra o resultado de cada linha', async () => {
+  // O 333333 só aceita a segunda chave; com a chave principal ele falha.
+  await req('POST', '/api/admin/stone', admin, { contas: [{ stoneCode: '111111', chave: CHAVE }, { stoneCode: '222222', chave: CHAVE }, { stoneCode: '333333', chave: CHAVE }] });
   const t = (await req('POST', '/api/admin/stone/testar', admin)).json();
   assert.equal(t.ok, true);
+  assert.deepEqual(t.porCodigo.map((c) => c.codigo), ['111111', '222222', '333333']);
+  assert.equal(t.porCodigo.find((c) => c.codigo === '333333').situacao, 'erro');
   const r = (await req('GET', '/api/stone/vendas?de=2026-12-01&ate=2026-12-01', admin)).json();
   assert.equal(r.transacoes.length, 3);
   assert.equal(r.dias[0].falhas.length, 1);
-  assert.equal(r.dias[0].falhas[0].rotulo, 'StoneCode 333333');
   assert.match(r.dias[0].falhas[0].erro, /333333/);
-  // Com a segunda chave, o 333333 também entra.
-  assert.equal((await req('POST', '/api/admin/stone', admin, { chave: CHAVE2, stoneCodes: '111111, 222222, 333333' })).statusCode, 200);
-  assert.equal((await req('GET', '/api/admin/stone', admin)).json().chaves.length, 2);
+  // Com a chave certa na linha do 333333, ele também entra.
+  await req('POST', '/api/admin/stone', admin, { contas: [{ stoneCode: '111111' }, { stoneCode: '222222' }, { stoneCode: '333333', chave: CHAVE2 }] });
   const r2 = (await req('GET', '/api/stone/vendas?de=2026-12-01&ate=2026-12-01', admin)).json();
   assert.equal(r2.transacoes.length, 4);
   assert.equal(r2.dias[0].falhas.length, 0);
+  // Uma linha sem chave tenta as chaves das outras linhas.
+  await req('POST', '/api/admin/stone', admin, { contas: [{ stoneCode: '111111' }, { stoneCode: '333333' }] });
+  await req('POST', '/api/admin/stone', admin, { contas: [{ stoneCode: '111111' }, { stoneCode: '333333' }, { stoneCode: '222222' }] });
+  const s = (await req('GET', '/api/admin/stone', admin)).json();
+  assert.equal(s.contas.find((c) => c.stoneCode === '222222').chave.configurado, false);
+  const r3 = (await req('GET', '/api/stone/vendas?de=2026-12-01&ate=2026-12-01', admin)).json();
+  assert.equal(r3.dias[0].falhas.length, 0);
+  assert.equal(r3.transacoes.length, 4);
 });
 
 test('chave recusada pela Stone vira mensagem clara', async () => {
-  await req('POST', '/api/admin/stone', admin, { apagarChaves: true, chave: 'outra-chave-errada', stoneCodes: '111111' });
-  assert.equal((await req('GET', '/api/admin/stone', admin)).json().chaves.length, 1);
+  await req('POST', '/api/admin/stone', admin, { contas: [{ stoneCode: '111111', chave: 'outra-chave-errada' }] });
   const r = await req('GET', '/api/stone/vendas?de=2026-12-03&ate=2026-12-03', admin);
   assert.equal(r.statusCode, 502);
   assert.match(r.json().erro, /recusou a chave/);
