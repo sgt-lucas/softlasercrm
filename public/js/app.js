@@ -1336,6 +1336,8 @@ const pacotesAtivos=()=>memo("pacAtivos",[S.pacotes,S.ags],()=>S.pacotes.filter(
 V.pacotes=function(){const tab=S.vdTab;const ativos=pacotesAtivos();const rest=ativos.reduce((s,p)=>s+saldoN(p),0);let body="";
   const tabs=[["vendas","Vendas"],["pacotes","Pacotes e saldos"],["pendencias",`Pendências (${semContrato().length+semAgendamento().length})`],...(XV&&(pode("pacotes")||pode("pagamentos")||pode("financeiro"))?[["vales","Vales-presente"]]:[])];
   if(tab==="vendas"){const q=S.vdQ.trim().toLowerCase();const all=vendasLista();const l=all.filter(r=>(!S.vdOri||(S.vdOri==="imp")===!!r.imp)&&(!S.vdMes||r.data.startsWith(S.vdMes))&&(!S.vdSt||r.st===S.vdSt)&&(!S.vdVend||r.vends.includes(S.vdVend))&&(!q||(cli(r.clienteId)?.nome||"").toLowerCase().includes(q)||r.desc.toLowerCase().includes(q)));
+    // Venda que saiu do filtro perde a marcação, para não ir junto no "Excluir selecionadas".
+    {const no=new Set(l.map(r=>r.id));S.vdSel=S.vdSel.filter(id=>no.has(id))}
     const ok=l.filter(r=>r.st!=="cancelada");const tot=ok.reduce((s,r)=>s+r.total,0);
     const vpg=paginar(ordenar(l,"vd",{data:r=>r.data,cli:r=>cli(r.clienteId)?.nome,desc:r=>r.desc,tipo:r=>TIPO_VENDA[r.tipo],vend:r=>r.vends.map(i=>prof(i)?.nome).filter(Boolean).join(", "),total:r=>r.total,st:r=>VST[r.st],ct:r=>!r.contrato?"":r.contrato.status==="assinado"?"1":"2"}),"vd");
     body=`<div class="kpis"><div class="kpi"><label>Vendido ${S.vdMes?"em "+esc(monthName(S.vdMes)):"(tudo)"}</label><b>${BRL(tot)}</b><small>${ok.length} venda${ok.length===1?"":"s"}</small></div><div class="kpi"><label>Ticket médio</label><b>${BRL(ok.length?tot/ok.length:0)}</b><small>por venda</small></div>
