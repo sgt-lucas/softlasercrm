@@ -10,7 +10,8 @@ const iguais = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
 // atrasadas: parcelas em aberto e vencidas. nova: já passou do prazo da regra e pode entrar em missão.
 // missoes: todas as missões desta regra, em qualquer situação (inclusive as apagadas pela administração).
-export function planejarCobrancas({ atrasadas, missoes }) {
+// maximo: quantas cobranças podem ficar abertas ao mesmo tempo. As próximas, da mais antiga, entram quando alguma fecha.
+export function planejarCobrancas({ atrasadas, missoes, maximo = 30 }) {
   const devendo = new Map(atrasadas.map((p) => [p.id, p]));
   const clienteDe = (m) => m.auto?.cliente || m.vinculo?.id || cobre(m).map((i) => devendo.get(i)?.clienteId).find(Boolean) || '';
   const plano = { criar: [], atualizar: [], fechar: [], juntar: [] };
@@ -43,7 +44,7 @@ export function planejarCobrancas({ atrasadas, missoes }) {
     if (!criar.has(chave)) criar.set(chave, { id: PREFIXO + p.id, clienteId: p.clienteId || '', parcelas: [] });
     criar.get(chave).parcelas.push(p.id);
   }
-  plano.criar = [...criar.values()];
+  plano.criar = [...criar.values()].slice(0, Math.max(0, maximo - [...abertas.values()].flat().length + plano.juntar.length));
   for (const [chave, { m, parcelas }] of principal) {
     if (!iguais(parcelas, cobre(m))) plano.atualizar.push({ id: m.id, clienteId: chave === m.id ? '' : chave, parcelas });
   }

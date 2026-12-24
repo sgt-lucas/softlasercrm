@@ -57,6 +57,13 @@ test('missão encerrada ou apagada não volta para a mesma parcela, mas a próxi
   }
 });
 
+test('no máximo 30 cobranças abertas ao mesmo tempo: as próximas entram quando alguma fecha', () => {
+  const muitas = Array.from({ length: 50 }, (_, i) => parc(`p${i}`, `c${i}`));
+  assert.equal(plano(muitas).criar.length, 30);
+  const abertas = muitas.slice(0, 28).map((p) => miss(`a_atraso_${p.id}`, { auto: { regra: 'atraso', cliente: p.clienteId, parcelas: [p.id] } }));
+  assert.deepEqual(plano(muitas, abertas).criar.map((x) => x.id), ['a_atraso_p28', 'a_atraso_p29']);
+});
+
 test('o texto diz quantas são, o total e cada parcela', () => {
   const um = textoCobranca([parc('p1', 'c1', { parcela: '2/10' })], 'Cliente Um');
   assert.equal(um.titulo, 'Cobrar parcela atrasada: Cliente Um');

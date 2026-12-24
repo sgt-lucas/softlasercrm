@@ -190,6 +190,17 @@ test('apagar missão: só a administração, e a automática não volta', async 
   assert.equal((await req('POST', '/api/missoes/a_nps_n1/despacho', admin, { tipo: 'resolvido' })).statusCode, 404);
 });
 
+test('missões automáticas: pacote importado não vira missão, e cada regra tem no máximo 30 abertas', async () => {
+  assert.equal((await req('POST', '/api/missoes/config', gerente, { auto: { atraso: { on: true, dias: 3, resp: 'm1' }, npsBaixo: { on: true }, semAgenda: { on: true, resp: 'm1' } } })).statusCode, 200);
+  for (let i = 0; i < 33; i++) await req('PUT', `/api/dados/pacotes/pkAuto${i}`, admin, { clienteId: '', nome: 'Pacote', areas: [], sessoes: 5, valor: 0, status: 'ativo', ...(i < 2 ? { importado: true } : {}) });
+  await app.db.query("update docs set criado_em = now() - interval '3 days' where col = 'pacotes' and id like 'pkAuto%'");
+  await app.store.gravar('config', 'clinica', (a) => ({ ...a, missoes: { ...a.missoes, auto: { ...a.missoes.auto, semAgenda: { ...a.missoes.auto.semAgenda, desde: '2026-01-01' } } } }));
+  await app.rodadaMissoes(); await app.rodadaMissoes();
+  const ms = (await dados(gerente)).missoes.filter((m) => m.auto?.regra === 'semagenda');
+  assert.equal(ms.length, 30);
+  assert.ok(!ms.some((m) => ['a_semagenda_pkAuto0', 'a_semagenda_pkAuto1'].includes(m.id)));
+});
+
 test('agenda no celular: link .ics com iniciais, sem telefone', async () => {
   await req('PUT', '/api/dados/clientes/c1', admin, { nome: 'Joana Maria Silva', tel: '61999990000' });
   await req('PUT', '/api/dados/agendamentos/g1', admin, { clienteId: 'c1', profissionalId: 'm2', data: hoje(), hora: '23:50', duracao: 30, areas: ['a1'], salaId: 's1', status: 'agendado' });

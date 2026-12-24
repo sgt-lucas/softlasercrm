@@ -314,7 +314,7 @@ export default async function rotasMissoes(app, ctx) {
     }
     let n = 0;
     const p = respDe({ ...r, funcaoPadrao: 'vendas' });
-    for (const x of p ? plano.criar.slice(0, 30) : []) {
+    for (const x of p ? plano.criar : []) {
       const t = await texto(x);
       const m = montarMissao({
         ...t, prazo: hoje, passos: ['Contato feito com a cliente', 'Combinado novo pagamento ou registrado o motivo'],
@@ -326,7 +326,7 @@ export default async function rotasMissoes(app, ctx) {
     return n;
   }
 
-  // Cada regra cria no máximo 30 missões por rodada (pula as que já têm missão, senão as primeiras 30 travavam as outras) e só olha registros criados depois de ser ligada,
+  // Cada regra mantém no máximo 30 missões abertas (as próximas entram conforme alguma fecha) e só olha registros criados depois de ser ligada,
   // para não inundar a equipe com o passado migrado do sistema antigo.
   async function regrasAutomaticas(config, hoje, membros) {
     const auto = config.missoes?.auto || {};
@@ -336,6 +336,8 @@ export default async function rotasMissoes(app, ctx) {
       || membros.find((p) => (p.funcao || 'aplicadora') === (regra.funcaoPadrao || 'vendas'));
     const desde = (regra) => (YMD.test(regra.desde || '') ? regra.desde : hoje);
     const nomeCli = async (id) => (id && idValido(id) ? (await store.obter('clientes', id))?.nome || '' : '');
+    // Quantas ainda cabem: 30 menos as que a equipe ainda não fechou.
+    const vagas = async (regra) => Math.max(0, 30 - (await db.query("select count(*)::int as n from docs where col = 'missoes' and data->'auto'->>'regra' = $1 and data->>'status' in ('aberta','conferir')", [regra])).rows[0].n);
     async function nova(chave, regra, base, preferido) {
       const p = respDe(regra, preferido);
       if (!p) return;
@@ -347,10 +349,10 @@ export default async function rotasMissoes(app, ctx) {
     if (auto.semAgenda?.on) {
       const r = auto.semAgenda;
       const { rows } = await db.query(
-        `select p.id, p.data from docs p where p.col = 'pacotes' and coalesce(p.data->>'status','') <> 'cancelado'
+        `select p.id, p.data from docs p where p.col = 'pacotes' and coalesce(p.data->>'status','') <> 'cancelado' and coalesce(p.data->>'importado','') <> 'true'
            and p.criado_em >= $1::date and p.criado_em < now() - interval '2 days'
            and not exists (select 1 from docs a where a.col = 'agendamentos' and a.data->>'pacoteId' = p.id)
-           and not exists (select 1 from docs m where m.col = 'missoes' and m.id = left('a_semagenda_' || p.id, 80)) limit 30`, [desde(r)]);
+           and not exists (select 1 from docs m where m.col = 'missoes' and m.id = left('a_semagenda_' || p.id, 80)) order by p.criado_em limit $2`, [desde(r), await vagas('semagenda')]);
       for (const { id, data: p } of rows) {
         const nome = await nomeCli(p.clienteId);
         await nova(`semagenda_${id}`, { ...r, funcaoPadrao: 'vendas' }, {
@@ -384,7 +386,7 @@ export default async function rotasMissoes(app, ctx) {
         `select id, data from docs where col = 'leads' and coalesce(data->>'etapa','novo') = 'novo'
            and jsonb_array_length(coalesce(data->'historico','[]'::jsonb)) = 0
            and criado_em >= $1::date and criado_em < now() - ($2::text || ' hours')::interval
-           and not exists (select 1 from docs m where m.col = 'missoes' and m.id = left('a_lead_' || docs.id, 80)) limit 30`, [desde(r), String(horas)]);
+           and not exists (select 1 from docs m where m.col = 'missoes' and m.id = left('a_lead_' || docs.id, 80)) order by criado_em limit $3`, [desde(r), String(horas), await vagas('lead')]);
       for (const { id, data: l } of rows) {
         await nova(`lead_${id}`, { ...r, funcaoPadrao: 'vendas' }, {
           titulo: `Fazer o primeiro contato: ${l.nome || 'lead'}`,
@@ -399,7 +401,7 @@ export default async function rotasMissoes(app, ctx) {
       const { rows } = await db.query(
         `select id, data from docs where col = 'nps' and (data->>'nota') ~ '^[0-9]+$' and (data->>'nota')::int <= 6
            and coalesce(data->>'data','') >= $1
-           and not exists (select 1 from docs m where m.col = 'missoes' and m.id = left('a_nps_' || docs.id, 80)) limit 30`, [desde(r)]);
+           and not exists (select 1 from docs m where m.col = 'missoes' and m.id = left('a_nps_' || docs.id, 80)) order by criado_em limit $2`, [desde(r), await vagas('nps')]);
       for (const { id, data: x } of rows) {
         const nome = await nomeCli(x.clienteId);
         await nova(`nps_${id}`, { ...r, funcaoPadrao: 'gerente' }, {
