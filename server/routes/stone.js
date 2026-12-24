@@ -139,7 +139,10 @@ export default async function rotasStone(app, ctx) {
     if (apagarChaves === true || apagarChaves === 'true' || c) {
       let lista = [];
       try { lista = JSON.parse((await segredos.ler('stone_conc_chaves')) || '[]'); } catch { /* vazio */ }
-      if (apagarChaves === true || apagarChaves === 'true') lista = [];
+      if (apagarChaves === true || apagarChaves === 'true') {
+        lista = [];
+        await segredos.gravar('stone_conc_chave', '', req.usuario); // chave única da primeira versão
+      }
       if (c && !lista.includes(c)) lista.push(c);
       if (lista.length > 5) return reply.code(400).send({ erro: 'No máximo 5 chaves. Apague as chaves salvas e adicione de novo.' });
       await segredos.gravar('stone_conc_chaves', lista.length ? JSON.stringify(lista) : '', req.usuario);
