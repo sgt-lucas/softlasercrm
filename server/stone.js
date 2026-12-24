@@ -25,8 +25,8 @@ export function criarStoneConciliacao({ chave, base = 'https://conciliation.ston
       }
       const buf = Buffer.from(await r.arrayBuffer());
       if (!r.ok) {
-        if (r.status === 401) throw new ErroStone('A Stone recusou a chave da Conciliação. Confira a chave em Configurações > Integrações > Pagamentos.');
-        if (r.status === 403) throw new ErroStone('A chave não está ligada a esse identificador da loja (StoneCode ou PaymentProfileId). Confira o identificador.');
+        if (r.status === 401) throw Object.assign(new ErroStone('A Stone recusou a chave da Conciliação. Confira a chave em Configurações > Integrações > Pagamentos.'), { status: 401 });
+        if (r.status === 403) throw Object.assign(new ErroStone(`Nenhuma chave salva vale para ${paymentProfileId ? 'esse PaymentProfileId' : `o StoneCode ${stoneCode}`}. Confira o número ou crie no Portal Stone uma chave com esse StoneCode selecionado e adicione aqui.`), { status: 403 });
         if (r.status === 404) return null;
         throw Object.assign(new ErroStone(`A Stone respondeu com erro ${r.status}. Tente de novo mais tarde.`), { status: r.status });
       }
