@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { papelDoUsuario, pode } from '../permissions.js';
 import { idValido } from '../store.js';
 import { ORIGEM_CADASTRO } from './site.js';
+import { planejarCobrancas, textoCobranca, TITULO_COBRANCA } from '../missoesCobranca.js';
 import { agoraLocal, diaSemana, somarDias, horariosClinica } from '../agenda.js';
 
 const YMD = /^\d{4}-\d{2}-\d{2}$/;
@@ -129,7 +130,7 @@ export default async function rotasMissoes(app, ctx) {
     const { id } = req.params;
     if (!idValido(id)) { erro(reply, 400, 'Identificador inválido.'); return null; }
     const m = await store.obter('missoes', id);
-    if (!m) { erro(reply, 404, 'Missão não encontrada.'); return null; }
+    if (!m || m.apagada) { erro(reply, 404, 'Missão não encontrada.'); return null; }
     return m;
   }
   const ehResp = (req, m) => !!req.usuario.membro_id && m.resp === req.usuario.membro_id;
@@ -169,6 +170,19 @@ export default async function rotasMissoes(app, ctx) {
     const m = await carregar(req, reply); if (!m) return;
     if (!podeConferir(req, m)) return reply.code(403).send({ erro: 'Só quem criou ou a gerência cancela esta missão.', codigo: 'permissao' });
     await store.gravar('missoes', req.params.id, (a) => ({ ...a, status: 'cancelada', despachos: [...(a.despachos || []), { tipo: 'cancelada', texto: txt(req.body?.texto, 500), por: req.usuario.id, porNome: req.usuario.nome, em: new Date().toISOString() }] }), meta(req));
+    return { ok: true };
+  });
+
+  // ---------- apagar de vez (só administração) ----------
+  // A missão que nasce sozinha (regra ou rotina) deixa só uma marca vazia e escondida, para o sistema não criar de novo.
+  app.post('/api/missoes/:id/apagar', async (req, reply) => {
+    const m = await carregar(req, reply); if (!m) return;
+    if (papelDe(req) !== 'admin') return reply.code(403).send({ erro: 'Só a administração apaga missões.', codigo: 'permissao' });
+    if (m.aprovacao && m.status === 'aberta') return erro(reply, 409, 'Aprove ou recuse o pedido antes de apagar esta missão.');
+    if (m.auto || m.rotinaId) {
+      const auto = m.auto && { ...m.auto, ...(m.auto.regra === 'atraso' && !m.auto.parcelas ? { parcelas: [req.params.id.slice('a_atraso_'.length)], cliente: m.vinculo?.id || '' } : {}) };
+      await store.gravar('missoes', req.params.id, () => ({ apagada: true, status: 'apagada', apagadaEm: new Date().toISOString(), ...(auto ? { auto } : {}), ...(m.rotinaId ? { rotinaId: m.rotinaId } : {}) }), { ...meta(req), acao: 'apagou' });
+    } else await store.apagar('missoes', req.params.id, meta(req));
     return { ok: true };
   });
 
@@ -272,7 +286,47 @@ export default async function rotasMissoes(app, ctx) {
     return criadas;
   }
 
-  // Cada regra cria no máximo 30 missões por rodada e só olha registros criados depois de ser ligada,
+  // Cobrança: uma missão por cliente, que acompanha as parcelas e fecha sozinha quando a dívida acaba.
+  // O fechamento vale mesmo com a regra desligada, para não sobrar missão de parcela já paga.
+  async function cobrancas(r, hoje, respDe, desde) {
+    const { rows: ms } = await ctx.db.query("select id, data from docs where col = 'missoes' and id like 'a\\_atraso\\_%' order by id");
+    const missoes = ms.map((m) => ({ ...m.data, id: m.id }));
+    if (!r.on && !missoes.some((m) => m.status === 'aberta' || m.status === 'conferir')) return 0;
+    const dias = Math.max(1, Math.min(60, Number(r.dias) || 3));
+    const [ate, de] = r.on ? [somarDias(hoje, -dias), somarDias(desde(r), -dias)] : ['', '9999-12-31'];
+    const jaCobradas = missoes.flatMap((m) => m.auto?.parcelas || [m.id.slice('a_atraso_'.length)]);
+    const { rows } = await ctx.db.query(
+      `select id, data from docs where col = 'pagamentos' and data->>'status' = 'pendente' and data->>'vencimento' < $1
+         and ((data->>'vencimento' <= $2 and data->>'vencimento' >= $3) or id = any($4::text[])) order by data->>'vencimento', id`, [hoje, ate, de, jaCobradas]);
+    const atrasadas = rows.map(({ id, data: p }) => ({ ...p, id, nova: p.vencimento <= ate && p.vencimento >= de }));
+    const porId = new Map(atrasadas.map((p) => [p.id, p]));
+    const plano = planejarCobrancas({ atrasadas, missoes });
+    const nomeDe = async (id) => (id && idValido(id) ? (await store.obter('clientes', id))?.nome || '' : '');
+    const texto = async (x) => textoCobranca(x.parcelas.map((i) => porId.get(i)).filter(Boolean), await nomeDe(x.clienteId));
+    const grava = (id, fn, acao) => store.gravar('missoes', id, (a) => (a && ['aberta', 'conferir'].includes(a.status) ? fn(a) : a), { usuario: SISTEMA, acao });
+    const nota = (a, tipo, t) => ({ despachos: [...(a.despachos || []), { tipo, texto: t, por: 'sistema', porNome: SISTEMA.nome, em: new Date().toISOString() }] });
+    for (const id of plano.fechar) await grava(id, (a) => ({ ...a, ...nota(a, 'paga', 'As parcelas desta missão não estão mais em atraso.'), status: 'encerrada', encerradaEm: new Date().toISOString(), ajuda: false, alerta: false }), 'fechou (parcelas pagas)');
+    for (const { id } of plano.juntar) await grava(id, (a) => ({ ...a, ...nota(a, 'cancelada', 'Juntada na missão única de cobrança desta cliente.'), status: 'cancelada' }), 'juntou na cobrança da cliente');
+    for (const x of plano.atualizar) {
+      const t = await texto(x);
+      // Título ou descrição que a gerência reescreveu ficam como estão.
+      await grava(x.id, (a) => ({ ...a, ...(TITULO_COBRANCA.test(a.titulo || '') ? t : {}), auto: { regra: 'atraso', cliente: x.clienteId, parcelas: x.parcelas } }), 'atualizou as parcelas');
+    }
+    let n = 0;
+    const p = respDe({ ...r, funcaoPadrao: 'vendas' });
+    for (const x of p ? plano.criar : []) {
+      const t = await texto(x);
+      const m = montarMissao({
+        ...t, prazo: hoje, passos: ['Contato feito com a cliente', 'Combinado novo pagamento ou registrado o motivo'],
+        vinculo: x.clienteId ? { tipo: 'cliente', id: x.clienteId, nome: await nomeDe(x.clienteId) } : null,
+        auto: { regra: 'atraso', cliente: x.clienteId, parcelas: x.parcelas },
+      }, p, SISTEMA);
+      if (idValido(x.id) && await criar(x.id, m, SISTEMA)) n++;
+    }
+    return n;
+  }
+
+  // Cada regra mantém no máximo 30 missões abertas (as próximas entram conforme alguma fecha) e só olha registros criados depois de ser ligada,
   // para não inundar a equipe com o passado migrado do sistema antigo.
   async function regrasAutomaticas(config, hoje, membros) {
     const auto = config.missoes?.auto || {};
@@ -282,6 +336,8 @@ export default async function rotasMissoes(app, ctx) {
       || membros.find((p) => (p.funcao || 'aplicadora') === (regra.funcaoPadrao || 'vendas'));
     const desde = (regra) => (YMD.test(regra.desde || '') ? regra.desde : hoje);
     const nomeCli = async (id) => (id && idValido(id) ? (await store.obter('clientes', id))?.nome || '' : '');
+    // Quantas ainda cabem: 30 menos as que a equipe ainda não fechou.
+    const vagas = async (regra) => Math.max(0, 30 - (await db.query("select count(*)::int as n from docs where col = 'missoes' and data->'auto'->>'regra' = $1 and data->>'status' in ('aberta','conferir')", [regra])).rows[0].n);
     async function nova(chave, regra, base, preferido) {
       const p = respDe(regra, preferido);
       if (!p) return;
@@ -289,28 +345,14 @@ export default async function rotasMissoes(app, ctx) {
       if (await criar(id, montarMissao({ prioridade: 'normal', prazo: hoje, ...base, auto: { regra: chave.split('_')[0] } }, p, SISTEMA), SISTEMA)) n++;
     }
 
-    if (auto.atraso?.on) {
-      const r = auto.atraso; const dias = Math.max(1, Math.min(60, Number(r.dias) || 3));
-      const limite = somarDias(hoje, -dias);
-      const { rows } = await db.query(
-        `select id, data from docs where col = 'pagamentos' and data->>'status' = 'pendente'
-           and data->>'vencimento' <= $1 and data->>'vencimento' >= $2 limit 30`, [limite, somarDias(desde(r), -dias)]);
-      for (const { id, data: p } of rows) {
-        const nome = await nomeCli(p.clienteId);
-        await nova(`atraso_${id}`, { ...r, funcaoPadrao: 'vendas' }, {
-          titulo: `Cobrar parcela atrasada${nome ? `: ${nome}` : ''}`,
-          desc: `${p.descricao || 'Parcela'}${p.parcela ? ` (${p.parcela})` : ''} de R$ ${Number(p.valor || 0).toFixed(2).replace('.', ',')}, vencida em ${String(p.vencimento).split('-').reverse().join('/')}. Ligue ou mande mensagem e registre o retorno.`,
-          vinculo: p.clienteId ? { tipo: 'cliente', id: p.clienteId, nome } : null,
-          passos: ['Contato feito com a cliente', 'Combinado novo pagamento ou registrado o motivo'],
-        });
-      }
-    }
+    n += await cobrancas(auto.atraso || {}, hoje, respDe, desde);
     if (auto.semAgenda?.on) {
       const r = auto.semAgenda;
       const { rows } = await db.query(
-        `select p.id, p.data from docs p where p.col = 'pacotes' and coalesce(p.data->>'status','') <> 'cancelado'
+        `select p.id, p.data from docs p where p.col = 'pacotes' and coalesce(p.data->>'status','') <> 'cancelado' and coalesce(p.data->>'importado','') <> 'true'
            and p.criado_em >= $1::date and p.criado_em < now() - interval '2 days'
-           and not exists (select 1 from docs a where a.col = 'agendamentos' and a.data->>'pacoteId' = p.id) limit 30`, [desde(r)]);
+           and not exists (select 1 from docs a where a.col = 'agendamentos' and a.data->>'pacoteId' = p.id)
+           and not exists (select 1 from docs m where m.col = 'missoes' and m.id = left('a_semagenda_' || p.id, 80)) order by p.criado_em limit $2`, [desde(r), await vagas('semagenda')]);
       for (const { id, data: p } of rows) {
         const nome = await nomeCli(p.clienteId);
         await nova(`semagenda_${id}`, { ...r, funcaoPadrao: 'vendas' }, {
@@ -343,7 +385,8 @@ export default async function rotasMissoes(app, ctx) {
       const { rows } = await db.query(
         `select id, data from docs where col = 'leads' and coalesce(data->>'etapa','novo') = 'novo'
            and jsonb_array_length(coalesce(data->'historico','[]'::jsonb)) = 0
-           and criado_em >= $1::date and criado_em < now() - ($2::text || ' hours')::interval limit 30`, [desde(r), String(horas)]);
+           and criado_em >= $1::date and criado_em < now() - ($2::text || ' hours')::interval
+           and not exists (select 1 from docs m where m.col = 'missoes' and m.id = left('a_lead_' || docs.id, 80)) order by criado_em limit $3`, [desde(r), String(horas), await vagas('lead')]);
       for (const { id, data: l } of rows) {
         await nova(`lead_${id}`, { ...r, funcaoPadrao: 'vendas' }, {
           titulo: `Fazer o primeiro contato: ${l.nome || 'lead'}`,
@@ -357,7 +400,8 @@ export default async function rotasMissoes(app, ctx) {
       const r = auto.npsBaixo;
       const { rows } = await db.query(
         `select id, data from docs where col = 'nps' and (data->>'nota') ~ '^[0-9]+$' and (data->>'nota')::int <= 6
-           and coalesce(data->>'data','') >= $1 limit 30`, [desde(r)]);
+           and coalesce(data->>'data','') >= $1
+           and not exists (select 1 from docs m where m.col = 'missoes' and m.id = left('a_nps_' || docs.id, 80)) order by criado_em limit $2`, [desde(r), await vagas('nps')]);
       for (const { id, data: x } of rows) {
         const nome = await nomeCli(x.clienteId);
         await nova(`nps_${id}`, { ...r, funcaoPadrao: 'gerente' }, {
@@ -373,8 +417,12 @@ export default async function rotasMissoes(app, ctx) {
       const { rows } = await db.query(
         `select p.id, p.data, coalesce((select sum((m.data->>'qtd')::numeric) from docs m where m.col = 'movEstoque' and m.data->>'produtoId' = p.id and (m.data->>'qtd') ~ '^-?[0-9.]+$'), 0) as saldo
            from docs p where p.col = 'produtos' and coalesce(p.data->>'ativo','true') <> 'false' and (p.data->>'minimo') ~ '^[0-9.]+$'`);
+      // Compra que a administração apagou só volta depois que o estoque subir e cair de novo.
+      const apagadas = (await db.query("select id, data->'auto'->>'produto' as produto from docs where col = 'missoes' and data->>'status' = 'apagada' and data->'auto'->>'regra' = 'estoque'")).rows;
       for (const { id, data: p, saldo } of rows) {
-        if (Number(saldo) > Number(p.minimo)) continue;
+        const marcas = apagadas.filter((x) => x.produto === id);
+        if (Number(saldo) > Number(p.minimo)) { for (const x of marcas) await store.apagar('missoes', x.id, { usuario: SISTEMA }); continue; }
+        if (marcas.length) continue;
         const { rows: abertas } = await db.query(
           "select 1 from docs where col = 'missoes' and data->'auto'->>'produto' = $1 and data->>'status' in ('aberta','conferir') limit 1", [id]);
         if (abertas.length) continue;

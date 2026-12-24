@@ -134,6 +134,7 @@ export function mesesDoDoc(col, id, doc) {
 // Documento visível para esta pessoa (coleções com linha: true).
 export function veDoc(col, doc, usuario, papel, config) {
   if (!COLECOES[col]?.linha || !doc) return true;
+  if (col === 'missoes' && doc.apagada) return false; // marca de missão automática apagada: ninguém vê
   if (papel === 'admin' || pode(papel, COLECOES[col].linhaTodos || 'missoes', config)) return true;
   return !!usuario && ((!!usuario.membro_id && doc.resp === usuario.membro_id) || doc.criadoPor === usuario.id);
 }

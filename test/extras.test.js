@@ -150,6 +150,57 @@ test('missões automáticas: parcela atrasada e lead sem contato, sem pegar o pa
   assert.equal((await req('GET', '/api/dados', admin)).json().config.missoes.auto.atraso.on, true);
 });
 
+test('cobrança: uma missão por cliente, que acompanha as parcelas e fecha quando tudo é pago', async () => {
+  const cobr = async () => (await dados(gerente)).missoes.filter((m) => m.auto?.cliente === 'cCob');
+  await req('PUT', '/api/dados/clientes/cCob', admin, { nome: 'Cliente Cobrança', tel: '61999990001' });
+  for (const [id, d] of [['pc1', -5], ['pc2', -4]]) await req('PUT', `/api/dados/pagamentos/${id}`, admin, { clienteId: 'cCob', descricao: 'Pacote', valor: 100, vencimento: somar(hoje(), d), status: 'pendente' });
+  // Ligada hoje, a regra olha o que venceu desde 3 dias atrás: as duas acima são de antes e não entram.
+  await app.rodadaMissoes();
+  assert.equal((await cobr()).length, 0);
+  for (const id of ['pc3', 'pc4']) await req('PUT', `/api/dados/pagamentos/${id}`, admin, { clienteId: 'cCob', descricao: 'Pacote', valor: 100, vencimento: somar(hoje(), -3), status: 'pendente' });
+  await app.rodadaMissoes(); await app.rodadaMissoes();
+  let [m, outra] = await cobr();
+  assert.equal(outra, undefined);
+  assert.equal(m.titulo, 'Cobrar 2 parcelas atrasadas: Cliente Cobrança');
+  assert.deepEqual(m.auto.parcelas, ['pc3', 'pc4']);
+  await req('PATCH', '/api/dados/pagamentos/pc3', admin, { status: 'pago', pagoEm: hoje() });
+  await app.rodadaMissoes();
+  [m] = await cobr();
+  assert.equal(m.status, 'aberta');
+  assert.equal(m.titulo, 'Cobrar parcela atrasada: Cliente Cobrança');
+  await req('PATCH', '/api/dados/pagamentos/pc4', admin, { status: 'pago', pagoEm: hoje() });
+  await app.rodadaMissoes();
+  [m] = await cobr();
+  assert.equal(m.status, 'encerrada');
+  assert.equal(m.despachos.at(-1).tipo, 'paga');
+});
+
+test('apagar missão: só a administração, e a automática não volta', async () => {
+  const { ids: [id] } = (await req('POST', '/api/missoes', gerente, { titulo: 'Criada por engano', resp: ['m2'] })).json();
+  assert.equal((await req('POST', `/api/missoes/${id}/apagar`, gerente, {})).statusCode, 403);
+  assert.equal((await req('POST', `/api/missoes/${id}/apagar`, admin, {})).statusCode, 200);
+  assert.equal((await req('POST', `/api/missoes/${id}/apagar`, admin, {})).statusCode, 404);
+  assert.ok((await dados(admin)).missoes.some((m) => m.id === 'a_nps_n1'));
+  for (const x of ['a_nps_n1', 'a_atraso_pAtras']) assert.equal((await req('POST', `/api/missoes/${x}/apagar`, admin, {})).statusCode, 200);
+  const rot = (await dados(admin)).missoes.find((m) => m.rotinaId === 'r1');
+  assert.equal((await req('POST', `/api/missoes/${rot.id}/apagar`, admin, {})).statusCode, 200);
+  await app.rodadaMissoes();
+  const ids = (await dados(admin)).missoes.map((m) => m.id);
+  for (const x of [id, 'a_nps_n1', 'a_atraso_pAtras', rot.id]) assert.ok(!ids.includes(x), x);
+  assert.equal((await req('POST', '/api/missoes/a_nps_n1/despacho', admin, { tipo: 'resolvido' })).statusCode, 404);
+});
+
+test('missões automáticas: pacote importado não vira missão, e cada regra tem no máximo 30 abertas', async () => {
+  assert.equal((await req('POST', '/api/missoes/config', gerente, { auto: { atraso: { on: true, dias: 3, resp: 'm1' }, npsBaixo: { on: true }, semAgenda: { on: true, resp: 'm1' } } })).statusCode, 200);
+  for (let i = 0; i < 33; i++) await req('PUT', `/api/dados/pacotes/pkAuto${i}`, admin, { clienteId: '', nome: 'Pacote', areas: [], sessoes: 5, valor: 0, status: 'ativo', ...(i < 2 ? { importado: true } : {}) });
+  await app.db.query("update docs set criado_em = now() - interval '3 days' where col = 'pacotes' and id like 'pkAuto%'");
+  await app.store.gravar('config', 'clinica', (a) => ({ ...a, missoes: { ...a.missoes, auto: { ...a.missoes.auto, semAgenda: { ...a.missoes.auto.semAgenda, desde: '2026-01-01' } } } }));
+  await app.rodadaMissoes(); await app.rodadaMissoes();
+  const ms = (await dados(gerente)).missoes.filter((m) => m.auto?.regra === 'semagenda');
+  assert.equal(ms.length, 30);
+  assert.ok(!ms.some((m) => ['a_semagenda_pkAuto0', 'a_semagenda_pkAuto1'].includes(m.id)));
+});
+
 test('agenda no celular: link .ics com iniciais, sem telefone', async () => {
   await req('PUT', '/api/dados/clientes/c1', admin, { nome: 'Joana Maria Silva', tel: '61999990000' });
   await req('PUT', '/api/dados/agendamentos/g1', admin, { clienteId: 'c1', profissionalId: 'm2', data: hoje(), hora: '23:50', duracao: 30, areas: ['a1'], salaId: 's1', status: 'agendado' });

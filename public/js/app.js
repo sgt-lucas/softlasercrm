@@ -1253,7 +1253,7 @@ V.agenda=function(){
     const evs=doCol.map(a=>{const cl=cli(a.clienteId);const p=prof(a.profissionalId);const f=fx[a.id]||{i:0,n:1};const pos=f.n>1?`;left:calc(${(f.i/f.n*100).toFixed(3)}% + 2px);right:auto;width:calc(${(100/f.n).toFixed(3)}% - 4px)`:"";
       const top=(toMin(a.hora)-DAY_START)*PX,h=Math.max(EV_MIN,(Number(a.duracao)||30)*PX-2);const conf=conflitos(a).length>0;
       return `<div class="ev ${esc(a.status)} ${conf?"conflito":""} ${h<30?"curto":""}" style="--evc:${esc(p?.cor||"#0D7A72")};top:${top}px;height:${h}px${pos}" data-act="agFicha" data-id="${esc(a.id)}" title="${esc(a.hora+" "+(cl?.nome||"")+" · "+agDesc(a))}">
-        <span class="st ${esc(a.status)}"></span><b>${esc(a.hora)} ${esc(cl?.nome||"Cliente removida")}${waIcone(cl)}${tagIcones(cl,a)}</b>${h>34?`<small>${esc(agDesc(a))}</small>`:""}${h>50?`<small>${esc(mode==="semana"?(p?.nome||""):(S.agGroup==="sala"?(p?.nome||""):(sala(a.salaId)?.nome||"")))}</small>`:""}</div>`}).join("");
+        <span class="st ${esc(a.status)}"></span><b>${esc(a.hora)} ${waIcone(cl)}${esc(cl?.nome||"Cliente removida")}${tagIcones(cl,a)}</b>${h>34?`<small>${esc(agDesc(a))}</small>`:""}${h>50?`<small>${esc(mode==="semana"?(p?.nome||""):(S.agGroup==="sala"?(p?.nome||""):(sala(a.salaId)?.nome||"")))}</small>`:""}</div>`}).join("");
     let off="";
     const offBox=(a,z)=>{a=Math.max(DAY_START,a);z=Math.min(DAY_END,z);return z>a?`<div class="ag-off" style="top:${(a-DAY_START)*PX}px;height:${(z-a)*PX}px"></div>`:""};
     {const pidH=mode==="dia"&&S.agGroup==="prof"?(c.key&&c.key!=="_none"?c.key:""):(mode==="semana"&&S.agProf?S.agProf:"");let cur=DAY_START;intervalos(c.date,pidH).forEach(([a,z])=>{off+=offBox(cur,a);cur=Math.max(cur,z)});off+=offBox(cur,DAY_END)}
