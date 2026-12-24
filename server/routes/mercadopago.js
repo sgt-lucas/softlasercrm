@@ -1,6 +1,6 @@
 // Rotas do Mercado Pago: credenciais (administração), cobrar uma parcela, cobrança recorrente
 // de uma venda, conferência manual e aviso automático de pagamento (webhook).
-import { criarMP, avisoAutentico, pagador, ErroMP } from '../mercadopago.js';
+import { criarMP, avisoAutentico, avisoFormatoAntigo, motivoRecusa, rotulo, urlAviso, pagador, ErroMP } from '../mercadopago.js';
 import { podeEscrever, papelDoUsuario } from '../permissions.js';
 import { idValido } from '../store.js';
 import { urlBase } from './integracoes.js';
@@ -40,6 +40,7 @@ export default async function rotasMercadoPago(app, ctx) {
     const cs = store.config().contas || [];
     return (cs.find((c) => c.tipo === 'gateway') || cs.find((c) => c.tipo === 'banco') || cs[0])?.id || '';
   };
+  // Endereço para cadastrar no painel do Mercado Pago (o das cobranças é urlAviso).
   const avisoUrl = (req) => `${urlBase(req, cfg)}/api/webhooks/mercadopago`;
   // O Mercado Pago só aceita avisos para endereços públicos com https.
   const avisoAceito = (url) => url.startsWith('https://');
@@ -130,7 +131,15 @@ export default async function rotasMercadoPago(app, ctx) {
     const segredo = await segredos.ler('mp_webhook_segredo');
     // O manifesto da assinatura usa só o data.id da URL; quando ele não vem na URL (ex.: teste do painel), fica de fora.
     if (segredo && !avisoAutentico(segredo, req.headers, q['data.id'])) {
-      await registrarEvento(false, `assinatura inválida (${req.headers['x-signature'] ? 'assinatura não confere: confira a assinatura secreta' : 'aviso sem assinatura'}; data.id na URL: ${q['data.id'] ? 'sim' : 'não'})`, b, cab);
+      // Formato antigo: não dá para saber se é verdadeiro, então não consulta nem baixa nada. Responde 200
+      // porque com 401 o Mercado Pago repete o mesmo aviso por dias. O pagamento entra pelo aviso assinado
+      // ou pela conferência periódica. Guarda só o resumo, já que qualquer pessoa pode chamar este endereço.
+      if (avisoFormatoAntigo(q, b)) {
+        const topico = rotulo(q.topic || b.topic);
+        await registrarEvento(false, `ignorado, sem problema: formato antigo do Mercado Pago, que não dá para conferir. Os pagamentos entram pelo aviso assinado ou pela consulta automática (aviso de ${topico})`, { formato: 'ipn', topico, id: q.id ? rotulo(q.id) : '' }, cab);
+        return { ok: true, ignorado: true };
+      }
+      await registrarEvento(false, motivoRecusa(req.headers, q['data.id'], tipo), b, cab);
       return reply.code(401).send({ erro: 'Assinatura inválida.' });
     }
     if (!id || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) { await registrarEvento(true, `ignorado (${tipo || 'sem tipo'})`, b, cab); return { ok: true }; }
@@ -250,12 +259,12 @@ export default async function rotasMercadoPago(app, ctx) {
     await store.gravar('pagamentos', id, (a) => ({ ...a, cobranca }), { usuario, ip, acao: tipo === 'pix' ? 'gerou Pix no Mercado Pago' : 'gerou link de pagamento no Mercado Pago' });
     return { cobranca, avisoAutomatico: avisoAceito(aviso) };
   }
-  ctx.mp = { gerarCobranca: (id, tipo, o = {}) => gerarCobranca(id, tipo, { aviso: cfg.publicUrl ? `${cfg.publicUrl}/api/webhooks/mercadopago` : '', ...o }) };
+  ctx.mp = { gerarCobranca: (id, tipo, o = {}) => gerarCobranca(id, tipo, { aviso: cfg.publicUrl ? urlAviso(cfg.publicUrl) : '', ...o }) };
 
   app.post('/api/pagamentos/:id/cobrar', async (req, reply) => {
     if (!podeCobrar(req)) return reply.code(403).send({ erro: 'Seu perfil não pode gerar cobranças.', codigo: 'permissao' });
     try {
-      const r = await gerarCobranca(req.params.id, req.body?.tipo === 'pix' ? 'pix' : 'link', { usuario: req.usuario, ip: req.ip, aviso: avisoUrl(req) });
+      const r = await gerarCobranca(req.params.id, req.body?.tipo === 'pix' ? 'pix' : 'link', { usuario: req.usuario, ip: req.ip, aviso: urlAviso(urlBase(req, cfg)) });
       if (r.erro) return reply.code(r.status).send({ erro: r.erro });
       return { ok: true, ...r };
     } catch (e) { return responderErro(reply, e); }

@@ -122,7 +122,7 @@ test('compra com horário: segura a agenda e abre o pagamento com preço do CRM'
   assert.equal(pref.items[0].unit_price, 1000, 'preço parcelado vem do CRM, não do navegador');
   assert.equal(pref.payment_methods.installments, 10);
   assert.match(pref.external_reference, /^site:/);
-  assert.equal(pref.notification_url, 'https://softlaser.exemplo.com.br/api/webhooks/mercadopago');
+  assert.equal(pref.notification_url, 'https://softlaser.exemplo.com.br/api/webhooks/mercadopago?source_news=webhooks');
   assert.equal(pref.back_urls.success, `https://softlaser.exemplo.com.br/pedido/${pedidoToken}`);
   pedidoId = pref.external_reference.slice(5);
   const ags = await dados('agendamentos');

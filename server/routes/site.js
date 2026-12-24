@@ -9,7 +9,7 @@
 //  3. A cliente paga no Mercado Pago. Quando o pagamento é aprovado (aviso automático ou conferência),
 //     o pedido vira venda + pacotes + conta recebida no CRM e a reserva vira sessão confirmada.
 //  4. Sem pagamento dentro do prazo, a reserva é liberada e o pedido vira lead para a equipe ligar.
-import { criarMP, pagador, ErroMP } from '../mercadopago.js';
+import { criarMP, pagador, urlAviso, ErroMP } from '../mercadopago.js';
 import { token, novoId } from '../seguranca.js';
 import { idValido } from '../store.js';
 import { urlBase } from './integracoes.js';
@@ -627,7 +627,7 @@ export default async function rotasSite(app, ctx) {
           ? { excluded_payment_types: [{ id: 'ticket' }, { id: 'bank_transfer' }, { id: 'atm' }], installments: car.maxParcelas, default_installments: car.maxParcelas }
           : { excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }], installments: 1 },
         back_urls: { success: volta, pending: volta, failure: volta },
-        ...(https ? { auto_return: 'approved', notification_url: `${base}/api/webhooks/mercadopago` } : {}),
+        ...(https ? { auto_return: 'approved', notification_url: urlAviso(base) } : {}),
         statement_descriptor: clinica.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 13) || undefined,
         expires: true, expiration_date_to: expira.toISOString().replace('Z', '-00:00'),
         date_of_expiration: expira.toISOString().replace('Z', '-00:00'),
@@ -706,7 +706,7 @@ export default async function rotasSite(app, ctx) {
         ...(teste ? {} : { payer: { name: pg.first_name, surname: pg.last_name, email, identification: pg.identification } }),
         payment_methods: { excluded_payment_types: [{ id: 'ticket' }, { id: 'atm' }], installments: 1 },
         back_urls: { success: volta, pending: volta, failure: volta },
-        ...(https ? { auto_return: 'approved', notification_url: `${base}/api/webhooks/mercadopago` } : {}),
+        ...(https ? { auto_return: 'approved', notification_url: urlAviso(base) } : {}),
         statement_descriptor: clinica.replace(/[^A-Za-z0-9 ]/g, '').slice(0, 13) || undefined,
         expires: true, expiration_date_to: expira.toISOString().replace('Z', '-00:00'),
         date_of_expiration: expira.toISOString().replace('Z', '-00:00'),
