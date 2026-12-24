@@ -295,6 +295,8 @@ const cli=id=>grupo(S.clientes,"id").get(id)?.[0];
 /* Guarda o resultado de contas pesadas enquanto as listas usadas não mudam. */
 const _memo={};function memo(k,deps,fn){const m=_memo[k];if(m&&m.deps.length===deps.length&&m.deps.every((d,i)=>d===deps[i]))return m.v;const v=fn();_memo[k]={deps,v};return v}
 const prof=id=>S.config.profissionais.find(p=>p.id===id);
+// Quem atendeu: a pessoa da equipe ou, nas sessões do sistema antigo de quem não está cadastrada, o nome que veio de lá.
+const quemAtendeu=a=>prof(a.profissionalId)?.nome||(a.importado&&((a.obs||"").match(/Realizado por: ([^\n]+)/)||[])[1])||"";
 const sala=id=>S.config.salas.find(p=>p.id===id);
 const area=id=>grupo(S.config.areas,"id").get(id)?.[0];
 const norm=v=>String(v||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
@@ -332,6 +334,19 @@ function areasLiberadas(cid,pacoteId){const c=cli(cid);if(!c)return null;
   return new Set(pk.flatMap(p=>p.areas||[]))}
 const temVitalicio=cid=>(grupo(S.pacotes,"clienteId").get(cid)||[]).some(p=>p.vitalicio&&p.status!=="cancelado");
 const pacoteAtivo=p=>p.status!=="cancelado"&&saldo(p)>0;
+/* Pacotes da cliente que servem para uma sessão: com sessão livre e com alguma das áreas (se um cobre todas, só ele conta). */
+function pacotesQueServem(cid,areas=[]){const l=(grupo(S.pacotes,"clienteId").get(cid)||[]).filter(p=>pacoteAtivo(p)&&(p.vitalicio||saldo(p)-reservadas(p)>0)&&(!areas.length||p.vitalicio||(p.areas||[]).some(a=>areas.includes(a))));
+  const todas=areas.length?l.filter(p=>p.vitalicio||areas.every(a=>(p.areas||[]).includes(a))):l;return todas.length?todas:l}
+const temPacoteAtivo=cid=>(grupo(S.pacotes,"clienteId").get(cid)||[]).some(pacoteAtivo);
+/* Sessão de quem tem pacote, mas sem pacote ligado. "avulsa" = a equipe escolheu cobrar à parte; pedidoSiteId = compra do site ainda sem pagamento. */
+const semPacoteAg=a=>a.tipo!=="avaliacao"&&!a.pacoteId&&!a.avulsa&&!a.pedidoSiteId&&temPacoteAtivo(a.clienteId);
+const agsSemPacote=()=>memo("agsSemPac",[S.ags,S.pacotes,today()],()=>{const t=today();return S.ags.filter(a=>a.data>=t&&ABERTO(a.status)&&semPacoteAg(a)).sort(byHora)});
+/* Cobranças avulsas em aberto de quem tem pacote que serve: podem ter nascido por engano. */
+const avulsasAConferir=()=>memo("avulConf",[S.pags,S.ags,S.pacotes],()=>S.pags.filter(p=>{if(p.status!=="pendente"||!p.agendamentoId)return false;const a=(grupo(S.ags,"id").get(p.agendamentoId)||[])[0];return!!a&&semPacoteAg(a)&&pacotesQueServem(a.clienteId,a.areas||[]).length>0}).sort((a,b)=>(a.vencimento||"").localeCompare(b.vencimento||"")));
+/* Sessões avulsas feitas neste sistema que ficaram sem cobrança (a aplicadora registra, mas não cria cobrança). */
+const avulsasSemCobranca=()=>memo("avulSem",[S.pags,S.ags],()=>S.ags.filter(a=>a.status==="realizado"&&a.tipo!=="avaliacao"&&!a.pacoteId&&!a.pedidoSiteId&&a.registro&&a.registro.obs!=="Sessão do sistema antigo"&&!a.semCobranca&&+(a.valor??priceOf(a.areas||[]))>0&&!grupo(S.pags,"agendamentoId").has(a.id)).sort((a,b)=>byHora(b,a)));
+const cobrancaAvulsa=a=>({clienteId:a.clienteId,agendamentoId:a.id,pacoteId:"",descricao:`Sessão avulsa: ${areasTxt(a.areas)}`,valor:Number(a.valor??priceOf(a.areas||[])),vencimento:a.data,status:"pendente",forma:"",criadoEm:today()});
+const podeCobrar=()=>pode("pagamentos")||pode("pacotes")||pode("financeiro");
 const pagStatus=p=>p.status==="pendente"&&p.vencimento&&p.vencimento<today()?"vencido":p.status;
 const funcaoOf=p=>p?.funcao||"aplicadora";
 const profsAgenda=()=>S.config.profissionais.filter(p=>(funcaoOf(p)==="aplicadora"||funcaoOf(p)==="agenda")&&p.ativo!==false);
@@ -453,10 +468,21 @@ const baseComissao=()=>S.config.comissaoBase==="recebido"?"recebido":"venda";
 function comissaoCalc(m,de,ate){let itens;const tipo=funcaoOf(m)==="aplicadora"?"sessoes":baseComissao();
   if(tipo==="sessoes")itens=S.ags.filter(a=>a.profissionalId===m.id&&a.status==="realizado"&&a.tipo!=="avaliacao"&&noPer(a.data,de,ate)).sort(byHora).map(a=>({data:a.data,desc:`Sessão · ${cli(a.clienteId)?.nome||"Cliente"} · ${areasTxt(a.areas)}${a.pacoteId?"":" (avulsa)"}`,valor:valorSessao(a)}));
   else if(tipo==="recebido"){itens=[];S.pags.filter(p=>recebido(p)&&noPer(p.pagoEm,de,ate)).sort((a,b)=>a.pagoEm.localeCompare(b.pagoEm)).forEach(p=>{const d=`Recebido · ${cli(p.clienteId)?.nome||"Cliente"} · ${p.descricao||""}${p.parcela?" ("+p.parcela+")":""}`;
-    if(p.pacoteId){if(pacote(p.pacoteId)?.vendedorId===m.id)itens.push({data:p.pagoEm,desc:d,valor:+p.valor||0})}
-    else if(p.vendaId){const v=venda(p.vendaId);if(!v||!(+v.total))return;const mine=pacsVenda(v).filter(k=>k.vendedorId===m.id).reduce((s,k)=>s+(+k.valor||0),0);if(mine>0)itens.push({data:p.pagoEm,desc:d+(mine<+v.total?` · sua parte ${Math.round(mine/v.total*100)}%`:""),valor:Math.round((+p.valor||0)*mine/v.total*100)/100})}})}
-  else itens=S.pacotes.filter(p=>p.vendedorId===m.id&&p.status!=="cancelado"&&noPer(p.criadoEm,de,ate)).sort((a,b)=>(a.criadoEm||"").localeCompare(b.criadoEm||"")).map(p=>({data:p.criadoEm,desc:`Venda · ${cli(p.clienteId)?.nome||"Cliente"} · ${p.nome}`,valor:+p.valor||0}));
-  const base=Math.round(sumV(itens)*100)/100;const perfil=(S.config.perfisComissao||[]).find(x=>x.id===m.perfilComissaoId);const pct=perfil?pctFaixa(perfil.faixasTxt,base):(+m.comissao||0);return{itens,base,pct,valor:Math.round(base*pct)/100,tipo,perfil:perfil?.nome||""}}
+    if(p.pacoteId){if(pacote(p.pacoteId)?.vendedorId===m.id)itens.push({data:p.pagoEm,desc:d,valor:+p.valor||0,formas:[{f:p.forma||"",v:+p.valor||0}]})}
+    else if(p.vendaId){const v=venda(p.vendaId);if(!v||!(+v.total))return;const mine=pacsVenda(v).filter(k=>k.vendedorId===m.id).reduce((s,k)=>s+(+k.valor||0),0);const vl=Math.round((+p.valor||0)*mine/v.total*100)/100;if(mine>0)itens.push({data:p.pagoEm,desc:d+(mine<+v.total?` · sua parte ${Math.round(mine/v.total*100)}%`:""),valor:vl,formas:[{f:p.forma||"",v:vl}]})}})}
+  else itens=S.pacotes.filter(p=>p.vendedorId===m.id&&p.status!=="cancelado"&&noPer(p.criadoEm,de,ate)).sort((a,b)=>(a.criadoEm||"").localeCompare(b.criadoEm||"")).map(p=>({data:p.criadoEm,desc:`Venda · ${cli(p.clienteId)?.nome||"Cliente"} · ${p.nome}`,valor:+p.valor||0,formas:formasDoPacote(p)}));
+  return aplicarPct(m,{itens,tipo})}
+/* Comissão por forma de pagamento: o perfil pode ter um % para cada forma (crédito, recorrente, débito...).
+   Forma sem % própria usa a faixa do perfil (ou o % fixo da pessoa). Venda com várias formas é dividida na proporção do que foi lançado em cada uma. */
+const FORMAS_COM=["credito","recorrente","debito","pix","boleto","dinheiro"];
+function formasDoPacote(p){const v=p.vendaId&&venda(p.vendaId);const ps=v?pagsVenda(v):(grupo(S.pags,"pacoteId").get(p.id)||[]).filter(x=>x.status!=="cancelado");const tot=sumV(ps);if(!(tot>0))return[];const val=+p.valor||0;const by={};ps.forEach(x=>{by[x.forma||""]=(by[x.forma||""]||0)+(+x.valor||0)});return Object.entries(by).map(([f,v])=>({f,v:Math.round(val*v/tot*100)/100}))}
+const pctBR=x=>String(x).replace(".",",");const pctNum=x=>x===""||x==null||!isFinite(+String(x).replace(",","."))?null:+String(x).replace(",",".");
+function aplicarPct(m,{itens,tipo}){const base=Math.round(sumV(itens)*100)/100;const perfil=(S.config.perfisComissao||[]).find(x=>x.id===m.perfilComissaoId);
+  const padrao=perfil&&String(perfil.faixasTxt||"").trim()?pctFaixa(perfil.faixasTxt,base):(+m.comissao||0);const pf=(perfil&&perfil.pctForma)||{};
+  const pctDe=f=>{const n=pctNum(pf[f]);return n==null?padrao:n};let bruto=0;const usados=new Set();
+  itens.forEach(i=>{const parts=i.formas&&i.formas.length?i.formas:[{f:"",v:+i.valor||0}];let c=0;const ps=[];parts.forEach(x=>{const q=pctDe(x.f);c+=x.v*q;usados.add(q);if(!ps.includes(q))ps.push(q)});bruto+=c;i.pct=ps.map(pctBR).join(" / ");i.com=Math.round(c)/100;i.formaTxt=[...new Set(parts.map(x=>FORMAS[x.f]||(x.f?x.f:"")).filter(Boolean))].join(" + ")});
+  const porForma=usados.size>1;const valor=Math.round(bruto)/100;const pct=porForma?Math.round(valor/base*10000)/100:(usados.size?[...usados][0]:padrao);
+  return{itens,base,pct,valor,tipo,perfil:perfil?.nome||"",porForma}}
 function pctFaixa(txt,base){const fx=String(txt||"").split("\n").map(l=>{const ns=(l.match(/\d[\d.]*(,\d+)?/g)||[]).map(x=>+x.replace(/\./g,"").replace(",","."));if(!ns.length)return null;return/acima|mais/i.test(l)||ns.length<2?{ate:null,pct:ns[ns.length-1]}:{ate:ns[0],pct:ns[ns.length-1]}}).filter(Boolean).sort((a,b)=>(a.ate??1e15)-(b.ate??1e15));for(const f of fx)if(f.ate==null||base<=f.ate)return f.pct;return fx.length?fx[fx.length-1].pct:0}
 const tipoBaseTxt=(t,n)=>t==="sessoes"?`${n} sess${n===1?"ão realizada":"ões realizadas"}`:t==="recebido"?`${n} recebimento${n===1?"":"s"} de vendas`:`${n} venda${n===1?"":"s"}`;
 const comissionados=()=>S.config.profissionais.filter(p=>+p.comissao>0||p.perfilComissaoId||S.comissoes.some(c=>c.membroId===p.id));
@@ -551,7 +577,7 @@ function relDados(k,de,ate){let cols=[],rows=[],tot=null,nota="";const tel=c=>c?
     nota=`Cálculo pelo período escolhido. Vendas: sobre o ${baseComissao()==="recebido"?"valor recebido":"valor vendido"}. Aplicadoras: sobre as sessões realizadas.`;}
   else if(k==="agendamentos"){const as=S.ags.filter(a=>noPer(a.data,de,ate)).sort(byHora);
     cols=[["Data","d"],["Hora","t"],["Cliente","t"],["Tipo","t"],["Áreas","t"],["Profissional","t"],["Status","t"],["Cancelado por / motivo","t"]];
-    rows=as.map(a=>[a.data,a.hora,cli(a.clienteId)?.nome||"Cliente removida",a.tipo==="avaliacao"?"Avaliação":a.pacoteId?"Sessão de pacote":"Sessão avulsa",areasTxt(a.areas),prof(a.profissionalId)?.nome||"—",ST_AG[a.status]||a.status,a.cancelamento?`${a.cancelamento.quem==="clinica"?"Clínica":"Cliente"}: ${a.cancelamento.motivo||""}`:""]);
+    rows=as.map(a=>[a.data,a.hora,cli(a.clienteId)?.nome||"Cliente removida",a.tipo==="avaliacao"?"Avaliação":a.pacoteId?"Sessão de pacote":"Sessão avulsa",areasTxt(a.areas),quemAtendeu(a)||"—",ST_AG[a.status]||a.status,a.cancelamento?`${a.cancelamento.quem==="clinica"?"Clínica":"Cliente"}: ${a.cancelamento.motivo||""}`:""]);
     const ct=s=>as.filter(a=>a.status===s).length;nota=`${ct("realizado")} realizados, ${ct("faltou")} faltas, ${ct("cancelado")} cancelados, ${ct("agendado")+ct("confirmado")+ct("compareceu")+ct("andamento")} em aberto.`;}
   else if(k==="ocupacao"){const ps=S.config.profissionais.filter(p=>funcaoOf(p)==="aplicadora"&&(p.ativo!==false||S.ags.some(a=>a.profissionalId===p.id&&noPer(a.data,de,ate))));const H=horarios();const dias=[];for(let d=de;d<=ate&&dias.length<400;d=addDays(d,1))dias.push(d);
     cols=[["Aplicadora","t"],["Horas disponíveis","1"],["Horas agendadas","1"],["Ocupação","%"],["Realizadas","n"],["Faltas","n"],["Cancelados","n"]];
@@ -714,7 +740,7 @@ function agCliModal(){const clis=[...S.clientes].sort((a,b)=>(a.nome||"").locale
   openModal({title:"Agenda da cliente",wide:true,submit:"Fechar",
     body:`${fld("ac_c","Cliente",`<select id="ac_c" name="cli"><option value="">Escolha…</option>${clis.map(c=>opt(c.id,c.nome,false)).join("")}</select>`)}<div id="ac_res"></div>`,
     onOpen:form=>{const go=()=>{const id=form.cli.value;if(!id){$("#ac_res").innerHTML="";return}const l=(grupo(S.ags,"clienteId").get(id)||[]).filter(a=>true).sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora));const fut=l.filter(a=>a.data>=today()&&ABERTO(a.status)).reverse(),pas=l.filter(a=>!(a.data>=today()&&ABERTO(a.status)));
-      const row=a=>`<tr class="click" data-act="openAg" data-id="${esc(a.id)}"><td>${fmtDate(a.data)} ${esc(a.hora)}</td><td>${a.tipo==="avaliacao"?"Avaliação":esc((a.areas||[]).map(i=>area(i)?.nome).filter(Boolean).join(", ")||"—")}</td><td>${esc(prof(a.profissionalId)?.nome||"—")}</td><td><span class="pill ${esc(a.status)}">${esc(ST_AG[a.status]||a.status)}</span></td></tr>`;
+      const row=a=>`<tr class="click" data-act="openAg" data-id="${esc(a.id)}"><td>${fmtDate(a.data)} ${esc(a.hora)}</td><td>${a.tipo==="avaliacao"?"Avaliação":esc((a.areas||[]).map(i=>area(i)?.nome).filter(Boolean).join(", ")||"—")}</td><td>${esc(quemAtendeu(a)||"—")}</td><td><span class="pill ${esc(a.status)}">${esc(ST_AG[a.status]||a.status)}</span></td></tr>`;
       $("#ac_res").innerHTML=`<h3 style="margin:14px 0 6px">Próximos (${fut.length})</h3>${fut.length?`<div class="tbl-wrap"><table><tbody>${fut.map(row).join("")}</tbody></table></div>`:`<div class="empty">Nada agendado.</div>`}<h3 style="margin:14px 0 6px">Histórico (${pas.length})</h3>${pas.length?`<div class="tbl-wrap"><table><tbody>${pas.slice(0,40).map(row).join("")}</tbody></table></div>`:`<div class="empty">Sem histórico.</div>`}<div class="row" style="margin-top:12px"><button type="button" class="btn" data-act="openCli" data-id="${esc(id)}">Abrir ficha</button><button type="button" class="btn primary" data-act="multiAg" data-cli="${esc(id)}">Agendar</button></div>`};form.cli.addEventListener("change",go)},
     onSubmit:()=>{}})}
 function multiAgModal(pre={}){if(needSetup())return;const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));const profs=profsAgenda();
@@ -1087,7 +1113,6 @@ V.painel=function(){
   const hoje=(grupo(S.ags,"data").get(t)||[]).filter(a=>a.status!=="cancelado").sort(byHora);
   const feitas=hoje.filter(a=>a.status==="realizado").length;
   const porSt=grupo(S.pags,"status");const pend=porSt.get("pendente")||[];const venc=pend.filter(p=>p.vencimento&&p.vencimento<t);
-  const hojeVenc=pend.filter(p=>p.vencimento&&p.vencimento<=t);
   const aval=porSt.get("pago")||[];
   const receb=aval.concat(porSt.get("validado")||[]).filter(p=>(p.pagoEm||"").startsWith(mes));
   const sum=a=>a.reduce((s,p)=>s+(Number(p.valor)||0),0);
@@ -1116,7 +1141,7 @@ V.painel=function(){
   ${pode("pagamentos")?"":`<div class="kpis"><div class="kpi"><label>Sessões hoje</label><b>${hoje.length}</b><small>${feitas} realizada${feitas===1?"":"s"}</small></div><div class="kpi"><label>Amanhã</label><b>${(grupo(S.ags,"data").get(amanha)||[]).filter(a=>a.status!=="cancelado").length}</b><small>${amanhaN.length} a confirmar</small></div></div>`}
   <div class="kpis" ${pode("pagamentos")?"":"hidden"}>
     <div class="kpi"><label>Sessões hoje</label><b>${hoje.length}</b><small>${feitas} realizada${feitas===1?"":"s"}</small></div>
-    <div class="kpi ${venc.length?"alert":""}"><label>A receber</label><b>${BRL(sum(pend))}</b><small>${hojeVenc.length} vencendo ou vencida${hojeVenc.length===1?"":"s"}</small></div>
+    <div class="kpi ${venc.length?"alert":""}"><label>A receber</label><b>${BRL(sum(pend))}</b><small>tudo em aberto · ${venc.length} vencida${venc.length===1?"":"s"}${venc.length?` (${BRL(sum(venc))})`:""}</small></div>
     <div class="kpi"><label>Aguardando validação</label><b>${BRL(sum(aval))}</b><small>${aval.length} pagamento${aval.length===1?"":"s"} para conferir</small></div>
     <div class="kpi"><label>Recebido em ${esc(monthName(mes))}</label><b>${BRL(sum(receb))}</b><small>${(n=>`${n} de ${receb.length} validado${n===1?"":"s"}`)(receb.filter(p=>p.status==="validado").length)} · ${dezena(t)}ª dezena ${BRL(sum(receb.filter(p=>mesmaDezena(p.pagoEm,t))))}</small></div>
   </div>
@@ -1170,6 +1195,7 @@ function agoraCard({sum,aval,venc,t}){const L=[];
     const cont=S.leads.filter(l=>l.proximoContato&&l.proximoContato<=t&&!["convertido","descartado"].includes(l.etapa));
     if(cont.length)item("",`${pl(cont.length,"contato de lead","contatos de leads")} para hoje ou atrasado${cont.length===1?"":"s"}`,cont.slice(0,4).map(l=>esc((l.nome||"").split(" ")[0])).join(", "),`<a class="btn sm" href="#comercial">Ver</a>`);
     const sc=semContrato().length,sa=semAgendamento().length;
+    if(pode("pacotes")){const cp=agsSemPacote().length+avulsasAConferir().length+avulsasSemCobranca().length;if(cp)item("warn",`${pl(cp,"sessão","sessões")} para conferir`,"Horário sem pacote, cobrança avulsa de quem tem pacote ou sessão sem cobrança.",`<button class="btn sm" data-act="vdTab" data-t="pendencias" data-go="1">Conferir</button>`)}
     if(sc)item("",`${pl(sc,"venda","vendas")} sem contrato assinado`,"",`<button class="btn sm" data-act="vdTab" data-t="pendencias" data-go="1">Ver</button>`);
     if(sa)item("",`${pl(sa,"cliente","clientes")} com pacote e sem agendamento`,"",`<button class="btn sm" data-act="vdTab" data-t="pendencias" data-go="1">Ver</button>`)}
   return `<div class="card agora"><div class="card-head"><h2>Precisa de você agora${L.length?` <span class="cnt">${L.length}</span>`:""}</h2><span>${L.length?"o que está pendente, em ordem de urgência":""}</span></div>${L.length?`<div class="list">${L.join("")}</div>`:`<div class="empty">Nada pendente agora.</div>`}</div>`}
@@ -1281,7 +1307,7 @@ function ficha(c){
       <div class="fsec" style="margin-top:14px"><dl class="dl"><div><dt>Medicamentos em uso</dt><dd>${esc(c.medicamentos||"—")}</dd></div><div><dt>Observações clínicas</dt><dd>${esc(c.obsAnamnese||"—")}</dd></div>
       <div><dt>Termo de consentimento</dt><dd>${c.termoData?`<span class="pill realizado">Assinado em ${fmtDate(c.termoData)}</span>`:`<span class="pill pendente">Não assinado</span>`}</dd></div><div><dt>Uso de imagem (LGPD)</dt><dd>${c.lgpdImagem?"Autorizado":"Não autorizado"}</dd></div></dl></div></div>`}
   else if(tab==="sessoes"){
-    body=ags.length?ags.map(x=>{const r=x.registro;return `<div class="sess"><div class="row"><b>${fmtDate(x.data)} às ${esc(x.hora)}</b><span class="pill ${esc(x.status)}">${esc(ST_AG[x.status])}</span><span class="grow" style="color:var(--muted)">${esc(areasTxt(x.areas))} · ${esc(prof(x.profissionalId)?.nome||"")}${x.pacoteId?" · pacote":""}</span><button class="btn sm ghost" data-act="openAg" data-id="${esc(x.id)}">Abrir</button></div>
+    body=ags.length?ags.map(x=>{const r=x.registro;return `<div class="sess"><div class="row"><b>${fmtDate(x.data)} às ${esc(x.hora)}</b><span class="pill ${esc(x.status)}">${esc(ST_AG[x.status])}</span><span class="grow" style="color:var(--muted)">${esc(areasTxt(x.areas))} · ${esc(quemAtendeu(x))}${x.pacoteId?" · pacote":""}</span><button class="btn sm ghost" data-act="openAg" data-id="${esc(x.id)}">Abrir</button></div>
       ${r?`<div style="overflow-x:auto"><table class="params"><thead><tr><th>Área</th><th class="num">Fluência J/cm²</th><th class="num">Pulso ms</th><th class="num">Spot mm</th><th class="num">Freq. Hz</th><th class="num">Disparos</th><th>Fototipo</th><th>Sensibilidade</th><th>Técnica</th><th>Aspecto</th></tr></thead><tbody>${(r.params||[]).map(p=>`<tr><td>${esc(area(p.areaId)?.nome||"Área")}</td><td class="num">${esc(p.fluencia||"—")}</td><td class="num">${esc(p.pulso||"—")}</td><td class="num">${esc(p.spot||"—")}</td><td class="num">${esc(p.freq||"—")}</td><td class="num">${esc(p.disparos||"—")}</td><td>${esc(p.fototipo||"—")}</td><td>${esc(p.sensib||"—")}</td><td>${esc(p.tecnica||"—")}</td><td class="${p.aspecto==="Alterada"?"neg":""}">${esc(p.aspecto||"—")}</td></tr>`).join("")}</tbody></table></div>
       <p style="margin:8px 0 0;font-size:.85rem;color:var(--muted)">${esc([r.equipamento&&"Equipamento: "+r.equipamento,r.resfriamento&&"Resfriamento: "+r.resfriamento,r.reacao&&"Reação: "+r.reacao,r.por&&"Aplicada por "+r.por].filter(Boolean).join(" · "))}${r.assinadaEm?` · <a href="/api/assinaturas/${encodeURIComponent(x.id)}" target="_blank" rel="noopener">assinada pela cliente</a>`:""}${r.obs?`<br>${esc(r.obs)}`:""}</p>`:x.status==="cancelado"&&x.cancelamento?`<p style="margin:6px 0 0;font-size:.85rem;color:var(--muted)">Cancelado por ${esc(x.cancelamento.quem==="clinica"?"clínica":"cliente")}: ${esc(x.cancelamento.motivo||"")}${x.cancelamento.obs?" · "+esc(x.cancelamento.obs):""}</p>`:""}</div>`}).join(""):`<div class="card empty"><b>Sem sessões</b>Agende a primeira sessão desta cliente.</div>`}
   else if(tab==="pacotes"){body=pks.length?`<div class="pkgs">${pks.map(pkgCard).join("")}</div>`:`<div class="card empty"><b>Sem pacotes</b>Venda um pacote para controlar o saldo de sessões.</div>`}
@@ -1354,10 +1380,21 @@ V.pacotes=function(){const tab=S.vdTab;const ativos=pacotesAtivos();const rest=a
     ${loading("pacotes")?`<div class="empty">Carregando…</div>`:list.length?`<div class="pkgs">${limitar(list,"pkLim",60)[0].map(pkgCard).join("")}</div>${limitar(list,"pkLim",60)[1]}`:`<div class="card empty"><b>Nenhum pacote aqui</b>Cada item de uma venda vira um pacote com saldo de sessões.</div>`}`}
   else if(tab==="vales"&&XV){body=XV.tabVales()}
   else{const sc=semContrato(),sa=semAgendamento();
-    body=`<div class="grid2"><div class="card"><div class="card-head"><h2>Vendas sem contrato assinado</h2><span>${sc.length}</span></div>${sc.length?`<div class="list">${limitar(sc,"scLim",50)[0].map(p=>`<div class="li"><div class="who"><b>${esc(cli(p.clienteId)?.nome||"Cliente removida")}</b><small>${esc(p.nome)} · ${fmtDate(p.criadoEm)}</small></div><button class="btn sm primary" data-act="${p.act}" data-id="${esc(p.id)}">Assinar</button></div>`).join("")}</div>${limitar(sc,"scLim",50)[1]}`:`<div class="empty">Todos os contratos assinados.</div>`}</div>
+    body=`${conferirPacotes()}<div class="grid2"><div class="card"><div class="card-head"><h2>Vendas sem contrato assinado</h2><span>${sc.length}</span></div>${sc.length?`<div class="list">${limitar(sc,"scLim",50)[0].map(p=>`<div class="li"><div class="who"><b>${esc(cli(p.clienteId)?.nome||"Cliente removida")}</b><small>${esc(p.nome)} · ${fmtDate(p.criadoEm)}</small></div><button class="btn sm primary" data-act="${p.act}" data-id="${esc(p.id)}">Assinar</button></div>`).join("")}</div>${limitar(sc,"scLim",50)[1]}`:`<div class="empty">Todos os contratos assinados.</div>`}</div>
       <div class="card"><div class="card-head"><h2>Com pacote e sem agendamento</h2><span>${sa.length}</span></div>${sa.length?`<div class="list">${limitar(sa,"saLim",50)[0].map(c=>{const wa=waTo(c.tel,`Olá, ${(c.nome||"").split(" ")[0]}! Vamos agendar sua próxima sessão de depilação a laser na ${S.config.nome||"clínica"}?`);return `<div class="li"><div class="who"><b>${esc(c.nome)}</b><small>${(grupo(S.pacotes,"clienteId").get(c.id)||[]).filter(p=>pacoteAtivo(p)).map(p=>`${saldo(p)} sessões restantes`).join(", ")}</small></div>${wa?`<a class="btn sm" href="${esc(wa)}" target="_blank" rel="noopener">WhatsApp</a>`:""}<button class="btn sm primary" data-act="multiAg" data-cli="${esc(c.id)}">Agendar</button></div>`}).join("")}</div>${limitar(sa,"saLim",50)[1]}`:`<div class="empty">Todas com sessão marcada.</div>`}</div></div>`}
   return `<div class="page-head"><div><h1>Vendas</h1><p>${ativos.length} pacote${ativos.length===1?"":"s"} ativo${ativos.length===1?"":"s"} com ${rest} sess${rest===1?"ão":"ões"} a realizar</p></div><button class="btn primary" data-act="newVenda">Nova venda</button></div>
   <div class="tabs" role="tablist" style="margin-top:0">${tabs.map(([k,l])=>`<button role="tab" class="${tab===k?"on":""}" data-act="vdTab" data-t="${k}">${esc(l)}</button>`).join("")}</div>${body}`};
+
+/* Sessões que precisam de um olhar: sem pacote, cobradas à parte de quem tem pacote e feitas sem cobrança. */
+function conferirPacotes(){const sp=agsSemPacote(),av=podeCobrar()?avulsasAConferir():[],sc=podeCobrar()?avulsasSemCobranca():[];if(!sp.length&&!av.length&&!sc.length)return"";
+  const ag1=id=>(grupo(S.ags,"id").get(id)||[])[0]||{};const quem=(cid,a)=>`<div class="who"><b><a href="#clientes" data-act="openCli" data-id="${esc(cid)}">${esc(cli(cid)?.nome||"Cliente removida")}</a></b><small>${fmtDate(a.data)}${a.hora?` às ${esc(a.hora)}`:""} · ${esc(areasTxt(a.areas))}</small></div>`;
+  const escolha=(id,cid,a)=>{const sv=pacotesQueServem(cid,a.areas||[]);const todos=(grupo(S.pacotes,"clienteId").get(cid)||[]).filter(pacoteAtivo);return `<select data-pkde="${esc(id)}" data-nobusca aria-label="Pacote" style="width:auto;max-width:260px">${sv.length===1?"":`<option value="">Escolha o pacote…</option>`}${todos.map(p=>opt(p.id,`${p.nome} · ${p.vitalicio?"vitalício":saldo(p)+" restantes"}`,sv.length===1&&sv[0].id===p.id)).join("")}</select>`};
+  const um=sp.filter(a=>pacotesQueServem(a.clienteId,a.areas||[]).length===1).length;
+  const bloco=(tit,n,txt,l,lim,linha,extra="")=>n?`<div class="card" style="margin-bottom:16px"><div class="card-head"><h2>${tit}</h2><span>${n}</span>${extra}</div><p style="margin:0 0 8px;color:var(--muted);max-width:80ch">${txt}</p><div class="list">${limitar(l,lim,30)[0].map(linha).join("")}</div>${limitar(l,lim,30)[1]}</div>`:"";
+  return bloco("Horários marcados sem pacote",sp.length,"A cliente tem pacote ativo, mas a sessão não vai descontar dele. Ligue ao pacote, ou confirme que é avulsa.",sp,"spLim",a=>`<div class="li" data-semp="${esc(a.id)}">${quem(a.clienteId,a)}<div class="row">${escolha(a.id,a.clienteId,a)}<button class="btn sm primary" data-act="semPkgVincular" data-id="${esc(a.id)}">Ligar ao pacote</button><button class="btn sm ghost" data-act="semPkgAvulsa" data-id="${esc(a.id)}">É avulsa</button></div></div>`,um>1?`<button class="btn sm" data-act="semPkgTodos">Ligar os ${um} que têm um pacote só</button>`:"")
+    +bloco("Cobranças avulsas de quem tem pacote",av.length,"A sessão já foi feita e gerou cobrança à parte. Se era do pacote, ela passa a descontar dele e a cobrança é cancelada.",av,"avLim",p=>{const a=ag1(p.agendamentoId);return `<div class="li" data-cobra="${esc(p.id)}">${quem(p.clienteId,a)}<b class="num">${BRL(p.valor)}</b><div class="row">${escolha(p.id,p.clienteId,a)}<button class="btn sm primary" data-act="avulsaPacote" data-id="${esc(p.id)}">Descontar do pacote</button><button class="btn sm ghost" data-act="avulsaCerta" data-id="${esc(p.id)}">Cobrança certa</button></div></div>`})
+    +bloco("Sessões avulsas feitas sem cobrança",sc.length,"Foram registradas por quem não lança cobrança. Crie a cobrança, ou marque que não vai cobrar.",sc,"acLim",a=>`<div class="li" data-semc="${esc(a.id)}">${quem(a.clienteId,a)}<b class="num">${BRL(a.valor??priceOf(a.areas||[]))}</b><div class="row"><button class="btn sm primary" data-act="avulsaCobrar" data-id="${esc(a.id)}">Criar cobrança</button><button class="btn sm ghost" data-act="avulsaNaoCobrar" data-id="${esc(a.id)}">Não vou cobrar</button></div></div>`)}
+const pkEscolhido=id=>{const v=document.querySelector(`[data-pkde="${CSS.escape(id)}"]`)?.value;if(!v)toast("Escolha o pacote");return v};
 
 /* ----- Pagamentos ----- */
 function pagTable(list,showCli=true){
@@ -1440,7 +1477,7 @@ function loteModal(){const ps=S.pags.filter(p=>S.pagSel.includes(p.id)&&p.status
     onSubmit:async fd=>{const v=fd.get("val")==="on";let k=0;for(const p of ps){const forma=fd.get("forma")||p.forma;if(await patch("pagamentos",p.id,{status:v?"validado":"pago",pagoEm:fd.get("pagoEm")||today(),forma,contaId:fd.get("contaId")||contaPadrao(forma),...(v?{validadoEm:today()}:{})}))k++}S.pagSel=[];toast(`${k} cobrança${k>1?"s":""} recebida${k>1?"s":""}`)}})}
 
 /* ----- Configurações ----- */
-V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacotesModelo=S.cfgDraft.pacotesModelo||[];S.cfgDraft.contas=S.cfgDraft.contas||[];S.cfgDraft.categoriasTxt=categorias().join("\n");S.cfgDraft.centrosTxt=centrosCusto().join("\n");S.cfgDraft.motivosCancTxt=motivosCancAg().join("\n");S.cfgDraft.horarios=horarios();S.cfgDraft.permissoes=permissoes();S.cfgDraft.perfisComissao=S.cfgDraft.perfisComissao||[];S.cfgDraft.origensTxt=origens().join("\n");S.cfgDraft.campanhasTxt=campanhasMkt().join("\n");S.cfgDraft.site={...SITE_PADRAO,...(S.cfgDraft.site||{})}}const d=S.cfgDraft;const tab=S.cfgTab;
+V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacotesModelo=S.cfgDraft.pacotesModelo||[];S.cfgDraft.contas=S.cfgDraft.contas||[];S.cfgDraft.categoriasTxt=categorias().join("\n");S.cfgDraft.centrosTxt=centrosCusto().join("\n");S.cfgDraft.motivosCancTxt=motivosCancAg().join("\n");S.cfgDraft.horarios=horarios();S.cfgDraft.permissoes=permissoes();S.cfgDraft.perfisComissao=(S.cfgDraft.perfisComissao||[]).map(x=>({...x,pctForma:{...(x.pctForma||{})}}));S.cfgDraft.origensTxt=origens().join("\n");S.cfgDraft.campanhasTxt=campanhasMkt().join("\n");S.cfgDraft.site={...SITE_PADRAO,...(S.cfgDraft.site||{})}}const d=S.cfgDraft;const tab=S.cfgTab;
   const tabs=[["clinica","Clínica e salas"],["equipe","Equipe e acesso"],["catalogo","Catálogo e preços"],["horarios","Horários e bloqueios"],["site","Site"],["midias","Mídias e campanhas"],["financeiro","Financeiro"],...(papelReal()==="admin"?[["migracao","Migração"],["integracoes","Integrações"],["agentes","Robô de IA"],["seguranca","Segurança"]]:[])];
   const pend=0;
   let body="";
@@ -1472,13 +1509,17 @@ V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacote
         ${["aplicadora","agenda"].includes(funcaoOf(p))?`<button class="btn sm ghost" data-act="horProf" data-i="${i}">${p.horarioProprio?"Horário próprio":"Usa o horário da clínica"}</button>`:""}
         ${funcaoOf(p)!=="agenda"?`${pode("rh")&&p.id?`<button class="btn sm ghost" data-act="rhFichaDe" data-id="${esc(p.id)}">Ficha no RH</button>`:""}<select data-cfg="profissionais.${i}.perfilComissaoId" aria-label="Perfil de comissão" style="width:auto;font-size:.82rem;padding:4px 8px"><option value="">Comissão: % fixo</option>${(d.perfisComissao||[]).map(x=>opt(x.id,"Comissão: "+(x.nome||"perfil"),p.perfilComissaoId===x.id)).join("")}</select>`:""}
         <span class="row">${loginCelula(p)}</span></div></div>`;
-    const perm=d.permissoes;
-    body=`<div class="card"><div class="card-head"><h2>Equipe</h2><button class="btn sm" data-act="cfgAdd" data-k="profissionais">Adicionar pessoa</button></div>
+    const perm=d.permissoes;const eqF=S.eqFiltro||"ativas";const nAt=d.profissionais.filter(p=>p.ativo!==false).length,nIn=d.profissionais.length-nAt;
+    const eqVis=d.profissionais.map((p,i)=>[p,i]).filter(([p])=>eqF==="todas"||(eqF==="ativas")===(p.ativo!==false));
+    body=`<div class="card"><div class="card-head"><h2>Equipe</h2><div class="row" style="flex-wrap:nowrap"><select id="eqFiltro" aria-label="Mostrar equipe" style="width:auto">${opt("ativas",`Somente ativas (${nAt})`,eqF==="ativas")}${opt("inativas",`Somente inativas (${nIn})`,eqF==="inativas")}${opt("todas",`Todas (${d.profissionais.length})`,eqF==="todas")}</select><button class="btn sm" data-act="cfgAdd" data-k="profissionais">Adicionar pessoa</button></div></div>
       <p style="margin:0 0 6px;color:var(--muted)">Função define o que a pessoa vê. Aplicadoras aparecem na agenda. A comissão (%) ou o perfil de comissão é usado em Financeiro, Comissões. "Agenda extra" cria colunas como Encaixe ou Avaliação, sem ser uma pessoa.</p>
-      ${d.profissionais.map(rowP).join("")||`<div class="empty">Ninguém cadastrado ainda.</div>`}</div>
+      ${eqVis.map(([p,i])=>rowP(p,i)).join("")||`<div class="empty">${d.profissionais.length?(eqF==="ativas"?"Ninguém ativo. Troque o filtro para ver as inativas.":"Ninguém inativo."):"Ninguém cadastrado ainda."}</div>`}</div>
     <div class="card"><div class="card-head"><h2>Perfis de comissão</h2><button class="btn sm" data-act="cfgAdd" data-k="perfisComissao">Adicionar perfil</button></div>
-      <p style="margin:0 0 8px;color:var(--muted)">Para comissão por faixa de valor. Uma faixa por linha, no formato <b>até 10000 = 2</b> e por último <b>acima = 3</b> (percentuais). A faixa vale para o total do mês da pessoa.</p>
-      ${(d.perfisComissao||[]).map((x,i)=>`<div class="cfg-row"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><input type="text" id="pc_n_${i}" data-cfg="perfisComissao.${i}.nome" value="${esc(x.nome||"")}" placeholder="Nome do perfil" style="max-width:220px"><textarea id="pc_f_${i}" data-cfg="perfisComissao.${i}.faixasTxt" placeholder="até 10000 = 2&#10;acima = 3" style="min-height:70px">${esc(x.faixasTxt||"")}</textarea></div><button class="btn sm danger" data-act="cfgDel" data-k="perfisComissao" data-i="${i}">Remover</button></div>`).join("")||`<div class="empty">Nenhum perfil. Sem perfil, vale o % fixo de cada pessoa.</div>`}</div>
+      <p style="margin:0 0 8px;color:var(--muted)">O perfil diz quanto a pessoa ganha em cada venda. <b>% por forma de pagamento</b>: preencha o percentual de cada forma (ex.: crédito 3, recorrente 4, débito 2). Venda paga em mais de uma forma é dividida na proporção de cada uma. <b>Faixas</b> (opcional): valem para as formas deixadas em branco, uma por linha, no formato <b>até 10000 = 2</b> e por último <b>acima = 3</b>, sobre o total do mês. Forma em branco e sem faixas usa o % fixo da pessoa. Sessões das aplicadoras não têm forma de pagamento e usam as faixas ou o % fixo.</p>
+      ${(d.perfisComissao||[]).map((x,i)=>`<div class="cfg-row" style="display:block"><div class="row" style="justify-content:space-between"><input type="text" id="pc_n_${i}" data-cfg="perfisComissao.${i}.nome" value="${esc(x.nome||"")}" placeholder="Nome do perfil (ex.: Vendas)" aria-label="Nome do perfil" style="max-width:260px"><button class="btn sm danger" data-act="cfgDel" data-k="perfisComissao" data-i="${i}">Remover</button></div>
+        <div style="margin:8px 0 4px;font-weight:600;font-size:.88rem">% por forma de pagamento</div>
+        <div class="row" style="gap:10px">${FORMAS_COM.map(f=>`<label style="display:flex;flex-direction:column;gap:2px;font-size:.82rem">${esc(FORMAS[f])}<input type="number" id="pc_${f}_${i}" data-cfg="perfisComissao.${i}.pctForma.${f}" value="${esc(x.pctForma?.[f]??"")}" min="0" max="100" step="0.1" placeholder="%" style="width:96px"></label>`).join("")}</div>
+        <label for="pc_f_${i}" style="display:block;margin:8px 0 4px;font-weight:600;font-size:.88rem">Faixas (opcional)</label><textarea id="pc_f_${i}" data-cfg="perfisComissao.${i}.faixasTxt" placeholder="até 10000 = 2&#10;acima = 3" style="min-height:60px;max-width:420px">${esc(x.faixasTxt||"")}</textarea></div>`).join("")||`<div class="empty">Nenhum perfil. Sem perfil, vale o % fixo de cada pessoa.</div>`}</div>
     ${loginsCard()}
     <div class="card"><div class="card-head"><h2>Permissões por função</h2><span>Administração vê tudo</span></div>
       <div class="tbl-wrap"><table class="perm"><thead><tr><th>Tela</th><th>Gerência</th><th>Vendas</th><th>Aplicadora</th></tr></thead><tbody>
@@ -1668,7 +1709,7 @@ V.financeiro=function(){const t=today(),mes=S.finMes||mesAtual();const tab=S.fin
     body=`<div class="kpis"><div class="kpi"><label>Comissões de ${esc(monthName(mes))}</label><b>${BRL(tot)}</b><small>${rows.length} pessoa${rows.length===1?"":"s"}</small></div><div class="kpi"><label>Pagas</label><b>${BRL(pago)}</b></div><div class="kpi"><label>A pagar</label><b>${BRL(tot-pago)}</b></div></div>${abertas?`<div class="row" style="margin-bottom:12px"><span class="grow" style="color:var(--muted)">${abertas} comissão${abertas>1?"ões":""} em aberto neste mês.</span><button class="btn" data-act="comFecharTodas">Fechar todas e lançar em contas a pagar</button></div>`:""}
     <div class="card" style="margin-bottom:16px"><div class="row"><label for="comBase" style="font-weight:600">Comissão de vendas calculada sobre</label><select id="comBase" style="width:auto">${opt("venda","o valor vendido no mês",baseComissao()==="venda")}${opt("recebido","o valor recebido no mês",baseComissao()==="recebido")}</select></div><p style="margin:8px 0 0;color:var(--muted)">Aplicadoras recebem sobre as sessões realizadas no mês: valor do pacote dividido pelo número de sessões, ou o valor da sessão avulsa. O percentual de cada pessoa fica em Configurações, Equipe.</p></div>
     ${rows.length?`<div class="tbl-wrap"><table><thead><tr><th>Pessoa</th><th>Base</th><th class="num">Valor base</th><th class="num">%</th><th class="num">Comissão</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(({m,r,f})=>{const v=f?+f.valor:r.valor;const mudou=f&&f.status!=="pago"&&Math.abs(f.valor-r.valor)>.009;
-      return `<tr><td><b>${esc(m.nome)}</b><br><small style="color:var(--muted)">${esc(FUNCOES[funcaoOf(m)])}</small></td><td>${esc(tipoBaseTxt(f?f.base:r.tipo,f?(f.itens||[]).length:r.itens.length))}</td><td class="num">${BRL(f?f.valorBase:r.base)}</td><td class="num">${esc(f?f.pct:r.pct)}%</td><td class="num"><b>${BRL(v)}</b>${mudou?`<br><small class="neg">hoje daria ${BRL(r.valor)}</small>`:""}</td>
+      return `<tr><td><b>${esc(m.nome)}</b><br><small style="color:var(--muted)">${esc(FUNCOES[funcaoOf(m)])}</small></td><td>${esc(tipoBaseTxt(f?f.base:r.tipo,f?(f.itens||[]).length:r.itens.length))}</td><td class="num">${BRL(f?f.valorBase:r.base)}</td><td class="num">${esc(pctBR(f?f.pct:r.pct))}%${(f?f.porForma:r.porForma)?`<br><small style="color:var(--muted)">média, varia por forma</small>`:""}</td><td class="num"><b>${BRL(v)}</b>${mudou?`<br><small class="neg">hoje daria ${BRL(r.valor)}</small>`:""}</td>
       <td>${(()=>{const cs=comStatus(f);const dp=f?.despesaId&&S.despesas.find(x=>x.id===f.despesaId);return `<span class="pill ${cs==="paga"?"realizado":cs==="apagar"?"atencao":cs==="fechada"?"confirmado":"pendente"}">${{paga:"Paga",apagar:"Em contas a pagar",fechada:"Fechada",aberta:"Aberta"}[cs]}</span>${cs==="apagar"&&dp?`<br><small style="color:var(--muted)">vence ${fmtDate(dp.vencimento)}</small>`:f?.pagoEm||dp?.pagoEm?`<br><small style="color:var(--muted)">${fmtDate(f.pagoEm||dp.pagoEm)}</small>`:""}${+f?.bonus?`<br><small style="color:var(--muted)">inclui bônus ${BRL(f.bonus)}</small>`:""}`})()}</td>
       <td><div class="row" style="flex-wrap:nowrap;justify-content:flex-end"><button class="btn sm ghost" data-act="comDet" data-id="${esc(m.id)}">Detalhes</button>${!f?`<button class="btn sm" data-act="comFechar" data-id="${esc(m.id)}" ${r.valor>0?"":"disabled"}>Fechar</button>`:f.status!=="pago"?`${comStatus(f)!=="paga"?`<button class="btn sm ghost" data-act="comReabrir" data-id="${esc(f.id)}">Reabrir</button>${comStatus(f)==="fechada"?`<button class="btn sm" data-act="comConta" data-id="${esc(f.id)}">Lançar a pagar</button>`:""}<button class="btn sm primary" data-act="comPagar" data-id="${esc(f.id)}">Pagar</button>`:""}`:""}</div></td></tr>`}).join("")}</tbody></table></div>
       <p style="margin:8px 0 0;color:var(--muted);font-size:.82rem">Fechar congela o valor do mês (com bonificação, se houver) e pode lançar a conta em Contas a pagar. Pagar dá baixa nessa conta, ou lança a despesa já paga, e entra no caixa e no DRE.</p>`:`<div class="card empty"><b>Ninguém com comissão</b>Defina o percentual de cada pessoa em Configurações, Equipe.<div class="row" style="justify-content:center;margin-top:10px"><button class="btn primary" data-act="cfgGo" data-t="equipe">Abrir equipe</button></div></div>`}`}
@@ -1832,7 +1873,7 @@ function openModal({title,body,submit="Salvar",wide=false,left="",onSubmit,onOpe
     if(req){req.focus();toast("Preencha os campos obrigatórios");return}
     const btn=form.querySelector('button[type=submit]');if(btn)btn.disabled=true;
     const ok=await onSubmit(new FormData(form),form);if(ok!==false)closeModal();else if(btn)btn.disabled=false};
-  if(onOpen)onOpen(form);
+  if(onOpen)onOpen(form);buscaEmSelects(root);
   const f=form.querySelector("input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select,textarea");if(f)f.focus();
 }
 function closeModal(){$("#modalRoot").innerHTML="";if(S.novaVersao)setTimeout(tentarNovaVersao,300)}
@@ -1841,22 +1882,33 @@ function closeModal(){$("#modalRoot").innerHTML="";if(S.novaVersao)setTimeout(te
 function ocupado(){const ae=document.activeElement;const digitando=ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&ae.type!=="search"&&ae.value;
   return !!($("#modalRoot").innerHTML.trim()||document.querySelector(".ovl")||digitando||S.view==="config"||S.view==="migracao")}
 function tentarNovaVersao(){if(!S.novaVersao)return;if(!ocupado()||document.hidden&&!S.cfgDraft&&!$("#modalRoot").innerHTML.trim())location.reload();else render()}
-/* Busca em toda lista de escolha comprida (clientes, pacotes, colaboradoras…): com 8 mil clientes ninguém
-   deve rolar a lista. Um campo "Buscar" aparece em cima da lista; ao digitar, ela mostra só o que combina
-   e já deixa marcada a primeira opção. Vale para as janelas e as telas, inclusive o que aparecer depois. */
-const SEL_MIN=12;
-function buscaEmSelects(raiz){raiz.querySelectorAll("select:not([data-busca]):not([multiple])").forEach(sel=>{if(sel.options.length<=SEL_MIN||sel.dataset.nobusca!=null)return;sel.dataset.busca="1";
-  const q=document.createElement("input");q.type="search";q.className="sel-q";q.placeholder="Buscar na lista…";q.setAttribute("aria-label","Buscar na lista");q.autocomplete="off";
-  sel.parentNode.insertBefore(q,sel);let tm;
-  q.addEventListener("input",()=>{clearTimeout(tm);tm=setTimeout(()=>filtrarSelect(sel,q.value),sel.options.length>800?150:40)});
-  q.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();sel.size=0;sel.focus()}else if(e.key==="ArrowDown"&&sel.size>1){e.preventDefault();sel.focus()}});
-  sel.addEventListener("change",()=>{if(sel.size>1)sel.size=0});sel.addEventListener("blur",()=>{if(sel.size>1)setTimeout(()=>{if(document.activeElement!==q)sel.size=0},150)})})}
-function filtrarSelect(sel,txt){const n=norm(txt.trim());let vis=0,primeira=null;const d=digits(txt);
-  for(const o of sel.options){if(!o.value&&!n){o.hidden=false;continue}const ok=!n||norm(o.textContent).includes(n)||(d.length>=4&&digits(o.textContent).includes(d));o.hidden=!ok||(!o.value&&!!n);if(!o.hidden&&o.value){vis++;if(!primeira)primeira=o}}
-  sel.querySelectorAll("optgroup").forEach(g=>{g.hidden=![...g.children].some(o=>!o.hidden)});
-  sel.size=n&&vis>1?Math.min(7,vis):0;
-  if(n&&primeira&&(sel.selectedOptions[0]?.hidden||!sel.value)){sel.value=primeira.value;sel.dispatchEvent(new Event("change",{bubbles:true}))}
-  const w=sel.previousElementSibling;if(w?.classList.contains("sel-q"))w.classList.toggle("sem",!!n&&!vis)}
+/* Busca nas listas de escolha compridas das janelas (clientes, pacotes, colaboradoras…): com 8 mil clientes ninguém
+   deve rolar a lista. A pessoa digita, vê os resultados e clica no certo. Nada é escolhido sozinho: antes, a primeira
+   opção ficava marcada enquanto se digitava, e a venda ou a sessão podia sair para a cliente errada.
+   O <select> continua valendo por baixo (fica escondido), então formulários e regras não mudam. */
+const SEL_MIN=12,SEL_VER=50;
+function buscaEmSelects(raiz){raiz.querySelectorAll("select:not([data-busca]):not([multiple])").forEach(sel=>{if(sel.options.length<=SEL_MIN||sel.dataset.nobusca!=null)return;sel.dataset.busca="1";selBusca(sel)})}
+function selBusca(sel){const cx=document.createElement("div");cx.className="sel-b";const uid0=sel.id||"s"+Math.random().toString(36).slice(2);
+  cx.innerHTML=`<input type="text" class="sel-q" id="${esc(uid0)}__q" role="combobox" aria-expanded="false" aria-autocomplete="list" aria-controls="${esc(uid0)}__l" autocomplete="off" spellcheck="false" placeholder="Digite para buscar"><div class="sel-l" id="${esc(uid0)}__l" role="listbox" hidden></div>`;
+  const lab=sel.id&&document.querySelector(`label[for="${CSS.escape(sel.id)}"]`);if(lab)lab.htmlFor=uid0+"__q";
+  sel.parentNode.insertBefore(cx,sel);cx.appendChild(sel);const q=cx.firstChild,l=q.nextSibling;if(!lab)q.setAttribute("aria-label",sel.getAttribute("aria-label")||"Buscar");
+  const nat=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,"value");let at=-1,ops=[],cache=null;
+  const mostrar=()=>{const o=sel.selectedOptions[0];q.value=o&&o.value?o.textContent.trim():"";q.placeholder=o&&!o.value&&o.textContent.trim()!=="—"&&!/^(Selecione|Escolha)…$/.test(o.textContent.trim())?o.textContent.trim():"Digite para buscar";q.disabled=sel.disabled};
+  // O resto do sistema muda a lista por código (sel.value = …): o texto acompanha.
+  Object.defineProperty(sel,"value",{configurable:true,get(){return nat.get.call(sel)},set(v){nat.set.call(sel,v);mostrar()}});
+  sel.focus=()=>q.focus();new MutationObserver(()=>{cache=null;mostrar()}).observe(sel,{childList:true,subtree:true,attributes:true,attributeFilter:["disabled"]});
+  const fechar=()=>{l.hidden=true;l.innerHTML="";at=-1;q.setAttribute("aria-expanded","false");q.removeAttribute("aria-activedescendant")};
+  const listar=txt=>{cache=cache||[...sel.options].map(o=>({o,n:norm(o.textContent),d:digits(o.textContent)}));const n=norm(txt.trim()),d=digits(txt);
+    const r=cache.filter(x=>x.o.value||!n?(!n||x.n.includes(n)||(d.length>=4&&x.d.includes(d))):false);ops=r.slice(0,SEL_VER).map(x=>x.o);at=-1;
+    l.innerHTML=ops.map((o,i)=>`<div role="option" class="sel-o ${o.selected?"on":""}" id="${esc(uid0)}__${i}" data-i="${i}" aria-selected="${o.selected}">${o.parentNode.label?`<small>${esc(o.parentNode.label)}</small> `:""}${esc(o.textContent.trim()||"—")}</div>`).join("")+(r.length>SEL_VER?`<div class="sel-m">Mais ${r.length-SEL_VER}. Continue digitando para achar.</div>`:!r.length?`<div class="sel-m">Nada encontrado.</div>`:"");
+    l.hidden=false;q.setAttribute("aria-expanded","true")};
+  const pegar=o=>{fechar();if(o.value!==nat.get.call(sel)){sel.value=o.value;sel.dispatchEvent(new Event("input",{bubbles:true}));sel.dispatchEvent(new Event("change",{bubbles:true}))}else mostrar()};
+  const mover=k=>{if(l.hidden)return listar("");if(!ops.length)return;l.children[at]?.classList.remove("at");at=(at+k+ops.length)%ops.length;const e=l.children[at];e.classList.add("at");e.scrollIntoView({block:"nearest"});q.setAttribute("aria-activedescendant",e.id)};
+  q.addEventListener("input",e=>{e.stopPropagation();listar(q.value)});q.addEventListener("change",e=>e.stopPropagation());
+  q.addEventListener("click",()=>{if(l.hidden){q.select();listar("")}});
+  q.addEventListener("keydown",e=>{if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();mover(e.key==="ArrowDown"?1:-1)}else if(e.key==="Enter"){e.preventDefault();if(at>=0)pegar(ops[at]);else if(ops.length===1&&!l.hidden)pegar(ops[0])}else if(e.key==="Escape"&&!l.hidden){e.stopPropagation();fechar();mostrar()}});
+  l.addEventListener("mousedown",e=>e.preventDefault());l.addEventListener("click",e=>{const o=e.target.closest("[data-i]");if(o)pegar(ops[+o.dataset.i])});
+  q.addEventListener("blur",()=>setTimeout(()=>{if(document.activeElement!==q){fechar();mostrar()}},120));sel.addEventListener("change",mostrar);mostrar()}
 /* Tabelas e listas compridas das telas que ainda não têm busca própria (financeiro, relatórios, estoque…)
    ganham um campo "Buscar nesta lista" que esconde as linhas que não combinam. */
 const BUSCA_PROPRIA="#cliSearch,#pagQ,#vdQ,#comQ,#estQ,#catAq,#catPq,#inadQ,#promoQ";
@@ -1892,7 +1944,7 @@ document.addEventListener("click",e=>{const b=e.target.closest("button[data-dom]
 document.addEventListener("change",e=>{const t=e.target;
   if(t.closest?.(".pg-por")){POR_PAG=+t.value||50;try{localStorage.setItem("sl_porPag",POR_PAG)}catch(x){}S.pg={};Object.keys(domPg).forEach(k=>domPg[k]=0);render();document.querySelectorAll("#modalRoot table[data-dom]").forEach(tb=>tb._pag&&tb._pag());return}
   if(t.id==="pkOrd"){S.pkOrd=t.value;S.pg.pkLim=0;render()}});
-new MutationObserver(()=>{if(buscaEmSelects._t)return;buscaEmSelects._t=requestAnimationFrame(()=>{buscaEmSelects._t=0;buscaEmSelects(document.body);tabelasDom($("#main"));buscaEmTabelas($("#main"));const mr=$("#modalRoot .modal-b");if(mr){tabelasDom(mr);buscaEmTabelas(mr)}})}).observe(document.body,{childList:true,subtree:true});
+new MutationObserver(()=>{if(buscaEmSelects._t)return;buscaEmSelects._t=requestAnimationFrame(()=>{buscaEmSelects._t=0;const jn=$("#modalRoot");if(jn)buscaEmSelects(jn);tabelasDom($("#main"));buscaEmTabelas($("#main"));const mr=$("#modalRoot .modal-b");if(mr){tabelasDom(mr);buscaEmTabelas(mr)}})}).observe(document.body,{childList:true,subtree:true});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#ovl"))closeModal()});
 let toastT;function toast(m){let t=$(".toast");if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");document.body.appendChild(t)}t.textContent=m;clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),2600)}
 const opt=(v,l,sel)=>`<option value="${esc(v)}" ${sel?"selected":""}>${esc(l)}</option>`;
@@ -1958,7 +2010,7 @@ function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag)
   openModal({title:n?"Novo agendamento":"Agendamento",wide:true,left,
     body:`<div class="fgrid">${fld("g_cli","Cliente *",`<select id="g_cli" name="clienteId" required><option value="">Selecione…</option>${clis.map(x=>opt(x.id,x.nome+(x.tel?" · "+x.tel:""),x.id===ag.clienteId)).join("")}</select>`)}
       ${fld("g_tipo","Tipo",`<select id="g_tipo" name="tipo">${opt("sessao","Sessão",ag.tipo!=="avaliacao")}${opt("avaliacao","Avaliação gratuita",ag.tipo==="avaliacao")}</select>`)}
-      <div class="field" id="g_pkgf"><label for="g_pkg">Pacote</label><select id="g_pkg" name="pacoteId"></select></div></div>
+      <div class="field" id="g_pkgf"><label for="g_pkg">Pacote</label><select id="g_pkg" name="pacoteSel"></select><input type="hidden" name="pacoteId" value="${esc(ag.pacoteId||"")}"></div></div><div id="g_pkgn"></div>
       <div class="fgrid">${fld("g_data","Data *",`<input type="date" id="g_data" name="data" required value="${esc(ag.data)}">`)}${fld("g_hora","Horário *",`<input type="time" id="g_hora" name="hora" required step="300" value="${esc(ag.hora)}">`)}
       ${fld("g_dur","Duração (min)",`<input type="number" id="g_dur" name="duracao" min="5" step="5" value="${esc(ag.duracao)}">`)}${fld("g_st","Status",`<select id="g_st" name="status">${Object.entries(ST_AG).map(([k,l])=>opt(k,l,ag.status===k)).join("")}</select>`)}</div>
       <div class="fgrid">${fld("g_prof","Profissional",`<select id="g_prof" name="profissionalId"><option value="">—</option>${S.config.profissionais.filter(p=>profsAgenda().includes(p)||p.id===ag.profissionalId).map(p=>opt(p.id,p.nome,p.id===ag.profissionalId)).join("")}</select>`)}
@@ -1969,9 +2021,16 @@ function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag)
       ${fld("g_obs","Observações",`<textarea id="g_obs" name="obs">${esc(ag.obs||"")}</textarea>`)}
       <div class="notes" id="g_warn"></div>`,
     onOpen:form=>{let durTouched=!n;let valTouched=!n&&ag.valor!=null;
-      const fillPkg=()=>{const cid=form.clienteId.value;const cur=form.pacoteId.value||ag.pacoteId||"";
-        const pk=(grupo(S.pacotes,"clienteId").get(cid)||[]).filter(p=>(pacoteAtivo(p)||p.id===ag.pacoteId));
-        form.pacoteId.innerHTML=`<option value="">Sessão avulsa</option>`+pk.map(p=>opt(p.id,`${p.nome} · ${p.vitalicio?"vitalício":Math.max(0,saldo(p)-reservadas(p))+" disponíveis"}`,p.id===cur)).join("")};
+      // Quem tem pacote: a sessão sai dele. Um só que serve já vem escolhido; com vários, a pessoa escolhe; avulsa, só de propósito.
+      const marcarPkg=(id,comAreas)=>{form.pacoteSel.value=id;form.pacoteId.value=id==="avulsa"?"":id;const p=form.pacoteId.value&&pacote(id);
+        if(p&&comAreas){if(!p.vitalicio||comAreas==="todas")form.querySelectorAll('input[name=areas]').forEach(i=>i.checked=(p.areas||[]).includes(i.value));valTouched=false}};
+      const fillPkg=trocou=>{const cid=form.clienteId.value;const cur=trocou?"":ag.pacoteId||"";
+        const pk=(grupo(S.pacotes,"clienteId").get(cid)||[]).filter(p=>(pacoteAtivo(p)||p.id===cur));
+        form.pacoteSel.innerHTML=pk.length?`<option value="">Escolha o pacote…</option>`+pk.map(p=>opt(p.id,`${p.nome} · ${p.vitalicio?"vitalício":Math.max(0,saldo(p)-reservadas(p))+" disponíveis"}`,false)).join("")+`<option value="avulsa">Sessão avulsa (gera cobrança)</option>`:`<option value="avulsa">Sessão avulsa</option>`;
+        const marc=new FormData(form).getAll("areas");const serve=pk.length?pacotesQueServem(cid,trocou?[]:marc):[];const aberta=n||ABERTO(ag.status);
+        const auto=cur||(!pk.length||(!trocou&&(ag.avulsa||!aberta))?"avulsa":serve.length===1?serve[0].id:"");
+        marcarPkg(auto,!cur&&(trocou||!marc.length));
+        $("#g_pkgn").innerHTML=!n&&aberta&&!cur&&auto&&auto!=="avulsa"&&!trocou&&ag.tipo!=="avaliacao"?`<div class="note info">Este horário estava sem pacote. O pacote que serve já ficou escolhido: confira e salve.</div>`:""};
       // Sessões disponíveis de cada pacote ativo da cliente (restantes menos as já agendadas).
       const mostrarSaldo=()=>{const cid=form.clienteId.value;const aval=form.tipo.value==="avaliacao";const sel=form.pacoteId.value;
         const pk=(grupo(S.pacotes,"clienteId").get(cid)||[]).filter(p=>pacoteAtivo(p)||p.id===ag.pacoteId).filter(p=>!sel||p.id===sel);
@@ -2007,8 +2066,9 @@ function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag)
         $("#g_warn").innerHTML=w.join("")};
       fillPkg();recalc();
       form.addEventListener("input",e=>{if(e.target.name==="duracao")durTouched=true;if(e.target.name==="valor")valTouched=true});
-      form.addEventListener("change",e=>{if(e.target.name==="clienteId"){form.pacoteId.value="";fillPkg();if(n){const lib=areasLiberadas(form.clienteId.value,"");if(lib)form.querySelectorAll('input[name=areas]').forEach(i=>{if(!lib.has(i.value))i.checked=false})}}
-        if(e.target.name==="pacoteId"&&form.pacoteId.value){const p=(grupo(S.pacotes,"id").get(form.pacoteId.value)||[]).find(x=>true);if(p){form.querySelectorAll('input[name=areas]').forEach(i=>i.checked=(p.areas||[]).includes(i.value));valTouched=false}}
+      form.addEventListener("change",e=>{if(e.target.name==="clienteId"){fillPkg(true);if(n){const lib=areasLiberadas(form.clienteId.value,"");if(lib)form.querySelectorAll('input[name=areas]').forEach(i=>{if(!lib.has(i.value))i.checked=false})}}
+        if(e.target.name==="pacoteSel"){marcarPkg(form.pacoteSel.value,"todas");$("#g_pkgn").innerHTML=""}
+        if(e.target.name==="tipo"&&form.tipo.value!=="avaliacao")fillPkg(true);
         if(e.target.name==="areas")durTouched=durTouched&&!n?durTouched:false;recalc()});
       const delB=$("#agDel");if(delB)delB.onclick=()=>{closeModal();cancAgModal(ag,"excluir")};
       const cnB=$("#agCanc");if(cnB)cnB.onclick=()=>{closeModal();cancAgModal(ag,"cancelar")};
@@ -2022,6 +2082,9 @@ function agModal(ag,preset={}){if(needSetup())return;const n=!ag;ag=ag?clone(ag)
     onSubmit:async fd=>{const areas=fd.getAll("areas");const tipo=fd.get("tipo")||"sessao";if(!areas.length&&tipo!=="avaliacao"){toast("Escolha pelo menos uma área");return false}
       const d={...ag};delete d.id;{const at=ag.id&&grupo(S.ags,"id").get(ag.id)?.[0];if(at?.oferta)d.oferta=at.oferta}Object.assign(d,{tipo,clienteId:fd.get("clienteId"),pacoteId:fd.get("pacoteId")||"",data:fd.get("data"),hora:fd.get("hora"),duracao:+fd.get("duracao")||30,status:fd.get("status"),profissionalId:fd.get("profissionalId")||"",salaId:fd.get("salaId")||"",areas,obs:String(fd.get("obs")||"")});
       if(tipo==="avaliacao")d.pacoteId="";
+      delete d.avulsa;if(tipo!=="avaliacao"&&!d.pacoteId&&ABERTO(d.status)&&temPacoteAtivo(d.clienteId)){
+        if(fd.get("pacoteSel")!=="avulsa"){$("#g_pkg").focus();toast("Escolha o pacote desta sessão, ou marque Sessão avulsa");return false}
+        d.avulsa=true}else if(ag.avulsa&&!d.pacoteId&&tipo!=="avaliacao")d.avulsa=true;
       d.valor=tipo==="avaliacao"||d.pacoteId?null:(fd.get("valor")===null||fd.get("valor")===""?priceOf(areas):+fd.get("valor"));
       // Pacote sem sessão disponível (todas feitas ou já agendadas): não agenda. Administração e gerência liberam com um segundo clique.
       if(d.pacoteId&&tipo!=="avaliacao"&&(n||d.pacoteId!==ag.pacoteId)&&ABERTO(d.status)){const p=(grupo(S.pacotes,"id").get(d.pacoteId)||[]).find(x=>true);
@@ -2059,6 +2122,9 @@ function registroModal(ag){const c=cli(ag.clienteId);const r=ag.registro||{};
     return `<tr><td><b>${nomeA}</b></td>${["fluencia","pulso","spot","freq","disparos"].map(k=>`<td><input type="text" inputmode="decimal" name="${k}_${esc(aid)}" value="${esc(cur[k]||"")}" style="width:78px" aria-label="${k} · ${nomeA}"></td>`).join("")}</tr>
       <tr class="params-sub"><td></td><td colspan="5"><div class="pf-row">${sel("fototipo",FOTOTIPOS.map(f=>f.v),c?.fototipo||"","Fototipo da área")}${sel("sensib",SENSIB,"","Sensibilidade")}${sel("tecnica",TECNICAS,"","Técnica")}${sel("aspecto",ASPECTOS,"Íntegra","Aspecto da região")}</div></td></tr>`}).join("");
   const eq=sala(ag.salaId)?.equipamento||"";
+  // Sessão sem pacote de quem tem pacote: pergunta de qual descontar antes de concluir (não vira cobrança por engano).
+  const temCob=(grupo(S.pags,"agendamentoId").get(ag.id)||[]).length>0;const perguntaPkg=ag.status!=="realizado"&&!temCob&&semPacoteAg(ag);
+  const serveR=perguntaPkg?pacotesQueServem(ag.clienteId,ag.areas||[]):[];const vaiCobrar=!ag.pacoteId&&!temCob;const valAv=ag.valor??priceOf(ag.areas||[]);
   openModal({title:`Registrar sessão · ${c?.nome||""}`,wide:true,submit:"Concluir sessão",
     body:`${al.length?`<div class="note bad">Atenção: ${esc(al.map(x=>x.l).join("; "))}.</div>`:""}
     <p style="margin:0;color:var(--muted)">${fmtDate(ag.data)} às ${esc(ag.hora)} · ${esc(prof(ag.profissionalId)?.nome||"")} · Fototipo ${esc(c?.fototipo||"não avaliado")}. Parâmetros preenchidos com os da última sessão, quando houver.</p>
@@ -2069,15 +2135,17 @@ function registroModal(ag){const c=cli(ag.clienteId);const r=ag.registro||{};
       return `<div class="fsec"><h3>Insumos usados</h3>${pad.length?`<div class="fgrid">${pad.map(inp).join("")}</div>`:""}${out.length?`<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--muted)">Outros produtos</summary><div class="fgrid" style="margin-top:8px">${out.map(inp).join("")}</div></details>`:""}<p style="margin:6px 0 0;color:var(--muted);font-size:.82rem">As quantidades saem do estoque ao concluir a sessão.</p></div>`})():""}
     ${fld("r_obs","Observações da sessão (evolução)",`<textarea id="r_obs" name="obs" placeholder="Ex.: cliente relatou dor 4/10; reduzir fluência na virilha">${esc(r.obs||"")}</textarea>`)}
     <div class="field"><span class="flabel">Assinatura da cliente${r.assinadaEm?` <small style="color:var(--muted)">(já assinou em ${esc(new Date(r.assinadaEm).toLocaleString("pt-BR"))}; assinar de novo substitui)</small>`:" (opcional)"}</span><canvas class="sig sig-sm" id="r_sig" width="600" height="140" aria-label="Área de assinatura da cliente"></canvas><div class="row"><button type="button" class="btn sm ghost" id="r_sigClr">Limpar assinatura</button><small style="color:var(--muted)">A cliente confirma que a sessão foi feita com estes parâmetros.</small></div></div>
-    ${!ag.pacoteId&&!(grupo(S.pags,"agendamentoId").get(ag.id)||[]).some(p=>true)?`<div class="note info">Sessão avulsa: uma cobrança de ${BRL(ag.valor??priceOf(ag.areas||[]))} será criada em Pagamentos.</div>`:""}
+    ${perguntaPkg?`<div class="note warn">Esta sessão está sem pacote, e a cliente tem pacote ativo.</div>${fld("r_pkg","Descontar de qual pacote? *",`<select id="r_pkg" name="pacoteSel" required><option value="">Escolha…</option>${(grupo(S.pacotes,"clienteId").get(ag.clienteId)||[]).filter(pacoteAtivo).map(p=>opt(p.id,`${p.nome} · ${p.vitalicio?"vitalício":saldo(p)+" restantes"}`,serveR.length===1&&serveR[0].id===p.id)).join("")}<option value="avulsa">Nenhum: é sessão avulsa (gera cobrança${+valAv>0?" de "+BRL(valAv):""})</option></select>`)}`
+      :vaiCobrar&&+valAv>0?`<div class="note info">Sessão avulsa: ${podeCobrar()?`uma cobrança de ${BRL(valAv)} será criada em Contas a receber.`:`a recepção lança a cobrança de ${BRL(valAv)}. Ela já aparece para a recepção em Vendas, Pendências.`}</div>`:""}
     ${ag.pacoteId?(()=>{const p=(grupo(S.pacotes,"id").get(ag.pacoteId)||[]).find(x=>true);return p?`<div class="note info">Esta sessão será descontada do pacote “${esc(p.nome)}” (${p.vitalicio?"vitalício, sessões ilimitadas":(saldo(p)-(ag.status==="realizado"?0:1))+" restantes"} depois).</div>`:""})():""}`,
     onOpen:form=>{form._sig=sigPad("#r_sig","#r_sigClr")},
     onSubmit:async(fd,form)=>{const params=(ag.areas||[]).map(aid=>{const g=k=>String(fd.get(k+"_"+aid)||"").trim();return{areaId:aid,fluencia:g("fluencia"),pulso:g("pulso"),spot:g("spot"),freq:g("freq"),disparos:g("disparos"),fototipo:g("fototipo"),sensib:g("sensib"),tecnica:g("tecnica"),aspecto:g("aspecto")}});
       const reg={params,equipamento:fd.get("equipamento")||"",resfriamento:fd.get("resfriamento")||"",reacao:fd.get("reacao")||"",obs:String(fd.get("obs")||""),em:new Date().toISOString(),por:euMembro()?.nome||S.me?.nome||""};
       if(r.assinadaEm)reg.assinadaEm=r.assinadaEm;
       if(form._sig.drawn()){try{await SL.api("POST","/api/assinaturas",{agendamentoId:ag.id,imagem:$("#r_sig").toDataURL("image/png")});reg.assinadaEm=new Date().toISOString()}catch(e){toast(e.userMessage||"A assinatura não foi salva. Tente de novo.");return false}}
-      const ok=await patch("agendamentos",ag.id,{status:"realizado",registro:reg});if(!ok)return false;
-      if(!ag.pacoteId&&!(grupo(S.pags,"agendamentoId").get(ag.id)||[]).some(p=>true)){await save("pagamentos",null,{clienteId:ag.clienteId,agendamentoId:ag.id,pacoteId:"",descricao:`Sessão avulsa: ${areasTxt(ag.areas)}`,valor:Number(ag.valor??priceOf(ag.areas||[])),vencimento:ag.data,status:"pendente",forma:"",criadoEm:today()})}
+      const esc0=perguntaPkg?fd.get("pacoteSel"):"";const pkR=esc0&&esc0!=="avulsa"?esc0:"";
+      const ok=await patch("agendamentos",ag.id,{status:"realizado",registro:reg,...(pkR?{pacoteId:pkR,valor:null}:esc0==="avulsa"?{avulsa:true}:{})});if(!ok)return false;
+      if(vaiCobrar&&!pkR&&+valAv>0&&podeCobrar())await save("pagamentos",null,cobrancaAvulsa(ag));
       if(ag.status!=="realizado")for(const p of S.produtos.filter(p=>p.ativo!==false)){const q=+fd.get("ins_"+p.id)||0;if(q>0)await save("movEstoque",null,{produtoId:p.id,tipo:"saida",qtd:-q,data:ag.data,obs:`Sessão de ${c?.nome||"cliente"}`,agendamentoId:ag.id,custo:0,por:euMembro()?.nome||"",criadoEm:new Date().toISOString()})}
       toast("Sessão registrada")}})}
 
@@ -2530,17 +2598,17 @@ function fornModal(f,pre={}){const n=!f;f=f?clone(f):{nome:pre.nome||"",doc:"",c
     onSubmit:async fd=>{const d={...f};delete d.id;["nome","doc","contato","tel","email","categoria","obs"].forEach(k=>d[k]=String(fd.get(k)||"").trim());
       if(S.fornecedores.some(x=>x.id!==f.id&&(x.nome||"").trim().toLowerCase()===d.nome.toLowerCase())){toast("Já existe um fornecedor com esse nome");return false}
       const id=await save("fornecedores",n?null:f.id,d);if(id)toast(n?"Fornecedor cadastrado":"Fornecedor salvo");return!!id}})}
-function comDetModal(m,mes){const f=S.comissoes.find(c=>c.id===`${mes}_${m.id}`);const r=f?{itens:f.itens||[],base:f.valorBase,pct:f.pct,valor:f.valor}:comissaoCalc(m,mes+"-01",fimMes(mes));
+function comDetModal(m,mes){const f=S.comissoes.find(c=>c.id===`${mes}_${m.id}`);const r=f?{itens:f.itens||[],base:f.valorBase,pct:f.pct,valor:f.valor,porForma:f.porForma}:comissaoCalc(m,mes+"-01",fimMes(mes));const cp=r.itens.some(i=>i.com!=null);
   openModal({title:`Comissão de ${m.nome} · ${monthName(mes)}`,submit:"",wide:true,
-    body:`${f?`<div class="note info">Valores congelados no fechamento de ${fmtDate(f.fechadoEm)}.</div>`:`<div class="note info">Mês em aberto: o valor muda conforme novas vendas, recebimentos ou sessões.</div>`}${r.itens.length?`<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Item</th><th class="num">Valor</th></tr></thead><tbody>${r.itens.map(i=>`<tr><td class="num">${fmtDate(i.data)}</td><td>${esc(i.desc)}</td><td class="num">${BRL(i.valor)}</td></tr>`).join("")}<tr class="tot"><td></td><td>Base</td><td class="num">${BRL(r.base)}</td></tr><tr class="tot"><td></td><td>Comissão (${esc(r.pct)}%)</td><td class="num">${BRL(r.valor)}</td></tr></tbody></table></div>`:`<div class="empty">Nada no período.</div>`}`})}
+    body:`${f?`<div class="note info">Valores congelados no fechamento de ${fmtDate(f.fechadoEm)}.</div>`:`<div class="note info">Mês em aberto: o valor muda conforme novas vendas, recebimentos ou sessões.</div>`}${r.itens.length?`<div class="tbl-wrap"><table><thead><tr><th>Data</th><th>Item</th>${cp?`<th>Forma</th>`:""}<th class="num">Valor</th>${cp?`<th class="num">%</th><th class="num">Comissão</th>`:""}</tr></thead><tbody>${r.itens.map(i=>`<tr><td class="num">${fmtDate(i.data)}</td><td>${esc(i.desc)}</td>${cp?`<td>${esc(i.formaTxt||"—")}</td>`:""}<td class="num">${BRL(i.valor)}</td>${cp?`<td class="num">${esc(i.pct??"")}%</td><td class="num">${i.com!=null?BRL(i.com):""}</td>`:""}</tr>`).join("")}<tr class="tot"><td></td><td>Base</td>${cp?"<td></td>":""}<td class="num">${BRL(r.base)}</td>${cp?"<td></td><td></td>":""}</tr><tr class="tot"><td></td><td>Comissão (${r.porForma?"média de ":""}${esc(pctBR(r.pct))}%)</td>${cp?"<td></td><td></td><td></td>":""}<td class="num">${BRL(r.valor)}</td></tr></tbody></table></div>`:`<div class="empty">Nada no período.</div>`}`})}
 const vencComissao=mes=>addMonths(mes+"-05",1);
 const comStatus=f=>{if(!f)return"aberta";if(f.status==="pago")return"paga";const dp=f.despesaId&&S.despesas.find(x=>x.id===f.despesaId);if(dp)return dp.status==="pago"?"paga":"apagar";return"fechada"};
 async function contaComissao(f,venc){const cat=categorias().find(c=>c.toLowerCase().startsWith("comiss"))||"Comissões";return save("despesas",null,{descricao:`Comissão de ${monthName(f.periodo)}/${f.periodo.slice(0,4)} · ${f.membroNome||""}`,categoria:cat,fornecedor:f.membroNome||"",valor:+f.valor||0,vencimento:venc,status:"pendente",forma:"pix",contaId:"",obs:f.bonus?`Inclui bonificação de ${BRL(f.bonus)}${f.bonusObs?" ("+f.bonusObs+")":""}`:"",criadoEm:today(),comissaoId:f.id})}
-async function fecharComissao(m,mes,r,bonus,bobs,venc){const id=`${mes}_${m.id}`;const f={periodo:mes,membroId:m.id,membroNome:m.nome,funcao:funcaoOf(m),base:r.tipo,valorBase:r.base,pct:r.pct,valorCalc:r.valor,bonus:+bonus||0,bonusObs:bobs||"",valor:Math.round((r.valor+(+bonus||0))*100)/100,itens:r.itens.slice(0,300),status:"fechado",fechadoEm:today(),fechadoPor:euMembro()?.id||""};
+async function fecharComissao(m,mes,r,bonus,bobs,venc){const id=`${mes}_${m.id}`;const f={periodo:mes,membroId:m.id,membroNome:m.nome,funcao:funcaoOf(m),base:r.tipo,valorBase:r.base,pct:r.pct,porForma:!!r.porForma,valorCalc:r.valor,bonus:+bonus||0,bonusObs:bobs||"",valor:Math.round((r.valor+(+bonus||0))*100)/100,itens:r.itens.slice(0,300),status:"fechado",fechadoEm:today(),fechadoPor:euMembro()?.id||""};
   if(!await save("comissoes",id,f))return false;if(venc){const did=await contaComissao({...f,id},venc);if(did)await patch("comissoes",id,{despesaId:did})}return true}
 function comFecharModal(m,mes){const r=comissaoCalc(m,mes+"-01",fimMes(mes));
   openModal({title:`Fechar comissão · ${m.nome}`,submit:"Fechar comissão",
-    body:`<p style="margin:0">${esc(monthName(mes))}: ${esc(tipoBaseTxt(r.tipo,r.itens.length))}, base ${BRL(r.base)} × ${esc(r.pct)}% = <b>${BRL(r.valor)}</b>${r.perfil?` (perfil ${esc(r.perfil)})`:""}</p>
+    body:`<p style="margin:0">${esc(monthName(mes))}: ${esc(tipoBaseTxt(r.tipo,r.itens.length))}, base ${BRL(r.base)} × ${r.porForma?"média de ":""}${esc(pctBR(r.pct))}% = <b>${BRL(r.valor)}</b>${r.porForma?" (% por forma de pagamento, veja em Detalhes)":""}${r.perfil?` (perfil ${esc(r.perfil)})`:""}</p>
       <div class="fgrid">${fld("cf_b","Bonificação (R$)",`<input type="number" id="cf_b" name="bonus" step="0.01" value="0">`)}${fld("cf_o","Motivo da bonificação",`<input type="text" id="cf_o" name="bobs" placeholder="Ex.: bateu a meta">`)}</div>
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="conta" checked> Lançar em contas a pagar com vencimento em</label><input type="date" name="venc" value="${esc(vencComissao(mes))}" style="max-width:200px">
       <p id="cf_t" style="margin:0"></p>`,
@@ -2604,6 +2672,16 @@ function blqModal(b,preset={}){const n=!b;b=b?clone(b):{data:preset.date||S.agDa
 const A={
   newAg:d=>agModal(null,{date:d.date,hora:d.hora,prof:d.prof,sala:d.sala,cli:d.cli,pkg:d.pkg}),
   openAg:d=>{const a=(grupo(S.ags,"id").get(d.id)||[]).find(x=>true);if(a)agModal(a)},
+  semPkgVincular:async d=>{const pk=pkEscolhido(d.id);if(pk&&await patch("agendamentos",d.id,{pacoteId:pk,valor:null}))toast("Horário ligado ao pacote")},
+  semPkgAvulsa:async d=>{if(await patch("agendamentos",d.id,{avulsa:true}))toast("Marcada como sessão avulsa")},
+  semPkgTodos:()=>{const l=agsSemPacote().filter(a=>pacotesQueServem(a.clienteId,a.areas||[]).length===1).slice(0,100);if(!l.length)return;
+    openModal({title:"Ligar horários aos pacotes",submit:"Ligar",body:`<p style="margin:0">${l.length} horário${l.length>1?"s":""} de clientes com <b>um pacote só</b> que serve para a sessão. Cada um passa a descontar do pacote. Quem tem mais de um pacote continua na lista, para você escolher.</p>`,
+      onSubmit:async()=>{let k=0;for(const a of l){const sv=pacotesQueServem(a.clienteId,a.areas||[]);if(sv.length!==1)continue;if(!await patch("agendamentos",a.id,{pacoteId:sv[0].id,valor:null}))break;k++}toast(`${k} horário${k===1?"":"s"} ligado${k===1?"":"s"} ao pacote`)}})},
+  avulsaPacote:async d=>{const p=(grupo(S.pags,"id").get(d.id)||[])[0];const pk=p&&pkEscolhido(d.id);if(!pk)return;
+    if(await patch("agendamentos",p.agendamentoId,{pacoteId:pk,valor:null})&&await patch("pagamentos",p.id,{status:"cancelado",canceladoEm:today(),motivoCancel:"Sessão descontada do pacote"}))toast("Sessão descontada do pacote e cobrança cancelada")},
+  avulsaCerta:async d=>{const p=(grupo(S.pags,"id").get(d.id)||[])[0];if(p&&await patch("agendamentos",p.agendamentoId,{avulsa:true}))toast("Cobrança mantida")},
+  avulsaCobrar:async d=>{const a=(grupo(S.ags,"id").get(d.id)||[])[0];if(a&&!grupo(S.pags,"agendamentoId").has(a.id)&&await save("pagamentos",null,cobrancaAvulsa(a)))toast("Cobrança criada em Contas a receber")},
+  avulsaNaoCobrar:async d=>{if(await patch("agendamentos",d.id,{semCobranca:true}))toast("Marcada como sem cobrança")},
   registro:d=>{const a=(grupo(S.ags,"id").get(d.id)||[]).find(x=>true);if(a)registroModal(a)},
   confirmar:async d=>{if(await patch("agendamentos",d.id,{status:"confirmado"})){toast("Confirmado");const a=(grupo(S.ags,"id").get(d.id)||[]).find(x=>true);if(a?.tipo==="avaliacao")await syncLead(a.clienteId,"confirmado","Avaliação confirmada")}},
   goDay:d=>{S.agDate=d.date;S.agMode="dia";location.hash="agenda"},
@@ -2680,8 +2758,8 @@ const A={
   rejectReq:async d=>{if(await del("solicitacoes",d.id))toast("Pedido recusado")},
   unlink:async d=>{const list=clone(S.config.profissionais).map(p=>p.id===d.id?{...p,userId:""}:p);
     if(await patch("config","clinica",{profissionais:list})){if(S.cfgDraft){const m=S.cfgDraft.profissionais.find(p=>p.id===d.id);if(m)m.userId=""}toast("Conta desvinculada");render()}},
-  cfgAdd:d=>{const x={id:uid()};if(d.k==="contas"){x.tipo="banco";x.saldoInicial=0;S.cfgDraft.contas=S.cfgDraft.contas||[]}if(d.k==="profissionais"){x.cor=["#0D7A72","#C23E69","#2A64A8","#A86B12","#6B4FB8"][S.cfgDraft.profissionais.length%5];x.funcao="aplicadora";x.ativo=true}if(d.k==="areas"){x.preco=0;x.duracao=15;S.catSub="areas";S.catAq=""}
-    if(d.k==="pacotesModelo")Object.assign(x,{nome:"",areas:[],sessoes:10,precoVista:"",precoPrazo:"",maxParcelas:10});if(d.k==="perfisComissao"){x.nome="";x.faixasTxt="";S.cfgDraft.perfisComissao=S.cfgDraft.perfisComissao||[]}S.cfgDraft[d.k].push(x);render()},
+  cfgAdd:d=>{const x={id:uid()};if(d.k==="contas"){x.tipo="banco";x.saldoInicial=0;S.cfgDraft.contas=S.cfgDraft.contas||[]}if(d.k==="profissionais"){if(S.eqFiltro==="inativas")S.eqFiltro="ativas";x.cor=["#0D7A72","#C23E69","#2A64A8","#A86B12","#6B4FB8"][S.cfgDraft.profissionais.length%5];x.funcao="aplicadora";x.ativo=true}if(d.k==="areas"){x.preco=0;x.duracao=15;S.catSub="areas";S.catAq=""}
+    if(d.k==="pacotesModelo")Object.assign(x,{nome:"",areas:[],sessoes:10,precoVista:"",precoPrazo:"",maxParcelas:10});if(d.k==="perfisComissao"){x.nome="";x.faixasTxt="";x.pctForma={};S.cfgDraft.perfisComissao=S.cfgDraft.perfisComissao||[]}S.cfgDraft[d.k].push(x);render()},
   cfgDel:d=>{const k=d.k,i=+d.i;const it=S.cfgDraft[k][i];const used=k==="profissionais"?S.ags.some(a=>a.profissionalId===it.id):k==="salas"?S.ags.some(a=>a.salaId===it.id):k==="pacotesModelo"||k==="perfisComissao"?false:k==="contas"?(S.pags.some(p=>p.contaId===it.id)||S.despesas.some(x=>x.contaId===it.id)):S.ags.some(a=>(a.areas||[]).includes(it.id))||S.pacotes.some(p=>(p.areas||[]).includes(it.id));
     if(used)toast(k==="contas"?"Conta com movimentos. Eles passam para “sem conta”.":"Item usado em agendamentos. O histórico mostrará “removido”.");S.cfgDraft[k].splice(i,1);render()},
   cfgReset:()=>{S.cfgDraft=null;render()},
@@ -2967,13 +3045,14 @@ document.addEventListener("change",e=>{const t=e.target;
   else if(t.id==="pagOri"){S.pagOri=t.value;S.pagSel=[];render()}
   else if(t.id==="ldEt"){S.ldEt=t.value;render()}else if(t.id==="ldTemp"){S.ldTemp=t.value;render()}else if(t.id==="ldOri"){S.ldOri=t.value;render()}else if(t.id==="ldPer"){S.ldPer=t.value;render()}
   else if(t.id==="vdSt"){S.vdSt=t.value;render()}
+  else if(t.id==="eqFiltro"){S.eqFiltro=t.value;render()}
   else if(t.id==="catPf"){S.catPf=t.value;render()}
   else if(t.id==="vdVend"){S.vdVend=t.value;render()}
   else if(t.id==="cliOri"){S.cliOri=t.value;render()}
   else if(t.id==="relDe"&&t.value){S.relDe=t.value;render()}
   else if(t.id==="relAte"&&t.value){S.relAte=t.value;render()}
   else if(t.id==="comBase"){if(S.verComo){toast("Volte para a visão de administração para alterar");render();return}patch("config","clinica",{comissaoBase:t.value}).then(ok=>{if(ok){if(S.cfgDraft)S.cfgDraft.comissaoBase=t.value;toast("Base da comissão salva")}})}
-  else if(t.dataset.cfgbool&&S.cfgDraft){const path=t.dataset.cfgbool.split(".");let o=S.cfgDraft;for(let i=0;i<path.length-1;i++){o[path[i]]=o[path[i]]||{};o=o[path[i]]}o[path[path.length-1]]=t.checked;if(path[0]==="horarios"||path[0]==="profissionais")render()}
+  else if(t.dataset.cfgbool&&S.cfgDraft){const path=t.dataset.cfgbool.split(".");let o=S.cfgDraft;for(let i=0;i<path.length-1;i++){o[path[i]]=o[path[i]]||{};o=o[path[i]]}o[path[path.length-1]]=t.checked;if(path[0]==="profissionais"&&path[2]==="ativo"&&(S.eqFiltro||"ativas")!=="todas")toast(t.checked?"Pessoa ativada. Ela aparece em Somente ativas.":"Pessoa marcada como inativa. Ela aparece em Somente inativas.");if(path[0]==="horarios"||path[0]==="profissionais")render()}
   else if(t.dataset.siteoculta&&S.cfgDraft){const k=t.dataset.siteoculta;const arr=new Set(S.cfgDraft.site[k]||[]);t.checked?arr.delete(t.value):arr.add(t.value);S.cfgDraft.site[k]=[...arr]}
   else if(t.dataset.cfgarr&&S.cfgDraft){const path=t.dataset.cfgarr.split(".");let o=S.cfgDraft;for(let i=0;i<path.length-1;i++)o=o[path[i]];const k=path[path.length-1];const arr=new Set(o[k]||[]);t.checked?arr.add(t.value):arr.delete(t.value);o[k]=[...arr];render()}
   else if(t.dataset.cfg&&S.cfgDraft&&t.tagName==="SELECT"){render()}});

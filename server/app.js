@@ -43,6 +43,7 @@ import rotasAuth from './routes/auth.js';
 import rotasDados from './routes/dados.js';
 import rotasAdmin from './routes/admin.js';
 import rotasMigracao from './migracao.js';
+import rotasNomesAntigos, { corrigirAplicadoras } from './nomesAntigos.js';
 import rotasIntegracoes from './routes/integracoes.js';
 import rotasMercadoPago from './routes/mercadopago.js';
 import rotasStone from './routes/stone.js';
@@ -93,6 +94,8 @@ export async function criarApp(cfg) {
 
   // Correções únicas do catálogo (preços, parcelas e nomes padronizados de 09/12/2026). Roda uma vez só.
   await aplicarCorrecoes(store).catch((e) => console.error('correção do catálogo', e?.message || e));
+  // Quem atendeu nas sessões do sistema antigo (24/12/2026). Roda uma vez só, sem segurar a entrada do sistema.
+  corrigirAplicadoras(store, db).catch((e) => console.error('quem atendeu nas sessões antigas', e?.message || e));
   await migrarDadosEquipe(store).catch((e) => console.error('dados da equipe', e?.message || e));
 
   // Servidor na internet sem código de instalação definido: gera um e mostra no registro (log)
@@ -271,7 +274,7 @@ export async function criarApp(cfg) {
   await app.register(async (sub) => rotasFotos(sub, ctx));
   await app.register(async (sub) => rotasArquivos(sub, ctx));
   await app.register(async (sub) => rotasContratosArquivos(sub, ctx));
-  await app.register(async (sub) => { await rotasAdmin(sub, ctx); await rotasMigracao(sub, ctx); });
+  await app.register(async (sub) => { await rotasAdmin(sub, ctx); await rotasMigracao(sub, ctx); await rotasNomesAntigos(sub, ctx); });
   await app.register(async (sub) => rotasMissoes(sub, ctx));
   await app.register(async (sub) => rotasEquipe(sub, ctx));
   await app.register(async (sub) => rotasRh(sub, ctx));

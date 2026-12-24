@@ -4,6 +4,7 @@
 // O arquivo em si nunca é guardado: só os registros que entram no banco.
 import crypto from 'node:crypto';
 import * as XLSX from 'xlsx';
+import { acharPessoa, acharVendedora, sugerirPessoa } from './nomesAntigos.js';
 
 // ---------- normalização ----------
 export const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -448,17 +449,9 @@ function acharModelo(cfg, nome) {
   // Também pelo nome antigo (os nomes do catálogo foram padronizados em 09/12/2026).
   return n ? (cfg.pacotesModelo || []).find((m) => norm(m.nome) === n || (m.nomesAntigos || []).some((x) => norm(x) === n)) : null;
 }
-function acharMembro(cfg, nome) {
-  const n = norm(nome);
-  if (!n) return '';
-  const ps = (cfg.profissionais || []).filter((x) => norm(x.nome));
-  const exato = ps.find((x) => norm(x.nome) === n);
-  if (exato) return exato.id;
-  // Só o primeiro nome ("Ana" para "Ana Souza"), desde que não haja duas pessoas com ele.
-  const primeiro = (t) => norm(String(t).trim().split(/\s+/)[0]);
-  const parecidos = ps.filter((x) => primeiro(x.nome) === primeiro(nome));
-  return parecidos.length === 1 ? parecidos[0].id : '';
-}
+// Pessoa da equipe pelo nome completo (ou por um nome antigo já ligado a ela). Primeiro nome igual não basta:
+// era assim que sessões e vendas antigas iam para quem trabalha hoje. O que não bate fica para a administração decidir.
+const acharMembro = (cfg, nome) => acharPessoa(cfg.profissionais, nome);
 
 // ---------- processamento ----------
 // Monta os documentos a gravar. Nada é escrito aqui.
@@ -569,7 +562,7 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
       const existe = (telChave(telD) && base.il.tel.get(telChave(telD))) || (email && base.il.email.get(email));
       if (existe && !String(existe).startsWith('mig-l-')) { rel.ignorados++; amostra(n, 'igual', `${nome}: lead já cadastrado`); continue; }
       const etapa = etapaLead(r.etapa);
-      const responsavelId = acharMembro(cfg, r.responsavel);
+      const responsavelId = acharMembro(cfg, r.responsavel) || sugerirPessoa(cfg.profissionais, r.responsavel);
       if (texto(r.responsavel) && !responsavelId) aviso(n, `Responsável "${texto(r.responsavel)}" não está na equipe: lead fica sem responsável`, nome);
       const doc = {
         nome, tel: telD.length >= 10 ? telFormatado(telD) : texto(r.tel), email: emailOk(email) ? email : '', origem: texto(r.origem), campanha: texto(r.campanha),
@@ -745,10 +738,13 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
           const simV = texto(ri.vitalicio) && /^(sim|s|true|1|vitalic)/.test(norm(ri.vitalicio));
           const vitalicio = !!(modelo?.vitalicio || simV || /vitalic/.test(norm(nome)) || antes?.vitalicio);
           const pk = {
-            clienteId, vendaId: vid, nome, areas, sessoes, jaRealizadas: feitas, valor, valorTabela: valor, vendedorId: acharMembro(cfg, ri.vendedor),
+            clienteId, vendaId: vid, nome, areas, sessoes, jaRealizadas: feitas, valor, valorTabela: valor, vendedorId: acharVendedora(cfg.profissionais, ri.vendedor),
             validade: vitalicio ? '' : dataISO(ri.validade), criadoEm: data || hoje, status: cancelada ? 'cancelado' : 'ativo', importado: true, migracao: marca,
           };
           if (vitalicio) pk.vitalicio = true;
+          // Nome que não bate com ninguém: fica guardado para a administração decidir, e quem já estava não sai.
+          if (texto(ri.vendedor)) pk.vendedorAntigo = texto(ri.vendedor);
+          if (!pk.vendedorId && antes?.vendedorId) pk.vendedorId = antes.vendedorId;
           // Reimportar não apaga o que a equipe já ajustou à mão no pacote (sessões por área do vitalício).
           if (antes?.jaRealizadasArea) pk.jaRealizadasArea = antes.jaRealizadasArea;
           if (modelo) pk.modeloId = modelo.id;
@@ -759,7 +755,7 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
           escrever('pacotes', pid, pfinal, antes);
           resumo.push({ pacoteId: pid, nome, valor, valorTabela: valor, vendedorId: pk.vendedorId, sessoes });
         });
-        if (texto(r.vendedor) && !acharMembro(cfg, r.vendedor)) aviso(n, `Vendedora "${texto(r.vendedor)}" não está na equipe: venda fica sem vendedora`, nomeCli);
+        if (texto(r.vendedor) && !acharVendedora(cfg.profissionais, r.vendedor)) aviso(n, `Vendedora "${texto(r.vendedor)}" não está na equipe: diga de quem é o nome em "Nomes do sistema antigo", nesta página`, nomeCli);
         const desconto = Math.max(0, dinheiro(r.desconto) || 0);
         // Contrato: se a planilha diz que falta assinar (contrato ou termo), a venda fica nas pendências.
         const nao = (v) => texto(v) && /^(nao|n|false|0|pendente|sem)/.test(norm(v));
@@ -822,10 +818,13 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
         const areas = [...new Set(linhasG.flatMap((x) => acharAreas(cfg, x.r.servico)))];
         const servicos = [...new Set(linhasG.map((x) => texto(x.r.servico)).filter(Boolean))];
         if (tipoAg === 'sessao' && !areas.length && servicos.length) aviso(n, `Área "${servicos.join(', ')}" não está no catálogo: o agendamento fica sem área`, nomeCli);
-        const profissionalId = acharMembro(cfg, r.profissional) || acharMembro(cfg, r.realizadoPor);
+        // Sessão feita: vale quem realizou, e não o nome da agenda (a coluna muda de dona com o tempo).
+        const quemFez = status === 'realizado' ? texto(r.realizadoPor) : '';
+        const daAgenda = acharMembro(cfg, r.profissional);
+        const profissionalId = quemFez ? acharMembro(cfg, quemFez) : daAgenda || acharMembro(cfg, r.realizadoPor);
         const doc = {
           tipo: tipoAg, clienteId, data, hora, duracao, status, profissionalId, salaId: '', areas, valor: 0, pacoteId: '',
-          obs: [servicos.length && !areas.length ? `Serviço no sistema antigo: ${servicos.join(', ')}` : '', texto(r.profissional) && !profissionalId ? `Agenda no sistema antigo: ${texto(r.profissional)}` : '', texto(r.realizadoPor) ? `Realizado por: ${texto(r.realizadoPor)}` : '', texto(r.obs)].filter(Boolean).join('\n'),
+          obs: [servicos.length && !areas.length ? `Serviço no sistema antigo: ${servicos.join(', ')}` : '', texto(r.profissional) && (!profissionalId || daAgenda !== profissionalId) ? `Agenda no sistema antigo: ${texto(r.profissional)}` : '', texto(r.realizadoPor) ? `Realizado por: ${texto(r.realizadoPor)}` : '', texto(r.obs)].filter(Boolean).join('\n'),
           criadoEm: new Date().toISOString(), importado: true, migracao: marca,
         };
         // Só agendamentos ainda por fazer ficam ligados ao pacote: as sessões já feitas estão no
@@ -851,6 +850,9 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
           const encerradaNoNovo = !ABERTO_AG.includes(antesA.status) && ABERTO_AG.includes(doc.status);
           afinal = registradaNoNovo || encerradaNoNovo ? { ...doc, ...antesA } : { ...antesA, ...doc };
           afinal.criadoEm = antesA.criadoEm || doc.criadoEm;
+          // O que a equipe acertou aqui não se perde: o pacote ligado à mão e quem atendeu, quando o nome não bate com ninguém.
+          if (!doc.pacoteId && antesA.pacoteId) { afinal.pacoteId = antesA.pacoteId; afinal.valor = antesA.valor ?? null; }
+          if (!doc.profissionalId && antesA.profissionalId) afinal.profissionalId = antesA.profissionalId;
         }
         escrever('agendamentos', id, afinal, antesA);
         if (ja) rel.atualizados++; else rel.novos++;
