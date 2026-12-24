@@ -48,7 +48,7 @@ export default async function rotasStone(app, ctx) {
     const env = await segredos.ler('stone_conc_chave'); // variável de ambiente STONE_CONCILIACAO_CHAVE (opcional)
     const todas = [...new Set([...alvos(conf).map((a) => a.chave), env].filter(Boolean))];
     if (!todas.length || !alvos(conf).length) {
-      throw Object.assign(new ErroStone('A Stone ainda não está ligada. A administração informa cada StoneCode com a sua chave em Configurações > Integrações > Pagamentos.'), { codigo: 'stone_desligada' });
+      throw Object.assign(new ErroStone('A Stone ainda não está ligada. A administração informa cada StoneCode com a sua chave da Conciliação em Configurações > Integrações > Pagamentos.'), { codigo: 'stone_desligada' });
     }
     const api = {
       // Tenta primeiro a chave da própria linha (ou a que já serviu), depois as outras.
