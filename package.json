@@ -31,5 +31,8 @@
     "web-push": "^4.0.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "xml-crypto": "^6.4.0"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0"
   }
 }

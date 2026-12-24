@@ -5,6 +5,7 @@ import * as XLSX from 'xlsx';
 import zlib from 'node:zlib';
 import { lerConfig } from '../server/config.js';
 import { criarApp } from '../server/app.js';
+import { corrigirAplicadoras } from '../server/nomesAntigos.js';
 import { dinheiro, dataISO, telChave, cpfValido, cpfLimpo, lerArquivo } from '../server/migracao.js';
 
 let app, admin;
@@ -248,6 +249,72 @@ test('agenda: junta áreas do mesmo horário, liga só os futuros ao pacote e n�
   assert.ok(futuro.pacoteId.startsWith('mig-p-'));
   assert.equal(futuro.status, 'agendado');
   assert.equal(ags.find((a) => a.data === '2026-04-01').status, 'faltou');
+});
+
+test('agenda: sessão feita fica com quem realizou, e não com o nome da agenda nem com o primeiro nome igual', async () => {
+  const cfg = (await req('GET', '/api/dados')).json().config;
+  await req('PUT', '/api/dados/config/clinica', { ...cfg, profissionais: [...cfg.profissionais, { id: 'nova', nome: 'Ana Lima', funcao: 'aplicadora', ativo: true }, { id: 'antiga', nome: 'Bruna Alves', funcao: 'aplicadora', ativo: false }] });
+  const linhas = (extra = []) => csv(['Data Hora Inicio;Cliente;Telefone;Servico;Status;Agenda;Realizado por',
+    '2024-02-01T09:00:00;Ana Teste;(11) 97777-6666;Axilas;Realizado;Ana Lima;BRUNA ALVES',
+    '2024-02-02T09:00:00;Ana Teste;(11) 97777-6666;Axilas;Realizado;Agenda 1;Ana Souza',
+    '2099-02-03T09:00:00;Ana Teste;(11) 97777-6666;Axilas;Agendado;Ana Lima;', ...extra].join('\n'));
+  const importar = async (arquivo) => { const r = await req('POST', '/api/admin/migracao', { arquivo, nome: 'agenda2.csv', tipo: 'agenda', aplicar: true }); assert.equal(r.statusCode, 200, r.body); };
+  await importar(linhas());
+  const achar = async (data) => (await todos('agendamentos')).find((a) => a.data === data);
+  assert.equal((await achar('2024-02-01')).profissionalId, 'antiga');
+  assert.equal((await achar('2024-02-02')).profissionalId, '', 'Ana Souza não é a Ana Lima');
+  assert.equal((await achar('2099-02-03')).profissionalId, 'nova', 'horário marcado continua com a dona da agenda');
+
+  // O nome que não bate aparece para a administração, com quem é a candidata.
+  const r = (await req('GET', '/api/admin/migracao/nomes')).json();
+  const p = r.pendentes.find((x) => x.nome === 'Ana Souza');
+  assert.equal(p.sessoes, 1);
+  assert.equal(p.sugestao, 'nova');
+
+  // O pacote ligado à mão no sistema novo não se perde quando a agenda é importada de novo.
+  const fut = await achar('2099-02-03');
+  await req('PATCH', `/api/dados/agendamentos/${fut.id}`, { pacoteId: 'pk-mao', valor: null });
+  // Ligar o nome vale para o que já veio e para as próximas importações.
+  assert.equal((await req('POST', '/api/admin/migracao/nomes', { nome: 'Ana Souza', pessoa: 'antiga' })).json().alterados, 1);
+  assert.equal((await achar('2024-02-02')).profissionalId, 'antiga');
+  await importar(linhas(['2024-02-04T09:00:00;Ana Teste;(11) 97777-6666;Axilas;Realizado;Agenda 1;Ana Souza']));
+  assert.equal((await achar('2024-02-04')).profissionalId, 'antiga');
+  assert.equal((await achar('2099-02-03')).pacoteId, 'pk-mao');
+  assert.ok(!(await req('GET', '/api/admin/migracao/nomes')).json().pendentes.some((x) => x.nome === 'Ana Souza'));
+});
+
+test('correção das sessões já importadas: troca só o que bate com o nome completo, guarda quem estava e dá para desfazer', async () => {
+  const base = { tipo: 'sessao', clienteId: 'c-existente', hora: '09:00', status: 'realizado', areas: ['a1'], pacoteId: '', valor: 0, importado: true, registro: { em: '2023-07-01', obs: 'Sessão do sistema antigo' } };
+  const por = (nome) => ({ ...base, data: '2023-07-01', profissionalId: 'nova', obs: `Realizado por: ${nome}\nCliente pediu horário cedo` });
+  await req('PUT', '/api/dados/agendamentos/old1', por('Bruna Alves'));
+  await req('PUT', '/api/dados/agendamentos/old2', por('Zuleica Ramos'));
+  await req('PUT', '/api/dados/agendamentos/old3', { ...por('Bruna Alves'), registro: { em: '2026-12-20', obs: 'registrada aqui' } });
+  const n = await corrigirAplicadoras(app.store, app.db, {});
+  assert.equal(n, 1);
+  const ver = async (id) => (await todos('agendamentos')).find((a) => a.id === id);
+  assert.deepEqual([(await ver('old1')).profissionalId, (await ver('old1')).profissionalAntes], ['antiga', 'nova']);
+  assert.equal((await ver('old2')).profissionalId, 'nova', 'nome que não bate espera a decisão');
+  assert.equal((await ver('old3')).profissionalId, 'nova', 'sessão registrada no sistema novo não muda');
+  assert.equal(await corrigirAplicadoras(app.store, app.db, {}), 0, 'roda uma vez só');
+
+  await req('POST', '/api/admin/migracao/nomes', { nome: 'Zuleica Ramos', pessoa: 'fora' });
+  assert.equal((await ver('old2')).profissionalId, '');
+  assert.ok((await req('GET', '/api/admin/migracao/nomes')).json().corrigidas >= 2);
+  await req('POST', '/api/admin/migracao/nomes/desfazer', {});
+  assert.equal((await ver('old1')).profissionalId, 'nova');
+  assert.equal((await ver('old2')).profissionalId, 'nova');
+  assert.equal((await ver('old1')).profissionalAntes, undefined);
+  assert.equal((await req('GET', '/api/admin/migracao/nomes')).json().corrigidas, 0);
+});
+
+test('vendas: vendedora que não bate com ninguém fica guardada para decidir, sem ir para o primeiro nome igual', async () => {
+  const arquivo = csv('Código Venda;Data;Cliente;Celular;Pacote;Sessões;Realizadas;Valor;Vendedor\nV77;10/01/2026;Ana Teste;(11) 97777-6666;Axila;10;3;500;Ana Moura\n');
+  await req('POST', '/api/admin/migracao', { arquivo, nome: 'v77.csv', tipo: 'vendas', aplicar: true });
+  const pk = async () => (await todos('pacotes')).find((p) => p.vendedorAntigo === 'Ana Moura');
+  assert.equal((await pk()).vendedorId, '');
+  assert.equal((await req('GET', '/api/admin/migracao/nomes')).json().pendentes.find((x) => x.nome === 'Ana Moura').vendas, 1);
+  await req('POST', '/api/admin/migracao/nomes', { nome: 'Ana Moura', pessoa: 'm1' });
+  assert.equal((await pk()).vendedorId, 'm1');
 });
 
 test('catálogo: cria e atualiza áreas, monta pacotes com várias áreas e as vendas usam o pacote', async () => {
