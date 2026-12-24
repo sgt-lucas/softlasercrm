@@ -19,7 +19,10 @@ const membro = (id) => (S.config.profissionais || []).find((p) => p.id === id);
 const FUNC = { gerente: "Gerência", vendas: "Vendas", aplicadora: "Aplicadoras", agenda: "Agenda extra", admin: "Administração" };
 const gerir = () => pode("missoes");
 const meuId = () => euMembro()?.id || "";
-const DESP = { resolvido: "Resolvido", parcial: "Resolvido em parte", amanha: "Fica para amanhã", ajuda: "Preciso de ajuda", naoaplica: "Não se aplica", ciente: "Li e estou ciente", conferida: "Conferida e encerrada", devolvida: "Devolvida", cancelada: "Cancelada" };
+const DESP = { resolvido: "Resolvido", parcial: "Resolvido em parte", amanha: "Fica para amanhã", ajuda: "Preciso de ajuda", naoaplica: "Não se aplica", ciente: "Li e estou ciente", conferida: "Conferida e encerrada", devolvida: "Devolvida", cancelada: "Cancelada", paga: "Fechada pelo sistema" };
+// Apagar de vez é só da administração (cancelar continua com quem criou ou gerencia, e fica no histórico).
+const podeApagar = () => papelReal() === "admin" && papel() === "admin";
+const btnApagar = (m) => podeApagar() ? `<button type="button" class="btn sm ghost" data-act="missApagar" data-id="${esc(m.id)}">Apagar</button>` : "";
 const DESP_AJUDA = { resolvido: "Fiz o que foi pedido.", parcial: "Fiz uma parte; a missão continua aberta.", amanha: "Não deu hoje. O prazo passa para o próximo dia útil.", ajuda: "Travou em algo. Avisa na hora quem criou e a gerência.", naoaplica: "A missão não faz sentido (ex.: cliente já pagou). Quem criou decide." };
 const ST_M = { aberta: ["Aberta", "agendado"], conferir: ["Para conferir", "pago"], encerrada: ["Encerrada", "realizado"], cancelada: ["Cancelada", "cancelado"] };
 const vencida = (m) => m.status === "aberta" && m.prazo < today();
@@ -62,7 +65,7 @@ function cardMissao(m, modo) {
     <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">
       <div style="min-width:0"><b class="click" data-act="missVer" data-id="${esc(m.id)}" style="cursor:pointer">${esc(m.titulo)}</b>
         <div class="row" style="margin-top:4px;gap:6px">${pills(m)}<small style="color:var(--muted)">Prazo ${fmtDate(m.prazo)}${m.hora ? ` às ${esc(m.hora)}` : ""}${modo !== "minhas" ? ` · para <b>${esc(m.respNome || membro(m.resp)?.nome || "")}</b>` : ""} · de ${esc(m.criadoPorNome || "")}</small></div></div>
-      <div class="row" style="flex-wrap:nowrap">${meu && !m.aprovacao ? (m.tipo === "aviso" ? `<button class="btn sm primary" data-act="missCiente" data-id="${esc(m.id)}">Li e estou ciente</button>` : `<button class="btn sm primary" data-act="missDespachar" data-id="${esc(m.id)}">Despachar</button>`) : ""}${confere && m.status === "conferir" ? `<button class="btn sm primary" data-act="missConferir" data-id="${esc(m.id)}">Conferir</button>` : ""}</div>
+      <div class="row" style="flex-wrap:nowrap">${meu && !m.aprovacao ? (m.tipo === "aviso" ? `<button class="btn sm primary" data-act="missCiente" data-id="${esc(m.id)}">Li e estou ciente</button>` : `<button class="btn sm primary" data-act="missDespachar" data-id="${esc(m.id)}">Despachar</button>`) : ""}${confere && m.status === "conferir" ? `<button class="btn sm primary" data-act="missConferir" data-id="${esc(m.id)}">Conferir</button>` : ""}${modo === "equipe" ? btnApagar(m) : ""}</div>
     </div>
     ${m.desc ? `<p style="margin:8px 0 0;white-space:pre-wrap">${esc(m.desc.length > 280 ? m.desc.slice(0, 280) + "…" : m.desc)}</p>` : ""}${passos}
     ${m.vinculo ? `<div class="row" style="margin-top:6px">${vincBtn(m.vinculo)}</div>` : ""}
@@ -77,7 +80,7 @@ function verModal(m) {
   const confere = (gerir() || m.criadoPor === S.me?.id) && m.status !== "encerrada" && m.status !== "cancelada";
   openModal({
     title: m.tipo === "aviso" ? "Aviso" : "Missão", submit: "", wide: true,
-    left: confere ? `<button type="button" class="btn" data-act="missEditar" data-id="${esc(m.id)}">Editar</button><button type="button" class="btn danger" id="missCanc">Cancelar missão</button>` : "",
+    left: confere ? `<button type="button" class="btn" data-act="missEditar" data-id="${esc(m.id)}">Editar</button><button type="button" class="btn danger" id="missCanc">Cancelar missão</button>${btnApagar(m)}` : btnApagar(m),
     body: `<h3 style="margin:0 0 6px">${esc(m.titulo)}</h3><div class="row" style="gap:6px">${pills(m)}<small style="color:var(--muted)">Para ${esc(m.respNome || "")} · de ${esc(m.criadoPorNome || "")} em ${quando(m.criadoEm)} · prazo ${fmtDate(m.prazo)}${m.hora ? " " + esc(m.hora) : ""}${m.conferir ? " · com conferência" : ""}</small></div>
       ${m.desc ? `<p style="white-space:pre-wrap">${esc(m.desc)}</p>` : ""}
       ${(m.passos || []).length ? `<ul>${m.passos.map((p) => `<li>${p.ok ? "✓ " : ""}${esc(p.t)}</li>`).join("")}</ul>` : ""}
@@ -198,7 +201,21 @@ function tabEquipe() {
     ${ver.length ? ver.map((m) => cardMissao(m, "equipe")).join("") : `<div class="card empty">Nenhuma missão neste filtro.</div>`}
     ${lista.length > ver.length ? `<div class="row" style="justify-content:center"><button class="btn" data-act="missMais">Mostrar mais (${lista.length - ver.length})</button></div>` : ""}`;
 }
+const SIT_M = [["todas", "Todas", () => true], ["abertas", "Abertas", (m) => m.status === "aberta"], ["vencidas", "Vencidas", vencida], ["conferir", "Para conferir", (m) => m.status === "conferir"], ["ajuda", "Pediram ajuda", (m) => m.ajuda && m.status === "aberta"], ["encerradas", "Encerradas", (m) => m.status === "encerrada"], ["canceladas", "Canceladas", (m) => m.status === "cancelada"]];
+const selPessoa = () => `<select id="missPes" style="width:auto" aria-label="Ver uma pessoa"><option value="">Toda a equipe</option>${(S.config.profissionais || []).filter((p) => p.ativo !== false || p.id === S.missPes).map((p) => opt(p.id, p.nome, S.missPes === p.id)).join("")}</select>`;
+// Todas as missões de uma pessoa, de qualquer época, com filtro por situação.
+function missoesDaPessoa(id) {
+  const todas = (S.missoes || []).filter((m) => m.resp === id);
+  const st = SIT_M.find(([k]) => k === S.missPst) || SIT_M[0];
+  const l = todas.filter(st[2]).sort((a, b) => ((b.status === "aberta") - (a.status === "aberta")) || (a.status === "aberta" ? ordemM(a, b) : (b.encerradaEm || b.criadoEm || "").localeCompare(a.encerradaEm || a.criadoEm || "")));
+  const ver = l.slice(0, S.missLim || 50);
+  return `<div class="row" style="margin-bottom:12px"><button type="button" class="btn sm ghost" data-act="missPessoa" data-id="">‹ Toda a equipe</button><h2 class="grow" style="margin:0">Missões de ${esc(membro(id)?.nome || todas[0]?.respNome || "")}</h2>${selPessoa()}</div>
+    <div class="chips" style="margin-bottom:12px">${SIT_M.map(([k, r, f]) => { const c = todas.filter(f).length; return `<button type="button" class="chip ${st[0] === k ? "on" : ""}" data-act="missPst" data-v="${k}">${r}${c ? ` <span class="chip-n">${c}</span>` : ""}</button>`; }).join("")}</div>
+    ${ver.map((m) => cardMissao(m, "equipe")).join("") || `<div class="card empty">Nenhuma missão nesta situação.</div>`}
+    ${l.length > ver.length ? `<div class="row" style="justify-content:center"><button class="btn" data-act="missMais">Mostrar mais (${l.length - ver.length})</button></div>` : ""}`;
+}
 function tabAcomp() {
+  if (S.missPes) return missoesDaPessoa(S.missPes);
   const dias = S.missPer || 30; const de = addDays(today(), -dias);
   const ms = (S.missoes || []).filter((m) => (m.criadoEm || "").slice(0, 10) >= de || m.status === "aberta");
   const linhas = membros().map((p) => {
@@ -208,15 +225,15 @@ function tabAcomp() {
     return { p, total: l.length, ab: l.filter((m) => m.status === "aberta").length, venc: l.filter(vencida).length, enc: enc.length, pct: enc.length ? Math.round(noPrazo / enc.length * 100) : null, adi: l.reduce((s, m) => s + (m.adiamentos || 0), 0), ajuda: l.filter((m) => (m.despachos || []).some((d) => d.tipo === "ajuda")).length };
   }).filter((x) => x.total);
   const alertas = (S.missoes || []).filter((m) => m.alerta && m.status === "aberta");
-  return `<div class="row" style="margin-bottom:12px"><span class="grow" style="color:var(--muted)">Como a equipe está cuidando das missões. "No prazo" = encerradas até o prazo, sem adiamento.</span><select id="missPer" style="width:auto" aria-label="Período">${[[7, "Últimos 7 dias"], [30, "Últimos 30 dias"], [90, "Últimos 90 dias"]].map(([v, l]) => opt(v, l, dias === v)).join("")}</select></div>
+  return `<div class="row" style="margin-bottom:12px"><span class="grow" style="color:var(--muted)">Como a equipe está cuidando das missões. "No prazo" = encerradas até o prazo, sem adiamento. Clique num nome para ver as missões da pessoa.</span>${selPessoa()}<select id="missPer" style="width:auto" aria-label="Período">${[[7, "Últimos 7 dias"], [30, "Últimos 30 dias"], [90, "Últimos 90 dias"]].map(([v, l]) => opt(v, l, dias === v)).join("")}</select></div>
     ${alertas.length ? `<div class="note warn" style="margin-bottom:12px"><b>Adiadas 3 vezes ou mais:</b> ${alertas.map((m) => `<a href="#missoes" data-act="missVer" data-id="${esc(m.id)}">${esc(m.titulo)}</a> (${esc(m.respNome || "")})`).join(" · ")}</div>` : ""}
-    ${linhas.length ? `<div class="tbl-wrap"><table><thead><tr><th>Pessoa</th><th class="num">Missões</th><th class="num">Abertas</th><th class="num">Vencidas</th><th class="num">Encerradas</th><th class="num">No prazo</th><th class="num">Adiamentos</th><th class="num">Pedidos de ajuda</th></tr></thead><tbody>${linhas.map((x) => `<tr><td>${esc(x.p.nome)}</td><td class="num">${x.total}</td><td class="num">${x.ab}</td><td class="num ${x.venc ? "neg" : ""}">${x.venc}</td><td class="num">${x.enc}</td><td class="num">${x.pct == null ? "—" : x.pct + "%"}</td><td class="num">${x.adi}</td><td class="num">${x.ajuda}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card empty">Sem missões no período.</div>`}`;
+    ${linhas.length ? `<div class="tbl-wrap"><table><thead><tr><th>Pessoa</th><th class="num">Missões</th><th class="num">Abertas</th><th class="num">Vencidas</th><th class="num">Encerradas</th><th class="num">No prazo</th><th class="num">Adiamentos</th><th class="num">Pedidos de ajuda</th></tr></thead><tbody>${linhas.map((x) => `<tr><td><button type="button" class="btn-link" data-act="missPessoa" data-id="${esc(x.p.id)}">${esc(x.p.nome)}</button></td><td class="num">${x.total}</td><td class="num">${x.ab}</td><td class="num ${x.venc ? "neg" : ""}">${x.venc}</td><td class="num">${x.enc}</td><td class="num">${x.pct == null ? "—" : x.pct + "%"}</td><td class="num">${x.adi}</td><td class="num">${x.ajuda}</td></tr>`).join("")}</tbody></table></div>` : `<div class="card empty">Sem missões no período.</div>`}`;
 }
 const FREQ = { diaria: "Todo dia de funcionamento", semanal: "Toda semana", mensal: "Todo mês" };
 const DIAS_S = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 function freqTxt(r) { return r.freq === "semanal" ? `Toda semana: ${(r.dias || []).map((d) => DIAS_S[d]).join(", ")}` : r.freq === "mensal" ? `Todo dia ${r.diaMes} do mês` : FREQ.diaria; }
 const REGRAS = [
-  ["atraso", "Parcela atrasada", "Cria uma missão para cobrar quando uma parcela passa do vencimento.", "vendas"],
+  ["atraso", "Parcela atrasada", "Uma missão por cliente, com todas as parcelas atrasadas dela. Fecha sozinha quando tudo é pago.", "vendas"],
   ["semAgenda", "Pacote sem a 1ª sessão marcada", "Dois dias depois da venda, se não houver nenhuma sessão marcada.", "vendas"],
   ["leadSemContato", "Lead sem contato", "Lead novo sem nenhum contato registrado depois do prazo. Vai para a responsável pelo lead.", "vendas"],
   ["npsBaixo", "Nota baixa no NPS", "Nota de 0 a 6: missão urgente para ligar para a cliente.", "gerente"],
@@ -492,6 +509,7 @@ document.addEventListener("submit", async (e) => {
 document.addEventListener("change", async (e) => {
   const t = e.target;
   if (t.id === "missFp") { S.missF.p = t.value; S.missLim = 50; render(); }
+  else if (t.id === "missPes") { S.missPes = t.value; S.missLim = 50; render(); }
   else if (t.id === "missPer") { S.missPer = +t.value; render(); }
   else if (t.id === "ofxArq" && t.files?.[0]) { try { const tr = lerOFX(await t.files[0].arrayBuffer()); if (!tr.length) { toast("Nenhum lançamento encontrado. Confira se o arquivo é OFX."); return; } S._ofx = tr.sort((a, b) => a.data.localeCompare(b.data)); render(); } catch (err) { toast("Não foi possível ler o arquivo"); } }
 });
@@ -548,6 +566,11 @@ Object.assign(A, {
   missNova: () => novaModal(null),
   missNovaCli: (d) => { const c = cli(d.id); novaModal(null, { vinculo: c ? { tipo: "cliente", id: c.id, nome: c.nome } : null }); },
   missVer: (d) => { const m = missDe(d.id); if (m) verModal(m); },
+  missApagar: (d) => { const m = missDe(d.id); if (!m || !podeApagar()) return; openModal({ title: "Apagar missão", submit: "Apagar",
+    body: `<p style="margin:0"><b>${esc(m.titulo)}</b><br>Para ${esc(m.respNome || membro(m.resp)?.nome || "")}</p><p style="margin:0">Ela some das listas e do acompanhamento, junto com os despachos. Fica só o registro no histórico de que você apagou.</p>${m.auto || m.rotinaId ? `<div class="note info">Esta missão nasceu sozinha. Depois de apagada, o sistema não cria de novo pelo mesmo motivo.</div>` : ""}`,
+    onSubmit: async () => { try { await api("POST", `/api/missoes/${encodeURIComponent(m.id)}/apagar`, {}); toast("Missão apagada"); return true; } catch (e) { toast(e.userMessage); return false; } } }); },
+  missPessoa: (d) => { S.missPes = d.id || ""; S.missPst = "todas"; S.missLim = 50; render(); },
+  missPst: (d) => { S.missPst = d.v; S.missLim = 50; render(); },
   missEditar: (d) => { const m = missDe(d.id); if (m) { closeModal(); setTimeout(() => novaModal(m), 0); } },
   missDespachar: (d) => { const m = missDe(d.id); if (m) despacharModal(m); },
   missConferir: (d) => { const m = missDe(d.id); if (m) conferirModal(m); },
