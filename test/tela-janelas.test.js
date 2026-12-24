@@ -65,7 +65,7 @@ test('Abrir ficha fecha a janela e mostra a cliente', async () => {
   await t.escolher('#ac_c', 'c1');
   await t.clicar('#ac_res [data-act="openCli"]');
   assert.ok(!aberta(t), 'a ficha abriu atrás da janela');
-  assert.match(t.texto('#main'), /Cliente Um/);
+  assert.match(t.texto('#janRoot'), /Cliente Um/);
 });
 
 test('a janela rola por dentro, com uma barra só, e abrir o endereço não mexe no fundo', () => {
@@ -74,7 +74,7 @@ test('a janela rola por dentro, com uma barra só, e abrir o endereço não mexe
   assert.match(c, /\.modal-b\{[^}]*overflow-y:auto/);
   // a lista da busca empurra o conteúdo: solta por cima, seria cortada pela área que rola
   assert.match(c, /\.modal \.sel-l\{[^}]*position:static/);
-  assert.match(c, /html:has\(#ovl\)\{[^}]*overflow:hidden/);
+  assert.match(c, /html:has\(#ovl,#janOvl\)\{[^}]*overflow:hidden/);
   assert.ok(!/:has\(details\[open\]\)/.test(c), 'qualquer "abrir e fechar" ainda tira o desfoque');
 });
 

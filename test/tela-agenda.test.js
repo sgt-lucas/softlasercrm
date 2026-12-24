@@ -68,7 +68,8 @@ test('pacote sem sessão livre não é escolhido sozinho', async () => {
 
 test('registrar sessão sem pacote de quem tem pacote desconta do pacote e não cobra', async () => {
   const t = await abrirSistema({ tela: 'agenda', colecoes: { clientes: [cliente('c1', 'Cliente Um')], pacotes: [pacote('k1', 'c1', ['a1'])], agendamentos: [sessao('g1', 'c1', ['a1'])] } });
-  await t.clicar('[data-act="openAg"][data-id="g1"]');
+  await t.clicar('.ev[data-id="g1"]');
+  await t.clicar('#janRoot [data-act="openAg"]');
   await t.clicar('#agReg');
   assert.equal(t.$('#r_pkg').value, 'k1');
   await t.enviar();
@@ -80,7 +81,8 @@ test('registrar sessão sem pacote de quem tem pacote desconta do pacote e não 
 
 test('registrar sessão marcada como avulsa cria a cobrança', async () => {
   const t = await abrirSistema({ tela: 'agenda', colecoes: { clientes: [cliente('c1', 'Cliente Um')], pacotes: [pacote('k1', 'c1', ['a1'])], agendamentos: [sessao('g1', 'c1', ['a1'], { avulsa: true })] } });
-  await t.clicar('[data-act="openAg"][data-id="g1"]');
+  await t.clicar('.ev[data-id="g1"]');
+  await t.clicar('#janRoot [data-act="openAg"]');
   await t.clicar('#agReg');
   assert.equal(t.$('#r_pkg'), null);
   await t.enviar();
@@ -89,7 +91,8 @@ test('registrar sessão marcada como avulsa cria a cobrança', async () => {
 
 test('a aplicadora não tenta criar cobrança que o perfil dela não pode gravar', async () => {
   const t = await abrirSistema({ papel: 'aplicadora', tela: 'agenda', colecoes: { clientes: [cliente('c1', 'Cliente Um')], agendamentos: [sessao('g1', 'c1', ['a1'])] } });
-  await t.clicar('[data-act="openAg"][data-id="g1"]');
+  await t.clicar('.ev[data-id="g1"]');
+  await t.clicar('#janRoot [data-act="openAg"]');
   await t.clicar('#agReg');
   assert.match(t.texto('#modalRoot'), /recepção lança a cobrança/i);
   await t.enviar();
