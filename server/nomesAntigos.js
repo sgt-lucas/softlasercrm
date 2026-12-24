@@ -17,6 +17,16 @@ export function acharPessoa(profissionais, nome) {
   return l.length === 1 ? l[0].id : '';
 }
 
+// Vendas: a planilha às vezes traz só o primeiro nome. Aí vale quando uma pessoa só da equipe tem esse nome.
+// Nome e sobrenome diferentes ("Ana Souza" para "Ana Lima") nunca valem.
+export function acharVendedora(profissionais, nome) {
+  const id = acharPessoa(profissionais, nome);
+  const alvo = partes(nome);
+  if (id || alvo.length !== 1) return id;
+  const l = (profissionais || []).filter((p) => partes(p.nome)[0] === alvo[0]);
+  return l.length === 1 ? l[0].id : '';
+}
+
 // Candidata para a administração confirmar: um nome contém o outro ("Ana Lima" e "Ana Paula Lima") ou só o primeiro nome bate.
 export function sugerirPessoa(profissionais, nome) {
   const alvo = partes(nome);
@@ -71,7 +81,7 @@ export default async function rotasNomesAntigos(app, { db, store }) {
     const fora = new Set((c.nomesForaEquipe || []).map(norm));
     const g = new Map();
     for (const x of await nomes(db)) {
-      if (acharPessoa(c.profissionais, x.nome) || fora.has(norm(x.nome))) continue;
+      if ((x.tipo === 'vendas' ? acharVendedora : acharPessoa)(c.profissionais, x.nome) || fora.has(norm(x.nome))) continue;
       const k = norm(x.nome);
       const r = g.get(k) || { nome: x.nome, sessoes: 0, vendas: 0, hoje: {}, sugestao: sugerirPessoa(c.profissionais, x.nome) };
       r[x.tipo] += x.n; r.hoje[x.pessoa] = (r.hoje[x.pessoa] || 0) + x.n;

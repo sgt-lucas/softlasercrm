@@ -4,7 +4,7 @@
 // O arquivo em si nunca é guardado: só os registros que entram no banco.
 import crypto from 'node:crypto';
 import * as XLSX from 'xlsx';
-import { acharPessoa, sugerirPessoa } from './nomesAntigos.js';
+import { acharPessoa, acharVendedora, sugerirPessoa } from './nomesAntigos.js';
 
 // ---------- normalização ----------
 export const semAcento = (t) => String(t ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -738,7 +738,7 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
           const simV = texto(ri.vitalicio) && /^(sim|s|true|1|vitalic)/.test(norm(ri.vitalicio));
           const vitalicio = !!(modelo?.vitalicio || simV || /vitalic/.test(norm(nome)) || antes?.vitalicio);
           const pk = {
-            clienteId, vendaId: vid, nome, areas, sessoes, jaRealizadas: feitas, valor, valorTabela: valor, vendedorId: acharMembro(cfg, ri.vendedor),
+            clienteId, vendaId: vid, nome, areas, sessoes, jaRealizadas: feitas, valor, valorTabela: valor, vendedorId: acharVendedora(cfg.profissionais, ri.vendedor),
             validade: vitalicio ? '' : dataISO(ri.validade), criadoEm: data || hoje, status: cancelada ? 'cancelado' : 'ativo', importado: true, migracao: marca,
           };
           if (vitalicio) pk.vitalicio = true;
@@ -755,7 +755,7 @@ export function processar({ tipo, linhas, cab, mapa, opcoes = {}, base, lote, ro
           escrever('pacotes', pid, pfinal, antes);
           resumo.push({ pacoteId: pid, nome, valor, valorTabela: valor, vendedorId: pk.vendedorId, sessoes });
         });
-        if (texto(r.vendedor) && !acharMembro(cfg, r.vendedor)) aviso(n, `Vendedora "${texto(r.vendedor)}" não está na equipe: diga de quem é o nome em "Nomes do sistema antigo", nesta página`, nomeCli);
+        if (texto(r.vendedor) && !acharVendedora(cfg.profissionais, r.vendedor)) aviso(n, `Vendedora "${texto(r.vendedor)}" não está na equipe: diga de quem é o nome em "Nomes do sistema antigo", nesta página`, nomeCli);
         const desconto = Math.max(0, dinheiro(r.desconto) || 0);
         // Contrato: se a planilha diz que falta assinar (contrato ou termo), a venda fica nas pendências.
         const nao = (v) => texto(v) && /^(nao|n|false|0|pendente|sem)/.test(norm(v));

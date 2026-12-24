@@ -1,7 +1,7 @@
 // Quem atendeu e quem vendeu no sistema antigo: nome completo igual vale; primeiro nome igual é só sugestão.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { acharPessoa, sugerirPessoa } from '../server/nomesAntigos.js';
+import { acharPessoa, acharVendedora, sugerirPessoa } from '../server/nomesAntigos.js';
 
 const equipe = [
   { id: 'atual', nome: 'Ana Lima', ativo: true },
@@ -20,6 +20,12 @@ test('primeiro nome igual não basta: era assim que a sessão ia para a pessoa e
   assert.equal(acharPessoa(equipe, 'Ana Souza'), '');
   assert.equal(acharPessoa(equipe, 'Ana'), '');
   assert.equal(acharPessoa(equipe, ''), '');
+});
+
+test('vendedora só com o primeiro nome na planilha: vale quando uma pessoa só tem esse nome', () => {
+  assert.equal(acharVendedora(equipe, 'Ana'), 'atual');
+  assert.equal(acharVendedora(equipe, 'Ana Souza'), '');
+  assert.equal(acharVendedora([...equipe, { id: 'w', nome: 'Ana Reis' }], 'Ana'), '');
 });
 
 test('duas pessoas com o mesmo nome: não escolhe', () => {
