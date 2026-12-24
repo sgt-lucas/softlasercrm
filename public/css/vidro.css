@@ -33,8 +33,9 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .side{-webkit-backdrop-filter:var(--vd-blur);backdrop-filter:var(--vd-blur)}
 .card,.kpi,.tbl-wrap,.ag-wrap,.sess{border-radius:26px}
 .card{padding:20px}
-/* O menu "⋯" abre em posição fixa: enquanto ele está aberto, tira o desfoque de quem o contém para ele abrir no lugar certo. */
-:is(.side,.ovl,.modal,.ag-head>div):has(details[open]){-webkit-backdrop-filter:none;backdrop-filter:none}
+/* O menu "⋯" abre em posição fixa: enquanto ele está aberto, tira o desfoque de quem o contém para ele abrir no lugar certo.
+   Só vale para ele: outros "abrir e fechar" (endereço, áreas) não mexem no fundo da janela. */
+:is(.side,.ovl,.modal,.ag-head>div):has(details.menu-mais[open]){-webkit-backdrop-filter:none;backdrop-filter:none}
 
 /* menu lateral flutuante */
 .side{margin:14px 0 14px 14px;height:calc(100vh - 28px);height:calc(100dvh - 28px);top:14px;border-radius:28px;border-right:1px solid var(--vd-edge)}
@@ -47,8 +48,9 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 h1{font-size:clamp(1.9rem,3.4vw,2.6rem);line-height:1.05}
 .page-head{margin-bottom:24px}
 .kpis{gap:14px}
-.kpi{padding:18px 20px}
-.kpi b{font-size:clamp(1.4rem,2.6vw,2rem)}
+/* o número cabe sempre no cartão: --n = quantos caracteres ele tem (medirKpis, no app.js) */
+.kpi{padding:18px 20px;min-width:0;container-type:inline-size}
+.kpi b{font-size:clamp(.9rem,calc(100cqi / (var(--n,14) * .68)),2rem)}
 .kpi:first-child{background:var(--navy);border-color:transparent;color:#fff}
 .kpi:first-child label{color:var(--vd-blush)}
 .kpi:first-child small{color:rgba(255,255,255,.78)}

@@ -214,10 +214,19 @@ input[type=color]{width:42px;height:36px;border:1px solid var(--line);border-rad
 /* modal */
 .ovl{position:fixed;inset:0;background:rgba(10,16,24,.45);display:flex;align-items:flex-start;justify-content:center;z-index:50;overflow-y:auto;
   padding:max(24px,env(safe-area-inset-top,0px)) max(12px,env(safe-area-inset-right,0px)) 24px max(12px,env(safe-area-inset-left,0px))}
-.modal{background:var(--surface);border-radius:14px;box-shadow:var(--shadow);width:100%;max-width:640px;border:1px solid var(--line)}
+.modal{background:var(--surface);border-radius:14px;box-shadow:var(--shadow);width:100%;max-width:640px;border:1px solid var(--line);
+  /* uma barra de rolagem só, dentro da janela: título e botões ficam sempre à vista */
+  max-height:100%;display:flex;flex-direction:column}
+#ovl{overflow:hidden}
+.modal>*{flex:none}
+html:has(#ovl){overflow:hidden;scrollbar-gutter:stable}
+.modal-conf{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 24px;background:var(--warn-weak);border-top:1px solid var(--line);font-size:.92rem}
 .modal.wide{max-width:860px}
 .modal-h{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--line)}
-.modal-b{padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.modal-b{padding:18px 20px;display:flex;flex-direction:column;gap:14px;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.modal-b>*{flex-shrink:0}
+/* celular ou tela baixa: rola a janela inteira, para os botões não comerem o espaço */
+@media (max-width:700px),(max-height:560px){.modal{display:block;overflow-y:auto;overscroll-behavior:contain}.modal-b{overflow:visible}}
 .modal-f{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:14px 20px;border-top:1px solid var(--line);background:var(--surface-2);border-radius:0 0 14px 14px}
 .modal-f .left{margin-right:auto;display:flex;flex-wrap:wrap;gap:8px}
 .x{border:0;background:transparent;font-size:1.4rem;cursor:pointer;color:var(--muted);line-height:1}
@@ -382,6 +391,8 @@ td.var-down{color:var(--bad);font-weight:600}
 .sel-b{position:relative;min-width:0}
 .sel-b>select{display:none}
 .sel-b>.sel-q{width:100%;text-overflow:ellipsis;padding-right:30px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%237a8194' stroke-width='2'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='m10.5 10.5 3.5 3.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+/* dentro da janela a lista empurra o que vem depois: solta por cima, ela seria cortada pela área que rola */
+.modal .sel-l{position:static;margin-top:4px}
 .sel-l{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;min-width:240px;max-height:260px;overflow-y:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 28px rgba(20,33,63,.18);padding:4px}
 .sel-o{padding:9px 10px;border-radius:8px;cursor:pointer;font-size:.92rem;overflow-wrap:anywhere}
 .sel-o:hover,.sel-o.at{background:var(--surface-2)}
@@ -508,6 +519,10 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--rosa);bo
 .selfie .sf-video,.selfie .sf-img{width:100%;height:100%;object-fit:cover}.selfie .sf-video{transform:scaleX(-1)}
 .selfie .sf-vazio{color:var(--muted);font-size:.85rem}.selfie [hidden]{display:none!important}
 .selfie .sf-botoes{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}.selfie .sf-msg{margin:4px 0 0;font-size:.85rem;color:var(--bad,#b42318)}.selfie .sf-msg:empty{display:none}
+.card-head .cnt{color:#fff}
+.ver-areas{margin-top:8px;font-size:.84rem}
+.ver-areas summary{cursor:pointer;color:var(--beam);font-weight:600}
+.ver-areas p{margin:6px 0 0;color:var(--muted)}
 /* Pacote vitalício */
 .pill.vitalicio{background:var(--beam-weak);color:var(--beam);font-weight:600}
 .pill.vitalicio::before{display:none}
@@ -573,8 +588,8 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--rosa);bo
 .filtros-box{background:var(--surface-2);border-radius:14px;padding:10px 12px}
 tr.parc td{background:var(--surface-2)}tr.parc td:first-child{box-shadow:inset 4px 0 var(--line)}
 @media (max-width:700px){.menu-mais .menu-box{right:auto;left:0}.acoes{flex-wrap:wrap}}
-.subtabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin:-4px 0 14px;overflow-x:auto}
-.subtabs button{border:0;background:none;padding:8px 2px;color:var(--muted);font-weight:500;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;margin-bottom:-1px}
+.subtabs{display:flex;gap:18px;border-bottom:1px solid var(--line);margin:-4px 0 14px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin}
+.subtabs button{border:0;background:none;padding:8px 2px;color:var(--muted);font-weight:500;border-bottom:2px solid transparent;cursor:pointer;white-space:nowrap;margin-bottom:0}
 .subtabs button.on{color:var(--fg);border-bottom-color:var(--beam);font-weight:600}
 /* Configurações: lista lateral por assunto + sanfonas */
 .cfg-lay{display:grid;grid-template-columns:210px minmax(0,1fr);gap:20px;align-items:start}
