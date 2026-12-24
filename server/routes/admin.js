@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { gerarHash, senhaTemporaria, novoId, conferirSenha } from '../seguranca.js';
 import { papelDoUsuario, COLECOES, colecaoValida } from '../permissions.js';
 import { idValido } from '../store.js';
+import { formatoGuardado } from '../mercadopago.js';
 import { normalizarLogin } from './auth.js';
 import {
   textoCopia, gerarCopia, lerCopia, corpoCopia, listarCopias, restaurar, s3Ligado,
@@ -292,12 +293,15 @@ export default async function rotasAdmin(app, { db, store, cfg }) {
 
   app.get('/api/admin/integracoes', async (req) => {
     const base = cfg.publicUrl || `${req.protocol}://${req.headers.host}`;
-    const { rows } = await db.query('select id, provedor, recebido_em, valido, resultado from webhook_eventos order by id desc limit 30');
+    // Do conteúdo guardado sai só o tipo do aviso do Mercado Pago (assinado ou formato antigo), nunca o conteúdo.
+    const { rows } = await db.query(`select id, provedor, recebido_em, valido, resultado,
+        payload->>'type' as tipo, coalesce(payload->>'topic', payload->>'topico') as topico
+      from webhook_eventos order by id desc limit 30`);
     return {
       pagolivre: { configurado: !!cfg.webhookSecrets.pagolivre, url: `${base}/api/webhooks/pagolivre` },
       afinz: { configurado: !!cfg.webhookSecrets.afinz, url: `${base}/api/webhooks/afinz` },
       nfse: { configurado: false },
-      eventos: rows,
+      eventos: rows.map(({ tipo, topico, ...e }) => (e.provedor === 'mercadopago' ? { ...e, formato: formatoGuardado({ tipo, topico }) } : e)),
       colecoes: Object.keys(COLECOES).length,
     };
   });

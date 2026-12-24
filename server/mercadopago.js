@@ -63,6 +63,13 @@ export const avisoFormatoAntigo = (q, b) => !q?.['data.id'] && !!(q?.topic || (b
 // Texto de fora (tipo do aviso) que entra no registro: só letras, números, ponto, traço e sublinhado.
 export const rotulo = (s) => String(s || '').replace(/[^\w.-]/g, '').slice(0, 40) || 'sem tipo';
 
+// Formato de um aviso já guardado, para a lista do painel dizer o que chegou (vale também para os antigos).
+// O aviso assinado sempre traz "type" no corpo; o antigo (IPN) traz "topic" e "resource", ou corpo vazio.
+export function formatoGuardado({ tipo, topico }) {
+  if (tipo) return `formato novo, ${rotulo(tipo)}`;
+  return topico ? `formato antigo, ${rotulo(topico)}` : 'sem conteúdo';
+}
+
 // Por que o aviso foi recusado, em palavras que ajudam a achar o problema (sem mostrar chave nem assinatura).
 export function motivoRecusa(headers, dataId, tipo) {
   const qual = `aviso de ${rotulo(tipo)}`;

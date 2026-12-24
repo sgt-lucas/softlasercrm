@@ -5,7 +5,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { lerConfig } from '../server/config.js';
 import { criarApp } from '../server/app.js';
-import { avisoAutentico, avisoFormatoAntigo, motivoRecusa, urlAviso } from '../server/mercadopago.js';
+import { avisoAutentico, avisoFormatoAntigo, motivoRecusa, urlAviso, formatoGuardado } from '../server/mercadopago.js';
 
 const H = { 'x-sl': '1' };
 let apelidoMP = 'TESTCLINICA';
@@ -175,6 +175,17 @@ test('aviso no formato antigo (IPN) é ignorado com 200, sem consultar o MP nem 
   delete pagamentosMP['960'];
 });
 
+test('a lista mostra o formato dos avisos já guardados, sem mostrar o conteúdo', async () => {
+  // Linhas como as que a versão anterior gravou: corpo inteiro e "assinatura inválida".
+  for (const corpo of [{ topic: 'merchant_order', resource: 'https://api.mercadolibre.com/merchant_orders/1' }, { type: 'payment', data: { id: '901' }, segredinho: 'conteudo-do-aviso' }, {}]) {
+    await app.db.query("insert into webhook_eventos (provedor, valido, resultado, payload) values ('mercadopago', false, 'assinatura inválida', $1::jsonb)", [JSON.stringify(corpo)]);
+  }
+  const r = await req('GET', '/api/admin/integracoes', admin);
+  assert.deepEqual(r.json().eventos.slice(0, 3).map((e) => e.formato), ['sem conteúdo', 'formato novo, payment', 'formato antigo, merchant_order']);
+  assert.match(r.json().eventos[3].formato, /^formato antigo, payment$/, 'o resumo guardado pela versão nova também');
+  assert.ok(!r.body.includes('conteudo-do-aviso') && !r.body.includes('merchant_orders/1'));
+});
+
 test('quem finge o formato antigo mandando o data.id na URL continua recusado', async () => {
   const cab = { 'x-signature': `ts=1764400000,v1=${'a'.repeat(64)}`, 'x-request-id': 'r9' };
   const r = await app.inject({ method: 'POST', url: '/api/webhooks/mercadopago?data.id=901&type=payment&topic=payment&id=901', payload: { type: 'payment', data: { id: '901' } }, headers: cab });
@@ -253,4 +264,10 @@ test('o registro diz se é chave errada, aviso sem assinatura ou aviso sem data.
 
 test('endereço do aviso pede só o formato assinado', () => {
   assert.equal(urlAviso('https://x.com.br'), 'https://x.com.br/api/webhooks/mercadopago?source_news=webhooks');
+});
+
+test('formato do aviso guardado', () => {
+  assert.equal(formatoGuardado({ tipo: 'payment' }), 'formato novo, payment');
+  assert.equal(formatoGuardado({ topico: 'merchant_order' }), 'formato antigo, merchant_order');
+  assert.equal(formatoGuardado({}), 'sem conteúdo');
 });

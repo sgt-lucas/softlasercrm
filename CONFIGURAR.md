@@ -95,7 +95,7 @@ As parcelas da venda herdam o canal. O botão **Cobrar online** só aparece nas 
 
 Enquanto o sistema roda no computador da clínica, ele confere as cobranças a cada 10 minutos. Quando estiver hospedado com HTTPS, cadastre em *Suas integrações → Webhooks* o endereço que aparece na tela de Integrações, marque os eventos **Pagamentos** e **Planos e assinaturas**, e cole a **assinatura secreta** no campo do sistema. A baixa passa a ser na hora.
 
-Em **Configurações → Integrações → Pagamentos → Avisos de pagamento recebidos**, cada linha diz o que houve:
+Em **Configurações → Integrações → Pagamentos → Avisos de pagamento recebidos**, cada linha diz o que houve. Embaixo do nome aparece o formato em que o aviso chegou (**formato novo** ou **formato antigo**), inclusive nas linhas gravadas antes desta mudança:
 
 | Resultado | O que fazer |
 |---|---|
