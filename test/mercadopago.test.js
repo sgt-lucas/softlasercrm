@@ -5,7 +5,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { lerConfig } from '../server/config.js';
 import { criarApp } from '../server/app.js';
-import { avisoAutentico } from '../server/mercadopago.js';
+import { avisoAutentico, avisoFormatoAntigo, motivoRecusa, urlAviso } from '../server/mercadopago.js';
 
 const H = { 'x-sl': '1' };
 let apelidoMP = 'TESTCLINICA';
@@ -99,12 +99,13 @@ test('gera link de pagamento e Pix; aplicadora não pode', async () => {
   const pref = chamadas.find((c) => c.u === '/checkout/preferences').j;
   assert.equal(pref.external_reference, 'pag:p1');
   assert.equal(pref.items[0].unit_price, 200);
-  assert.equal(pref.notification_url, 'https://crm.exemplo.com/api/webhooks/mercadopago');
+  assert.equal(pref.notification_url, 'https://crm.exemplo.com/api/webhooks/mercadopago?source_news=webhooks', 'pede só os avisos assinados');
   const p = await req('POST', '/api/pagamentos/p2/cobrar', vendas, { tipo: 'pix' });
   assert.equal(p.statusCode, 200);
   assert.equal(p.json().cobranca.pixCopiaCola, '000201PIX');
   const pix = chamadas.find((c) => c.u === '/v1/payments' && c.m === 'POST').j;
   assert.equal(pix.payer.identification.number, '52998224725');
+  assert.equal(pix.notification_url, 'https://crm.exemplo.com/api/webhooks/mercadopago?source_news=webhooks');
 });
 
 test('conta de teste do MP: link sai sem os dados reais da cliente', async () => {
@@ -147,6 +148,40 @@ test('aviso com assinatura errada é recusado; aviso válido dá baixa consultan
   const v3 = crypto.createHmac('sha256', 'segredo-aviso').update(`request-id:r3;ts:${ts};`).digest('hex');
   const t = await app.inject({ method: 'POST', url: '/api/webhooks/mercadopago', payload: { action: 'test.created', type: 'test', id: '123456', data: { id: '123456' } }, headers: { 'x-signature': `ts=${ts},v1=${v3}`, 'x-request-id': 'r3' } });
   assert.equal(t.statusCode, 200, t.body);
+});
+
+test('aviso no formato antigo (IPN) é ignorado com 200, sem consultar o MP nem dar baixa', async () => {
+  // Pagamento aprovado de verdade: se o aviso antigo fosse processado, a parcela p2 baixaria.
+  pagamentosMP['960'] = { id: 960, status: 'approved', external_reference: 'pag:p2', transaction_amount: 200, payment_type_id: 'pix', date_approved: '2026-12-06T10:00:00-03:00' };
+  chamadas.length = 0;
+  // O MP manda x-signature também no formato antigo, mas a chave secreta não serve para conferir.
+  const cab = { 'x-signature': `ts=1764400000,v1=${'a'.repeat(64)}`, 'x-request-id': 'r9' };
+  for (const [url, payload] of [
+    ['/api/webhooks/mercadopago?id=960&topic=payment', { resource: '960', topic: 'payment' }],
+    ['/api/webhooks/mercadopago?id=44344824471&topic=merchant_order', { resource: 'https://api.mercadolibre.com/merchant_orders/44344824471', topic: 'merchant_order' }],
+    ['/api/webhooks/mercadopago?id=960&topic=payment', undefined],
+  ]) {
+    const r = await app.inject({ method: 'POST', url, payload, headers: cab });
+    assert.equal(r.statusCode, 200, 'com 401 o MP repete o mesmo aviso por dias');
+    assert.equal(r.json().ignorado, true);
+  }
+  assert.equal(chamadas.length, 0, 'não consulta o Mercado Pago por um aviso que não dá para conferir');
+  const p2 = (await req('GET', '/api/dados', admin)).json().colecoes.pagamentos.find((x) => x.id === 'p2');
+  assert.equal(p2.status, 'pendente');
+  const ev = (await req('GET', '/api/admin/integracoes', admin)).json().eventos;
+  assert.equal(ev[0].valido, false);
+  assert.match(ev[0].resultado, /^ignorado.*formato antigo.*payment/);
+  assert.match(ev[1].resultado, /merchant_order/);
+  delete pagamentosMP['960'];
+});
+
+test('quem finge o formato antigo mandando o data.id na URL continua recusado', async () => {
+  const cab = { 'x-signature': `ts=1764400000,v1=${'a'.repeat(64)}`, 'x-request-id': 'r9' };
+  const r = await app.inject({ method: 'POST', url: '/api/webhooks/mercadopago?data.id=901&type=payment&topic=payment&id=901', payload: { type: 'payment', data: { id: '901' } }, headers: cab });
+  assert.equal(r.statusCode, 401);
+  const ev = (await req('GET', '/api/admin/integracoes', admin)).json().eventos[0];
+  assert.match(ev.resultado, /assinatura secreta/);
+  assert.ok(!ev.resultado.includes('segredo-aviso'), 'o registro nunca mostra a chave');
 });
 
 test('pagamento pendente não dá baixa; conferência manual acha o pago', async () => {
@@ -197,4 +232,25 @@ test('validação da assinatura do aviso segue o modelo do Mercado Pago', () => 
   const v1 = crypto.createHmac('sha256', 's').update('id:abc123;request-id:req;ts:10;').digest('hex');
   assert.equal(avisoAutentico('s', { 'x-signature': `ts=10,v1=${v1}`, 'x-request-id': 'req' }, 'ABC123'), true);
   assert.equal(avisoAutentico('s', { 'x-signature': `ts=11,v1=${v1}`, 'x-request-id': 'req' }, 'ABC123'), false);
+});
+
+test('separa o aviso antigo (IPN) do aviso assinado', () => {
+  assert.equal(avisoFormatoAntigo({ id: '1', topic: 'merchant_order' }, {}), true);
+  assert.equal(avisoFormatoAntigo({}, { resource: '1', topic: 'payment' }), true);
+  assert.equal(avisoFormatoAntigo({ source_news: 'webhooks', 'data.id': '1', type: 'payment' }, { type: 'payment', data: { id: '1' } }), false);
+  assert.equal(avisoFormatoAntigo({ 'data.id': '1', topic: 'payment', id: '1' }, {}), false);
+  assert.equal(avisoFormatoAntigo({}, { type: 'test', data: { id: '123456' } }), false, 'teste do painel sem data.id na URL');
+  assert.equal(avisoFormatoAntigo(undefined, null), false);
+});
+
+test('o registro diz se é chave errada, aviso sem assinatura ou aviso sem data.id', () => {
+  const cab = { 'x-signature': 'ts=1,v1=abc' };
+  assert.match(motivoRecusa({}, '901', 'payment'), /sem assinatura/);
+  assert.match(motivoRecusa(cab, '901', 'payment'), /assinatura secreta salva aqui.*diferente.*payment/);
+  assert.match(motivoRecusa(cab, undefined, 'test'), /sem data\.id.*test/);
+  assert.ok(!/[<>"]/.test(motivoRecusa(cab, '1', '<script>"x"')), 'tipo vindo de fora entra limpo');
+});
+
+test('endereço do aviso pede só o formato assinado', () => {
+  assert.equal(urlAviso('https://x.com.br'), 'https://x.com.br/api/webhooks/mercadopago?source_news=webhooks');
 });
