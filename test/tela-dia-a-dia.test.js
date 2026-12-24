@@ -59,6 +59,8 @@ test('o ícone de WhatsApp ao lado do nome abre a conversa, sem abrir a sessão'
   const wa = t.$('.ev[data-id="g1"] a.wa-ico');
   assert.match(wa.href, /phone=5561999990000$/);
   assert.match(wa.getAttribute('aria-label'), /WhatsApp/);
+  // Antes do nome: depois dele, um nome comprido cortaria o ícone.
+  assert.match(wa.nextSibling.textContent, /Cliente Um/);
   wa.addEventListener('click', (e) => e.preventDefault());
   await t.clicar(wa);
   assert.equal(t.$('#janOvl'), null);
