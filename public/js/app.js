@@ -310,6 +310,7 @@ document.addEventListener("input",e=>{const q=e.target;if(!q.classList?.contains
 document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.classList?.contains("apick-q"))e.preventDefault()});
 document.addEventListener("change",e=>{const t=e.target;if(t.dataset?.pedst){patch("pedidosDireitos",t.dataset.id,{status:t.value,...(t.value==="respondido"?{respondidoEm:new Date().toISOString(),respondidoPor:S.me?.nome||""}:{})}).then(ok=>{if(ok)toast("Situação atualizada")})}});
 document.addEventListener("change",e=>{const w=e.target.closest?.(".apick");if(!w||e.target.type!=="checkbox")return;const c=w.querySelector(".apick-n");if(c)c.textContent=apickN(w.querySelectorAll(".apick-list input:checked").length,w.dataset.nome)});
+const AREAS_VER=4,areasCurto=ids=>(ids||[]).length>AREAS_VER?`${ids.length} áreas`:areasTxt(ids);
 const areasTxt=ids=>(ids||[]).map(i=>area(i)?.nome||"Área removida").join(", ")||"—";
 const byHora=(a,b)=>(a.data+a.hora).localeCompare(b.data+b.hora);
 const somaArea=o=>Object.values(o||{}).reduce((s,n)=>s+(+n||0),0);
@@ -727,7 +728,7 @@ function livres(date,profId,dur){const out=[];const st=PASSO_AG;const busy=(grup
   // De 5 em 5 minutos: mostra as horas cheias e meias e o primeiro horário logo depois de cada atendimento.
   return out.filter((m,i)=>m%30===0||out[i-1]!==m-st)}
 function buscaHorModal(){const profs=profsAgenda();const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));
-  openModal({title:"Buscar horário livre",wide:true,submit:"Buscar",
+  openModal({title:"Buscar horário livre",wide:true,submit:"Buscar",consulta:true,
     body:`<div class="fgrid">${fld("bh_c","Cliente (opcional)",`<select id="bh_c" name="cli"><option value="">—</option>${clis.map(c=>opt(c.id,c.nome,false)).join("")}</select>`)}${fld("bh_p","Agenda",`<select id="bh_p" name="prof"><option value="">Todas</option>${profs.map(p=>opt(p.id,p.nome,false)).join("")}</select>`)}</div>
       <div class="fgrid">${fld("bh_d","A partir de",`<input type="date" id="bh_d" name="de" value="${esc(today())}">`)}${fld("bh_m","Duração (min)",`<input type="number" id="bh_m" name="dur" min="5" step="5" value="30">`)}${fld("bh_t","Período",`<select id="bh_t" name="per">${opt("","Qualquer horário",true)}${opt("m","Manhã (até 12h)",false)}${opt("t","Tarde (12h às 18h)",false)}${opt("n","Noite (após 18h)",false)}</select>`)}</div>
       <p style="margin:0;color:var(--muted);font-size:.82rem">Escolha a cliente para usar a duração das áreas do pacote dela.</p><div id="bh_res"></div>`,
@@ -737,7 +738,7 @@ function buscaHorModal(){const profs=profsAgenda();const clis=[...S.clientes].so
         html+=`<div class="slot-day"><h3>${esc(fmtDateLong(d))}</h3><div class="slots">${ch.slice(0,24).map(([m,p])=>`<button type="button" class="btn sm" data-act="pickHor" data-date="${d}" data-hora="${fromMin(m)}" data-prof="${esc(p.id)}" data-cli="${esc(fd.get("cli")||"")}">${fromMin(m)}${ps.length>1?" · "+esc(p.nome):""}</button>`).join("")}${ch.length>24?`<span style="color:var(--muted);align-self:center">+${ch.length-24}</span>`:""}</div></div>`}
       $("#bh_res").innerHTML=html||`<div class="empty">Nenhum horário livre nas próximas semanas com esses filtros.</div>`;return false}})}
 function agCliModal(){const clis=[...S.clientes].sort((a,b)=>(a.nome||"").localeCompare(b.nome||"","pt-BR"));
-  openModal({title:"Agenda da cliente",wide:true,submit:"Fechar",
+  openModal({title:"Agenda da cliente",wide:true,submit:"Fechar",consulta:true,
     body:`${fld("ac_c","Cliente",`<select id="ac_c" name="cli"><option value="">Escolha…</option>${clis.map(c=>opt(c.id,c.nome,false)).join("")}</select>`)}<div id="ac_res"></div>`,
     onOpen:form=>{const go=()=>{const id=form.cli.value;if(!id){$("#ac_res").innerHTML="";return}const l=(grupo(S.ags,"clienteId").get(id)||[]).filter(a=>true).sort((a,b)=>(b.data+b.hora).localeCompare(a.data+a.hora));const fut=l.filter(a=>a.data>=today()&&ABERTO(a.status)).reverse(),pas=l.filter(a=>!(a.data>=today()&&ABERTO(a.status)));
       const row=a=>`<tr class="click" data-act="openAg" data-id="${esc(a.id)}"><td>${fmtDate(a.data)} ${esc(a.hora)}</td><td>${a.tipo==="avaliacao"?"Avaliação":esc((a.areas||[]).map(i=>area(i)?.nome).filter(Boolean).join(", ")||"—")}</td><td>${esc(quemAtendeu(a)||"—")}</td><td><span class="pill ${esc(a.status)}">${esc(ST_AG[a.status]||a.status)}</span></td></tr>`;
@@ -1271,11 +1272,15 @@ V.clientes=function(){
   `<div class="tbl-wrap"><table data-pag="1"><thead><tr>${thO("cli","nome","Nome",{c:"nome",d:1})}${thO("cli","tel","Telefone")}${thO("cli","foto","Fototipo")}${thO("cli","ori","Mídia")}${thO("cli","prox","Próxima sessão")}${thO("cli","pac","Pacote")}${thO("cli","ult","Última venda")}${thO("cli","al","Alertas")}</tr></thead><tbody>
   ${pg[0].map(c=>{const nx=proxSessao(c.id);const pk=(grupo(S.pacotes,"clienteId").get(c.id)||[]).filter(p=>pacoteAtivo(p));const al=alertas(c);const contra=al.filter(x=>x.s==="contra").length;
     return `<tr class="click" data-act="openCli" data-id="${esc(c.id)}"><td><b>${esc(nomeExib(c))}</b> ${TAGS_CLI.filter(([k,,g])=>g==="fin"&&c.tags?.[k]).map(([,l])=>`<span class="pill vencido">${esc(l)}</span>`).join("")} ${c.prospect?`<span class="pill">Em avaliação</span>`:""}</td><td class="num">${esc(c.tel||"—")}</td><td>${c.fototipo?`<span class="pill foto">${esc(c.fototipo)}</span>`:"—"}</td><td>${esc(c.origem||"—")}</td>
-    <td>${nx?`${fmtDate(nx.data)} ${esc(nx.hora)}`:"—"}</td><td>${pk.length?pk.map(p=>p.vitalicio?`Vitalício (sessões ilimitadas)`:`${saldo(p)} de ${esc(p.sessoes)} restantes`).join("<br>"):"—"}</td><td>${fmtDate(ultVenda(c.id))}</td>
+    <td>${nx?`${fmtDate(nx.data)} ${esc(nx.hora)}`:"—"}</td><td>${pacotesResumo(pk)}</td><td>${fmtDate(ultVenda(c.id))}</td>
     <td>${contra?`<span class="pill contra">${contra} contraindicação${contra>1?"ões":""}</span>`:al.length?`<span class="pill atencao">${al.length} atenção</span>`:`<span class="pill realizado">Ok</span>`}</td></tr>`}).join("")}
   ${!list.length?`<tr><td colspan="8" class="empty">Nenhuma cliente encontrada com esses filtros.</td></tr>`:""}
   </tbody></table></div>${pg[1]}`}`};
 
+// Uma linha só, mesmo com muitos pacotes (o sistema antigo abria um por área nas vitalícias).
+function pacotesResumo(pk){if(!pk.length)return"—";const vit=pk.filter(p=>p.vitalicio).length,cm=pk.filter(p=>!p.vitalicio);const s=cm.reduce((t,p)=>t+saldo(p),0);
+  const out=[];if(vit)out.push(`<span class="pill vitalicio">Vitalício${vit>1?` · ${vit} pacotes`:""}</span>`);
+  if(cm.length===1)out.push(`${saldo(cm[0])} de ${totalSes(cm[0])} restantes`);else if(cm.length)out.push(`${cm.length} pacotes · ${s} ${s===1?"sessão restante":"sessões restantes"}`);return out.join(" ")}
 function ficha(c){
   const al=alertas(c);const a=age(c.nasc);const wa=waLink(c);
   const ags=(grupo(S.ags,"clienteId").get(c.id)||[]).filter(x=>true).sort((x,y)=>byHora(y,x));
@@ -1326,10 +1331,11 @@ function pkgCard(p){const used=realizadas(p),tot=totalSes(p),res=reservadas(p);
   const pago=pagoPacote(p);const c=cli(p.clienteId);
   const st=p.status==="cancelado"?"cancelado":saldo(p)<=0?"realizado":"confirmado";const stl=p.status==="cancelado"?"Cancelado":saldo(p)<=0?"Concluído":"Ativo";
   const vencido=!p.vitalicio&&p.validade&&p.validade<today()&&saldo(p)>0;
-  return `<div class="card pkg"><div class="row"><div class="grow" style="min-width:0"><b style="display:block">${esc(p.nome)}</b><small style="color:var(--muted)">${S.view==="pacotes"?`<a href="#clientes" data-act="openCli" data-id="${esc(p.clienteId)}">${esc(c?.nome||"Cliente removida")}</a> · `:""}${esc(areasTxt(p.areas))}</small></div><span class="pill ${st}">${stl}</span></div>
+  return `<div class="card pkg"><div class="row"><div class="grow" style="min-width:0"><b style="display:block">${esc(p.nome)}</b><small style="color:var(--muted)">${S.view==="pacotes"?`<a href="#clientes" data-act="openCli" data-id="${esc(p.clienteId)}">${esc(c?.nome||"Cliente removida")}</a> · `:""}${esc(areasCurto(p.areas))}</small></div><span class="pill ${st}">${stl}</span></div>
     ${p.vitalicio?(()=>{const ua=usoPorArea(p);const ids=[...new Set([...(p.areas||[]),...Object.keys(ua)])];const sem=+p.jaRealizadas||0;
+      const feitas=ids.filter(id=>ua[id]);
       return `<div><span class="pill vitalicio">Vitalício · sessões ilimitadas</span><div class="meta" style="margin-top:6px"><span><b style="color:var(--fg)">${used}</b> ${used===1?"atendimento feito":"atendimentos feitos"}</span><span>${res?`${res} agendada${res===1?"":"s"}`:"sem validade"}</span></div>
-      <div class="uso-area" title="Sessões feitas em cada área (um atendimento pode tratar mais de uma área)">${ids.map(id=>`<span><b>${ua[id]||0}</b> ${esc(area(id)?.nome||"Área removida")}</span>`).join("")}${sem?`<span title="Sessões lançadas antes, sem a área informada"><b>${sem}</b> sem área informada</span>`:""}</div></div>`})()
+      ${feitas.length||sem?`<div class="uso-area" title="Sessões feitas em cada área (um atendimento pode tratar mais de uma área)">${feitas.map(id=>`<span><b>${ua[id]||0}</b> ${esc(area(id)?.nome||"Área removida")}</span>`).join("")}${sem?`<span title="Sessões lançadas antes, sem a área informada"><b>${sem}</b> sem área informada</span>`:""}</div>`:""}${ids.length>AREAS_VER?`<details class="ver-areas"><summary>Ver as ${ids.length} áreas</summary><p>${esc(areasTxt(ids))}</p></details>`:""}</div>`})()
     :`<div><div class="meta"><span><b style="color:var(--fg)">${used}</b> de ${tot} sessões feitas</span><span>${Math.max(0,tot-used)} restantes${res?`, ${res} agendada${res===1?"":"s"}`:""}</span></div><div class="bar" style="margin-top:6px"><i style="width:${tot?Math.min(100,used/tot*100):0}%"></i></div></div>`}
     <div class="meta"><span>Pago ${BRL(pago)} de ${BRL(p.valor)}</span><span>${p.validade&&!p.vitalicio?`Validade ${fmtDate(p.validade)}`:""}</span></div>
     ${vencido?`<div class="note warn">Validade expirada com sessões restantes.</div>`:""}
@@ -1862,21 +1868,28 @@ V.acesso=function(){return `<div class="card" style="max-width:560px"><h2 style=
   <button class="btn" data-act="sair">Sair</button></div>`};
 
 /* ---------- modal ---------- */
-function openModal({title,body,submit="Salvar",wide=false,left="",onSubmit,onOpen}){
+/* Fechar pela pessoa (X, Cancelar, Esc ou clique fora): se algo foi preenchido, pergunta antes de jogar fora.
+   consulta: true = janela que só procura coisas; fecha direto. */
+let modalAntes=null;
+const modalFoto=form=>[...form.querySelectorAll("input,select,textarea")].filter(i=>!i.matches(".sel-q,.apick-q,.tbl-q,[type=search]")).map(i=>i.type==="checkbox"||i.type==="radio"?i.checked:i.type==="file"?i.files.length:i.value).join("\u0001");
+function pedirFechar(){const form=$("#mform");if(!form||modalAntes==null||modalFoto(form)===modalAntes)return closeModal();if(form.querySelector(".modal-conf"))return;
+  form.querySelector(".modal-f").insertAdjacentHTML("beforebegin",`<div class="modal-conf" role="alertdialog" aria-label="Fechar sem salvar?"><span><b>Fechar sem salvar?</b> O que você preencheu será perdido.</span><div class="row"><button type="button" class="btn sm primary" data-modal="continuar">Continuar preenchendo</button><button type="button" class="btn sm danger" data-modal="descartar">Descartar</button></div></div>`);
+  form.querySelector('[data-modal="continuar"]').onclick=()=>form.querySelector(".modal-conf")?.remove();form.querySelector('[data-modal="descartar"]').onclick=closeModal;form.querySelector('[data-modal="continuar"]').focus()}
+function openModal({title,body,submit="Salvar",wide=false,left="",consulta=false,onSubmit,onOpen}){
   const root=$("#modalRoot");
   root.innerHTML=`<div class="ovl" id="ovl"><form class="modal ${wide?"wide":""}" id="mform" novalidate><div class="modal-h"><h2>${esc(title)}</h2><button type="button" class="x" data-close aria-label="Fechar">×</button></div>
     <div class="modal-b">${body}</div><div class="modal-f"><div class="left">${left}</div><button type="button" class="btn" data-close>Cancelar</button>${submit?`<button type="submit" class="btn primary">${esc(submit)}</button>`:""}</div></form></div>`;
   const form=$("#mform");
-  root.querySelectorAll("[data-close]").forEach(b=>b.onclick=closeModal);
-  $("#ovl").addEventListener("mousedown",e=>{if(e.target.id==="ovl")closeModal()});
+  root.querySelectorAll("[data-close]").forEach(b=>b.onclick=pedirFechar);
+  $("#ovl").addEventListener("mousedown",e=>{if(e.target.id==="ovl"&&!(e.clientX>e.target.clientWidth))pedirFechar()});
   form.onsubmit=async e=>{e.preventDefault();const req=[...form.querySelectorAll("[required]")].find(i=>!String(i.value).trim());
     if(req){req.focus();toast("Preencha os campos obrigatórios");return}
     const btn=form.querySelector('button[type=submit]');if(btn)btn.disabled=true;
     const ok=await onSubmit(new FormData(form),form);if(ok!==false)closeModal();else if(btn)btn.disabled=false};
-  if(onOpen)onOpen(form);buscaEmSelects(root);
+  if(onOpen)onOpen(form);buscaEmSelects(root);modalAntes=submit&&!consulta?modalFoto(form):null;
   const f=form.querySelector("input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select,textarea");if(f)f.focus();
 }
-function closeModal(){$("#modalRoot").innerHTML="";if(S.novaVersao)setTimeout(tentarNovaVersao,300)}
+function closeModal(){modalAntes=null;$("#modalRoot").innerHTML="";if(S.novaVersao)setTimeout(tentarNovaVersao,300)}
 /* Versão nova publicada: a página recarrega sozinha quando ninguém está no meio de algo
    (sem janela aberta, sem digitar, fora das configurações e da migração). Se estiver, mostra o aviso. */
 function ocupado(){const ae=document.activeElement;const digitando=ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&ae.type!=="search"&&ae.value;
@@ -1944,8 +1957,13 @@ document.addEventListener("click",e=>{const b=e.target.closest("button[data-dom]
 document.addEventListener("change",e=>{const t=e.target;
   if(t.closest?.(".pg-por")){POR_PAG=+t.value||50;try{localStorage.setItem("sl_porPag",POR_PAG)}catch(x){}S.pg={};Object.keys(domPg).forEach(k=>domPg[k]=0);render();document.querySelectorAll("#modalRoot table[data-dom]").forEach(tb=>tb._pag&&tb._pag());return}
   if(t.id==="pkOrd"){S.pkOrd=t.value;S.pg.pkLim=0;render()}});
-new MutationObserver(()=>{if(buscaEmSelects._t)return;buscaEmSelects._t=requestAnimationFrame(()=>{buscaEmSelects._t=0;const jn=$("#modalRoot");if(jn)buscaEmSelects(jn);tabelasDom($("#main"));buscaEmTabelas($("#main"));const mr=$("#modalRoot .modal-b");if(mr){tabelasDom(mr);buscaEmTabelas(mr)}})}).observe(document.body,{childList:true,subtree:true});
-document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#ovl"))closeModal()});
+new MutationObserver(()=>{if(buscaEmSelects._t)return;buscaEmSelects._t=requestAnimationFrame(()=>{buscaEmSelects._t=0;medirKpis();const jn=$("#modalRoot");if(jn)buscaEmSelects(jn);tabelasDom($("#main"));buscaEmTabelas($("#main"));const mr=$("#modalRoot .modal-b");if(mr){tabelasDom(mr);buscaEmTabelas(mr)}})}).observe(document.body,{childList:true,subtree:true});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#ovl"))pedirFechar()});
+/* Fototipo: clicar de novo na opção marcada desmarca (um botão de opção comum não deixa). */
+document.addEventListener("click",e=>{const r=e.target;if(!r.matches?.(".foto-opt input[type=radio]"))return;const era=r.dataset.on!=null?r.dataset.on==="1":r.defaultChecked;
+  r.form?.querySelectorAll(".foto-opt input[type=radio]").forEach(x=>{if(x.name===r.name)x.dataset.on="0"});if(era){r.checked=false;r.dispatchEvent(new Event("change",{bubbles:true}))}else r.dataset.on="1"});
+/* O número do cartão diminui conforme o espaço: o CSS precisa saber quantos caracteres ele tem. */
+function medirKpis(){document.querySelectorAll(".kpi b").forEach(b=>{const n=String(b.textContent.trim().length||1);if(b.style.getPropertyValue("--n")!==n)b.style.setProperty("--n",n)})}
 let toastT;function toast(m){let t=$(".toast");if(!t){t=document.createElement("div");t.className="toast";t.setAttribute("role","status");document.body.appendChild(t)}t.textContent=m;clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),2600)}
 const opt=(v,l,sel)=>`<option value="${esc(v)}" ${sel?"selected":""}>${esc(l)}</option>`;
 const fld=(id,label,inner)=>`<div class="field"><label for="${id}">${label}</label>${inner}</div>`;
@@ -1966,7 +1984,7 @@ function cliModal(c,pre,aposSalvar){const n=!c;c=c||clone(pre)||{};const r=c.res
       <div class="fsec" id="c_respsec"><h3>Representante legal <small style="font-weight:400;color:var(--muted)" id="c_respnote">obrigatório para menor de idade</small></h3>
         <div class="fgrid">${fld("c_rn","Nome",`<input type="text" id="c_rn" name="resp_nome" value="${esc(r.nome||"")}">`)}${fld("c_rc","CPF",`<input type="text" id="c_rc" name="resp_cpf" value="${esc(r.cpf||"")}">`)}${fld("c_rd","Nascimento",`<input type="date" id="c_rd" name="resp_nasc" value="${esc(r.nasc||"")}">`)}</div>
         <div class="fgrid">${fld("c_rt","Telefone",`<input type="tel" id="c_rt" name="resp_tel" value="${esc(r.tel||"")}">`)}${fld("c_re","E-mail",`<input type="email" id="c_re" name="resp_email" value="${esc(r.email||"")}">`)}${fld("c_rp","Parentesco",`<input type="text" id="c_rp" name="resp_parentesco" value="${esc(r.parentesco||"")}" placeholder="Mãe, pai…">`)}</div></div>
-      <div class="fsec"><h3>Fototipo (Fitzpatrick)</h3><div class="foto-opts">${FOTOTIPOS.map(f=>`<label class="foto-opt"><input type="radio" name="fototipo" value="${f.v}" ${c.fototipo===f.v?"checked":""}><span><i style="background:${f.c}"></i><span><b>Tipo ${f.v}</b>${esc(f.d)}</span></span></label>`).join("")}</div>
+      <div class="fsec"><h3>Fototipo (Fitzpatrick) <small style="font-weight:400;color:var(--muted)">clique de novo para desmarcar</small></h3><div class="foto-opts">${FOTOTIPOS.map(f=>`<label class="foto-opt"><input type="radio" name="fototipo" value="${f.v}" ${c.fototipo===f.v?"checked":""}><span><i style="background:${f.c}"></i><span><b>Tipo ${f.v}</b>${esc(f.d)}</span></span></label>`).join("")}</div>
       <p style="margin:8px 0 0;font-size:.82rem;color:var(--muted)">Fototipos IV a VI pedem cautela na fluência e, em geral, equipamento Nd:YAG ou diodo com pulso longo.</p></div>
       <div class="fsec"><h3>Pelo</h3><div class="fgrid">${fld("c_cor","Cor do pelo",`<select id="c_cor" name="corPelo">${["","Preto","Castanho escuro","Castanho claro","Ruivo","Loiro","Branco/grisalho"].map(o=>opt(o,o||"—",c.corPelo===o)).join("")}</select>`)}${fld("c_esp","Espessura",`<select id="c_esp" name="espessura">${["","Grosso","Médio","Fino"].map(o=>opt(o,o||"—",c.espessura===o)).join("")}</select>`)}</div>
       ${["Loiro","Branco/grisalho","Ruivo"].includes(c.corPelo)?`<div class="note warn" style="margin-top:8px">Pelos claros respondem pouco ao laser. Alinhe a expectativa com a cliente.</div>`:""}</div>
@@ -2689,7 +2707,7 @@ const A={
   agToday:()=>{S.agDate=today();S._scrolled=false;render()},
   agMode:d=>{S.agMode=d.m;render()},agGroup:d=>{S.agGroup=d.g;render()},
   newCli:()=>cliModal(null),editCli:d=>cliModal(cli(d.id)),editAnam:d=>anamModal(cli(d.id)),
-  openCli:(d,e)=>{e.preventDefault();S.selCli=d.id;S.cliTab="resumo";if(location.hash!=="#clientes")location.hash="clientes";else render();window.scrollTo(0,0)},
+  openCli:(d,e)=>{e.preventDefault();if($("#ovl"))closeModal();S.selCli=d.id;S.cliTab="resumo";if(location.hash!=="#clientes")location.hash="clientes";else render();window.scrollTo(0,0)},
   backCli:()=>{S.selCli=null;render()},cliTab:d=>{S.cliTab=d.t;render()},
   newPkg:d=>pkgModal(null,d.cli),editPkg:d=>pkgModal((grupo(S.pacotes,"id").get(d.id)||[]).find(x=>true)),pkgFilter:d=>{S.pkgFilter=d.f;render()},
   newPag:d=>pagModal(null,d.cli),editPag:d=>pagModal((grupo(S.pags,"id").get(d.id)||[]).find(x=>true)),
