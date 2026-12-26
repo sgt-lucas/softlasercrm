@@ -37,3 +37,8 @@ input:focus{outline:none;border-color:#AD6A55;box-shadow:0 0 0 3px rgba(173,106,
 .selfie .sf-video,.selfie .sf-img{width:100%;height:100%;object-fit:cover}.selfie .sf-video{transform:scaleX(-1)}
 .selfie .sf-vazio{color:var(--muted);font-size:.85rem}.selfie [hidden]{display:none!important}
 .selfie .sf-botoes{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}.selfie .sf-msg{margin:4px 0 0;font-size:.85rem;color:var(--bad,#b42318)}.selfie .sf-msg:empty{display:none}
+/* entrada da equipe (body.sistema): Marinho e Dourado; as páginas que a cliente abre continuam como eram */
+@media (prefers-color-scheme:light){.sistema{--bg:#F7F5F0;--surface-2:#F1EEE6;--fg:#141C33;--muted:#555B6D;--line:#E7E2D6;--accent:#141C33;--accent-weak:#ECEDF2;--beam:#76602B}}
+@media (prefers-color-scheme:dark){.sistema{--accent:#DDCA8A;--accent-weak:#222C4A;--beam:#DDCA8A}}
+.sistema .btn.primary{background:#DDCA8A;border-color:#DDCA8A;color:#141C33}
+.sistema input:focus{border-color:#76602B;box-shadow:0 0 0 3px rgba(189,168,111,.3)}
