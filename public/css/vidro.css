@@ -1,48 +1,49 @@
-/* ---------- Visual "vidro" (dez/2026): fundo com gradiente suave, painéis de vidro fosco, cartões do funil em cor sólida.
-   Só aparência: nenhuma regra aqui esconde, move ou desliga botões, campos ou telas. Carregado depois do app.css.
-   Para voltar ao visual anterior, basta tirar a linha deste arquivo no index.html. ---------- */
+/* ---------- Visual "vidro nítido" (26/12/2026): fundo liso, painéis de vidro com borda fina, menu fumê e cartões do funil em cor sólida.
+   Só aparência: nenhuma regra aqui esconde, move ou desliga botões, campos ou telas. Carregado depois do app.css,
+   que guarda as cores. O logo dourado foi feito para o menu escuro daqui. ---------- */
 :root{
-  --vd-bg:#FAF4EE;--vd-b1:#F2CDBD;--vd-b2:#CBD4EC;--vd-b3:#F6E6D8;
-  --vd-glass:rgba(255,255,255,.58);--vd-glass2:rgba(255,255,255,.4);--vd-edge:rgba(255,255,255,.9);--vd-hi:rgba(255,255,255,.75);
-  --vd-sh:0 22px 44px -26px rgba(20,33,63,.32),0 2px 6px -2px rgba(20,33,63,.07);
+  --vd-glass:rgba(255,255,255,.84);--vd-glass2:rgba(255,255,255,.66);--vd-edge:color-mix(in srgb,var(--fg) 10%,transparent);--vd-hi:#fff;
+  --vd-sh:0 8px 20px -16px rgba(20,28,51,.35),0 1px 2px rgba(20,28,51,.05);
   --vd-blur:blur(20px) saturate(160%);
-  --vd-slate:#3A4C78;--vd-terra:#9C5B47;--vd-blush:#EBC3B2;--vd-gold:#C9A27E;
-  --bg:var(--vd-bg);--r:24px;
+  --r:16px;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --vd-bg:#0A1022;--vd-b1:#4A2623;--vd-b2:#1B2E5C;--vd-b3:#241B2E;
-  --vd-glass:rgba(255,255,255,.07);--vd-glass2:rgba(255,255,255,.045);--vd-edge:rgba(255,255,255,.13);--vd-hi:rgba(255,255,255,.07);
-  --vd-sh:0 22px 44px -22px rgba(0,0,0,.6)}}
+  --vd-glass:rgba(255,255,255,.085);--vd-glass2:rgba(255,255,255,.06);--vd-edge:rgba(255,255,255,.15);--vd-hi:rgba(255,255,255,.09);
+  --vd-sh:0 8px 20px -14px rgba(0,0,0,.6)}}
 :root[data-theme="dark"]{
-  --vd-bg:#0A1022;--vd-b1:#4A2623;--vd-b2:#1B2E5C;--vd-b3:#241B2E;
-  --vd-glass:rgba(255,255,255,.07);--vd-glass2:rgba(255,255,255,.045);--vd-edge:rgba(255,255,255,.13);--vd-hi:rgba(255,255,255,.07);
-  --vd-sh:0 22px 44px -22px rgba(0,0,0,.6)}
+  --vd-glass:rgba(255,255,255,.085);--vd-glass2:rgba(255,255,255,.06);--vd-edge:rgba(255,255,255,.15);--vd-hi:rgba(255,255,255,.09);
+  --vd-sh:0 8px 20px -14px rgba(0,0,0,.6)}
 
-/* fundo: manchas de cor desfocadas, presas à tela */
-html{background:var(--vd-bg)}
+/* fundo liso, sem manchas de cor */
+html{background:var(--bg)}
 body{background:transparent}
-body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
-  background:radial-gradient(ellipse 55% 45% at 6% 4%,var(--vd-b1),transparent 70%),
-    radial-gradient(ellipse 45% 50% at 96% 22%,var(--vd-b2),transparent 70%),
-    radial-gradient(ellipse 60% 45% at 45% 104%,var(--vd-b3),transparent 70%),var(--vd-bg)}
 
 /* superfícies de vidro. O desfoque de verdade (backdrop-filter) fica só no menu e nas janelas, que passam por cima do
    conteúdo: nos cartões ele não mudaria nada sobre o fundo liso e deixaria as listas longas lentas no celular. */
 .side,.card,.kpi,.tbl-wrap,.ag-wrap,.sess,.bcol,.vivo-vis,.apick,.role-chip{
   background:var(--vd-glass);border:1px solid var(--vd-edge);box-shadow:var(--vd-sh),inset 0 1px 0 var(--vd-hi)}
 .side{-webkit-backdrop-filter:var(--vd-blur);backdrop-filter:var(--vd-blur)}
-.card,.kpi,.tbl-wrap,.ag-wrap,.sess{border-radius:26px}
+.card,.kpi,.tbl-wrap,.ag-wrap,.sess{border-radius:16px}
 .card{padding:20px}
 /* O menu "⋯" abre em posição fixa: enquanto ele está aberto, tira o desfoque de quem o contém para ele abrir no lugar certo.
    Só vale para ele: outros "abrir e fechar" (endereço, áreas) não mexem no fundo da janela. */
 :is(.side,.ovl,.modal,.ag-head>div):has(details.menu-mais[open]){-webkit-backdrop-filter:none;backdrop-filter:none}
 
 /* menu lateral flutuante */
-.side{margin:14px 0 14px 14px;height:calc(100vh - 28px);height:calc(100dvh - 28px);top:14px;border-radius:28px;border-right:1px solid var(--vd-edge)}
+.side{margin:14px 0 14px 14px;height:calc(100vh - 28px);height:calc(100dvh - 28px);top:14px;border-radius:20px;border-right:1px solid var(--vd-edge)}
+/* menu fumê: o painel escuro troca as cores só dentro dele */
+.side{--fg:#fff;--muted:rgba(255,255,255,.78);--line:rgba(255,255,255,.14);--surface:rgba(255,255,255,.06);--surface-2:rgba(255,255,255,.1);
+  --accent:#DDCA8A;--accent-fg:#141C33;--accent-weak:rgba(255,255,255,.1);--beam:#DDCA8A;--gold:#DDCA8A;--nude:#DDCA8A;--navy:#141C33;
+  --vd-glass:rgba(255,255,255,.12);--vd-glass2:rgba(255,255,255,.08);--vd-edge:rgba(255,255,255,.14);--vd-hi:rgba(255,255,255,.08);
+  color:var(--fg);background:rgba(20,28,51,.93);border-color:rgba(221,202,138,.3)}
+.side select{background:#222C4A;color:#fff;border:1px solid rgba(255,255,255,.22)}
+.side .nav a.on .badge{background:#141C33;color:#fff}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .side{background:rgba(9,13,26,.9)}}
+:root[data-theme="dark"] .side{background:rgba(9,13,26,.9)}
 .nav a{min-height:40px}
 .nav a.on{box-shadow:0 8px 18px -10px rgba(20,33,63,.6)}
 .side-search,.role-chip{background:var(--vd-glass2);border-color:var(--vd-edge)}
-.role-chip{border-radius:20px}
+.role-chip{border-radius:14px}
 
 /* títulos e números maiores, como no painel de referência */
 h1{font-size:clamp(1.9rem,3.4vw,2.6rem);line-height:1.05}
@@ -51,12 +52,12 @@ h1{font-size:clamp(1.9rem,3.4vw,2.6rem);line-height:1.05}
 /* o número cabe sempre no cartão: --n = quantos caracteres ele tem (medirKpis, no app.js) */
 .kpi{padding:18px 20px;min-width:0;container-type:inline-size}
 .kpi b{font-size:clamp(.9rem,calc(100cqi / (var(--n,14) * .68)),2rem)}
-.kpi:first-child{background:var(--navy);border-color:transparent;color:#fff}
-.kpi:first-child label{color:var(--vd-blush)}
+.kpi:first-child{--vd-hi:rgba(255,255,255,.08);background:var(--navy);border-color:transparent;color:#fff}
+.kpi:first-child label{color:#DDCA8A}
 .kpi:first-child small{color:rgba(255,255,255,.78)}
 .kpi:first-child.alert b{color:#FFB4A8}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .kpi:first-child{background:var(--vd-slate)}}
-:root[data-theme="dark"] .kpi:first-child{background:var(--vd-slate)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .kpi:first-child{background:#2B3658}}
+:root[data-theme="dark"] .kpi:first-child{background:#2B3658}
 
 /* botões, abas e filtros em pílula de vidro */
 .btn{background:var(--vd-glass);border-color:var(--vd-edge)}
@@ -76,58 +77,58 @@ tr.tot td{background:var(--vd-glass2)}
 .ag-head>div{background:color-mix(in srgb,var(--surface) 88%,transparent);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 .ev{border-radius:12px}
 
-/* barras de meta com gradiente da marca */
+/* barras de meta em cor sólida */
 .meta-bar,.bar{background:color-mix(in srgb,var(--fg) 8%,transparent)}
-.meta-bar i,.bar i{background:linear-gradient(90deg,var(--vd-terra),var(--vd-blush))}
-.meta-bar.ok i{background:linear-gradient(90deg,var(--ok),color-mix(in srgb,var(--ok) 55%,#fff))}
-.chart-bars div{background:linear-gradient(180deg,var(--vd-terra),color-mix(in srgb,var(--vd-terra) 35%,transparent))}
-.chart-bars div.fut{background:color-mix(in srgb,var(--vd-terra) 22%,transparent)}
+.meta-bar i,.bar i{background:var(--accent)}
+.meta-bar.ok i{background:var(--ok)}
+.chart-bars div{background:var(--accent)}
+.chart-bars div.fut{background:color-mix(in srgb,var(--accent) 25%,transparent)}
 
-/* janelas: cantos bem redondos, fundo desfocado */
+/* janelas: cantos redondos, fundo desfocado */
 .ovl{background:rgba(10,16,34,.32);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .ovl.lb{background:rgba(6,10,22,.86)}
-.modal{border-radius:30px;background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:var(--vd-blur);backdrop-filter:var(--vd-blur);box-shadow:0 40px 80px -30px rgba(10,16,34,.55)}
-.modal-f{border-radius:0 0 30px 30px;background:color-mix(in srgb,var(--surface-2) 80%,transparent)}
-.menu-mais .menu-box{border-radius:18px;border-color:var(--vd-edge)}
-.toast{background:#14213F;color:#fff;box-shadow:0 20px 40px -14px rgba(0,0,0,.5)}
+.modal{border-radius:20px;background:color-mix(in srgb,var(--surface) 92%,transparent);-webkit-backdrop-filter:var(--vd-blur);backdrop-filter:var(--vd-blur);box-shadow:0 40px 80px -30px rgba(10,16,34,.55)}
+.modal-f{border-radius:0 0 20px 20px;background:color-mix(in srgb,var(--surface-2) 80%,transparent)}
+.menu-mais .menu-box{border-radius:14px;border-color:var(--vd-edge)}
+.toast{background:#141C33;color:#fff;box-shadow:0 20px 40px -14px rgba(0,0,0,.5)}
 
 /* funil de leads: colunas de vidro, cartões em cor sólida por etapa (o nome da etapa continua escrito no alto da coluna) */
 .board{gap:14px}
-.bcol{border-radius:26px;padding:12px;gap:10px}
+.bcol{border-radius:16px;padding:12px;gap:10px}
 .bcol h3{color:var(--fg);font-size:.9rem;padding:4px 6px}
-.board>.bcol .lcard{border:0;border-radius:20px;padding:12px 14px;box-shadow:0 12px 24px -16px rgba(20,33,63,.65);gap:4px;font-size:.88rem}
+.board>.bcol .lcard{border:1px solid var(--vd-edge);border-radius:12px;padding:12px 14px;box-shadow:0 12px 24px -16px rgba(20,33,63,.65);gap:4px;font-size:.88rem}
 .board>.bcol .lcard b{font-family:var(--f-display);font-weight:600;font-size:.98rem}
 .board>.bcol .lcard small{color:inherit;opacity:.82}
 .board>.bcol .lcard .temp{opacity:1}
 .board>.bcol .lcard .late{opacity:1;align-self:flex-start;background:rgba(255,255,255,.9);color:#8A2A1F;border-radius:99px;padding:1px 9px;font-weight:700}
-.board>.bcol:nth-child(1) .lcard{background:#F1E4DA;color:#14213F}
-.board>.bcol:nth-child(2) .lcard{background:var(--vd-blush);color:#14213F}
-.board>.bcol:nth-child(3) .lcard{background:var(--vd-slate);color:#fff}
-.board>.bcol:nth-child(4) .lcard{background:#14213F;color:#fff}
-.board>.bcol:nth-child(5) .lcard{background:var(--vd-terra);color:#fff}
-.board>.bcol:nth-child(6) .lcard{background:var(--vd-gold);color:#14213F}
+.board>.bcol:nth-child(1) .lcard{background:#ECEDF2;color:#141C33}
+.board>.bcol:nth-child(2) .lcard{background:#D7DCE8;color:#141C33}
+.board>.bcol:nth-child(3) .lcard{background:#34436B;color:#fff}
+.board>.bcol:nth-child(4) .lcard{background:#141C33;color:#fff}
+.board>.bcol:nth-child(5) .lcard{background:#4E5C80;color:#fff}
+.board>.bcol:nth-child(6) .lcard{background:#fff;color:#141C33;border:2px solid #BDA86F}
 .board>.bcol:nth-child(n+7) .lcard{background:var(--vd-glass);color:var(--fg);box-shadow:0 0 0 1px var(--vd-edge)}
 .board>.bcol .lcard:hover{transform:translateY(-1px);box-shadow:0 16px 28px -16px rgba(20,33,63,.75)}
 @media (prefers-reduced-motion:no-preference){.board>.bcol .lcard{transition:transform .15s,box-shadow .15s}}
 .board>.bcol h3::before{content:"";width:10px;height:10px;border-radius:50%;margin-right:8px;align-self:center;flex:none;border:1px solid rgba(20,33,63,.18)}
 .board>.bcol h3>span:first-child{margin-right:auto}
-.board>.bcol:nth-child(1) h3::before{background:#F1E4DA}
-.board>.bcol:nth-child(2) h3::before{background:var(--vd-blush)}
-.board>.bcol:nth-child(3) h3::before{background:var(--vd-slate)}
-.board>.bcol:nth-child(4) h3::before{background:#14213F}
-.board>.bcol:nth-child(5) h3::before{background:var(--vd-terra)}
-.board>.bcol:nth-child(6) h3::before{background:var(--vd-gold)}
+.board>.bcol:nth-child(1) h3::before{background:#ECEDF2}
+.board>.bcol:nth-child(2) h3::before{background:#D7DCE8}
+.board>.bcol:nth-child(3) h3::before{background:#34436B}
+.board>.bcol:nth-child(4) h3::before{background:#141C33}
+.board>.bcol:nth-child(5) h3::before{background:#4E5C80}
+.board>.bcol:nth-child(6) h3::before{background:#BDA86F}
 .board>.bcol:nth-child(n+7) h3::before{background:transparent}
 
 /* celular: menu de cima vira uma faixa de vidro */
 @media (max-width:820px){
-  .side{margin:0;height:auto;top:env(safe-area-inset-top,0px);border-radius:0 0 24px 24px;border-top:0;border-left:0;border-right:0}
-  body::before{background:var(--vd-bg)}
+  .side{margin:0;height:auto;top:env(safe-area-inset-top,0px);border-radius:0 0 16px 16px;border-top:0;border-left:0;border-right:0}
+  body::before{background:#141C33}
   .card{padding:16px}
 }
 
-/* impressão (contratos, recibos): sem o fundo colorido */
-@media print{body::after{display:none}html{background:#fff}}
+/* impressão (contratos, recibos): fundo branco */
+@media print{html{background:#fff}}
 
 /* ---------- Menu lateral: rolagem por dentro e botão para recolher (20/12/2026) ---------- */
 @media (min-width:821px){
