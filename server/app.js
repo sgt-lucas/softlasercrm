@@ -40,6 +40,7 @@ import { sessaoDaRequisicao, token } from './seguranca.js';
 import { iniciarAgendador } from './copias.js';
 import { papelDoUsuario } from './permissions.js';
 import rotasAuth from './routes/auth.js';
+import rotasChaves from './routes/chaves.js';
 import rotasDados from './routes/dados.js';
 import rotasAdmin from './routes/admin.js';
 import rotasMigracao from './migracao.js';
@@ -78,7 +79,7 @@ import rotasRh, { migrarDadosEquipe } from './routes/rh.js';
 import rotasContab from './routes/contab.js';
 
 // Rotas da API que não exigem login.
-const PUBLICAS = ['/api/estado', '/api/configurar', '/api/entrar', '/api/sair', '/api/publico/', '/api/webhooks/', '/api/saude'];
+const PUBLICAS = ['/api/estado', '/api/configurar', '/api/entrar', '/api/entrar/chave', '/api/entrar/chave/opcoes', '/api/sair', '/api/publico/', '/api/webhooks/', '/api/saude'];
 
 export async function criarApp(cfg) {
   const db = await abrirBanco(cfg);
@@ -111,9 +112,10 @@ export async function criarApp(cfg) {
   // Atrás do proxy da hospedagem, confia só no último salto (o próprio proxy). Com "confiar em todos",
   // qualquer pessoa mandava um X-Forwarded-For inventado e escapava do limite de tentativas.
   // Emergência (variável RESETAR_2FA no painel da hospedagem): desliga a verificação em 2 etapas
-  // de um login, para quem perdeu o celular. Depois de entrar, apague a variável.
+  // de um login, para quem perdeu o celular, e apaga os aparelhos que entravam com Face ID. Depois de entrar, apague a variável.
   if (cfg.resetar2fa) {
     const r = await db.query('update usuarios set totp_segredo = null, totp_pendente = null, totp_ultimo = -1 where login = $1 returning id', [String(cfg.resetar2fa).trim().toLowerCase()]);
+    if (r.rows.length) await db.query('delete from chaves_acesso where usuario_id = $1', [r.rows[0].id]);
     if (r.rows.length) console.log(`\n  Verificação em 2 etapas desligada para "${cfg.resetar2fa}". Apague a variável RESETAR_2FA.\n`);
   }
 
@@ -258,6 +260,7 @@ export async function criarApp(cfg) {
   ctx.email = criarEmail(ctx);
   ctx.mpPoint = criarMpPoint(ctx);
   await app.register(rotasAuth, ctx);
+  await app.register(rotasChaves, ctx);
   await app.register(rotasDados, ctx);
   await app.register(rotasIntegracoes, ctx);
   await app.register(async (sub) => rotasMercadoPago(sub, ctx));

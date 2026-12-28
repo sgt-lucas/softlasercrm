@@ -22,9 +22,18 @@ export function perfilPublico(u, config) {
   };
 }
 
+// Senha ou código errado: na 5ª vez seguida o login trava por 15 minutos e a administração é avisada (possível tentativa de invasão).
+export const criarContarFalha = ({ db, store, avisos }) => async (u, ip, acao, motivo) => {
+  const falhas = u.falhas + 1; const travou = falhas >= 5;
+  await db.query('update usuarios set falhas = $1, bloqueado_ate = $2 where id = $3', [travou ? 0 : falhas, travou ? new Date(Date.now() + 15 * 60e3) : null, u.id]);
+  await store.registrar({ usuario: u, acao, ip });
+  if (!travou) return;
+  await store.registrar({ usuario: u, acao: `login bloqueado por 15 minutos (5 ${motivo})`, ip });
+  avisos?.notificar({ papeis: ['admin'] }, { titulo: 'Login bloqueado por tentativas', corpo: `${u.nome} (${u.login}): 5 ${motivo} seguidos. IP ${ip}. Se não foi a pessoa, troque a senha dela.`, url: '/sistema#config', tag: 'seguranca' });
+};
+
 export default async function rotasAuth(app, { db, cfg, store, segredos, avisos }) {
-  // Monitoramento: login bloqueado por 5 erros seguidos avisa a administração (possível tentativa de invasão).
-  const avisarBloqueio = (u, ip, motivo) => avisos?.notificar({ papeis: ['admin'] }, { titulo: 'Login bloqueado por tentativas', corpo: `${u.nome} (${u.login}): 5 ${motivo} seguidos. IP ${ip}. Se não foi a pessoa, troque a senha dela.`, url: '/sistema#config', tag: 'seguranca' });
+  const contarFalha = criarContarFalha({ db, store, avisos });
   const limiteLogin = { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } };
 
   app.get('/api/estado', async () => {
@@ -69,11 +78,7 @@ export default async function rotasAuth(app, { db, cfg, store, segredos, avisos 
       return reply.code(429).send({ erro: 'Muitas tentativas erradas. Espere 15 minutos ou peça à administração para redefinir a senha.' });
     }
     if (!(await conferirSenha(senha, u.senha_hash))) {
-      const falhas = u.falhas + 1;
-      await db.query('update usuarios set falhas = $1, bloqueado_ate = $2 where id = $3',
-        [falhas >= 5 ? 0 : falhas, falhas >= 5 ? new Date(Date.now() + 15 * 60e3) : null, u.id]);
-      await store.registrar({ usuario: u, acao: 'errou a senha', ip: req.ip });
-      if (falhas >= 5) { await store.registrar({ usuario: u, acao: 'login bloqueado por 15 minutos (5 senhas erradas)', ip: req.ip }); avisarBloqueio(u, req.ip, 'senhas erradas'); }
+      await contarFalha(u, req.ip, 'errou a senha', 'senhas erradas');
       return negar();
     }
     if (!u.ativo || !papelDoUsuario(u, store.config())) {
@@ -85,11 +90,7 @@ export default async function rotasAuth(app, { db, cfg, store, segredos, avisos 
       if (!String(codigo || '').trim()) return { ok: false, precisaCodigo: true };
       passo = conferirTotp(segredos.decifrar(u.totp_segredo), codigo, Number(u.totp_ultimo ?? -1));
       if (passo === null) {
-        const falhas = u.falhas + 1;
-        await db.query('update usuarios set falhas = $1, bloqueado_ate = $2 where id = $3',
-          [falhas >= 5 ? 0 : falhas, falhas >= 5 ? new Date(Date.now() + 15 * 60e3) : null, u.id]);
-        await store.registrar({ usuario: u, acao: 'errou o código de 2 etapas', ip: req.ip });
-        if (falhas >= 5) avisarBloqueio(u, req.ip, 'códigos de 2 etapas errados');
+        await contarFalha(u, req.ip, 'errou o código de 2 etapas', 'códigos de 2 etapas errados');
         return reply.code(401).send({ erro: 'Código incorreto ou vencido. Confira o código atual no aplicativo.', precisaCodigo: true });
       }
     }
@@ -98,7 +99,9 @@ export default async function rotasAuth(app, { db, cfg, store, segredos, avisos 
     await store.registrar({ usuario: u, acao: 'entrou', ip: req.ip });
     const s = await criarSessao(db, cfg, u.id, req);
     gravarCookie(reply, cfg, s.token, s.expira);
-    return { ok: true, trocarSenha: !!u.trocar_senha };
+    // temChave: no celular, a próxima entrada já oferece o Face ID.
+    const { rows: ch } = await db.query('select 1 from chaves_acesso where usuario_id = $1 limit 1', [u.id]);
+    return { ok: true, trocarSenha: !!u.trocar_senha, temChave: ch.length > 0 };
   });
 
   app.post('/api/sair', async (req, reply) => {

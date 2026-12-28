@@ -7,16 +7,35 @@
   async function post(url, corpo) {
     const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", "X-SL": "1" }, credentials: "same-origin", body: JSON.stringify(corpo) });
     let j = {}; try { j = await r.json(); } catch (e) { /* vazio */ }
-    if (!r.ok) throw new Error(j.erro || "Não foi possível concluir.");
+    if (!r.ok) throw Object.assign(new Error(j.erro || "Não foi possível concluir."), { codigo: j.codigo });
     return j;
   }
-  function mostrar(id) { ["#fEntrar", "#fConfigurar", "#fTrocar", "#fEsqueci", "#fRedefinir"].forEach((f) => ($(f).hidden = f !== id)); const i = $(id).querySelector("input"); if (i) i.focus(); }
+  function mostrar(id) { ["#fEntrar", "#fConfigurar", "#fTrocar", "#fEsqueci", "#fRedefinir"].forEach((f) => ($(f).hidden = f !== id)); const i = id === "#fEntrar" && CA && !$("#boxChave").hidden ? $("#bChave") : $(id).querySelector("input"); if (i) i.focus(); }
   function enviar(form, fn) {
     form.addEventListener("submit", async (e) => {
       e.preventDefault(); msg("");
       const b = form.querySelector("button[type=submit]"); b.disabled = true;
       try { await fn(Object.fromEntries(new FormData(form))); } catch (err) { msg(err.message); } finally { b.disabled = false; }
     });
+  }
+  // Face ID, digital ou Windows Hello: o botão só aparece no aparelho que já foi cadastrado em Minha conta.
+  // Sem o chave.js ou o botão na página (versões misturadas durante uma atualização), a senha funciona normalmente.
+  const CA = $("#boxChave") && window.ChaveAcesso;
+  const mostrarChave = () => { const sim = CA.disponivel() && CA.marcada(); $("#boxChave").hidden = !sim; $("#fEntrar button[type=submit]").classList.toggle("primary", !sim); };
+  if (CA) {
+    const b = $("#bChave");
+    b.textContent = `Entrar com ${CA.nome}`;
+    b.onclick = async () => {
+      msg(""); b.disabled = true;
+      try {
+        await post("/api/entrar/chave", await CA.usar(await post("/api/entrar/chave/opcoes", {})));
+        location.href = destino();
+      } catch (e) {
+        if (e.codigo === "chave_desconhecida") { CA.marcar(false); mostrarChave(); }
+        msg(e.message);
+      } finally { b.disabled = false; }
+    };
+    mostrarChave();
   }
   enviar($("#fEntrar"), async (d) => {
     let r;
@@ -27,6 +46,8 @@
       msg("Senha certa. Agora digite o código de 6 números do aplicativo autenticador.", "info");
       return;
     }
+    // Celular com a chave já cadastrada (por exemplo, pelo Safari antes de instalar o ícone): oferece o Face ID na próxima vez.
+    if (CA && r.temChave && window.matchMedia("(pointer: coarse)").matches) CA.marcar(true);
     if (r.trocarSenha) { $("#fTrocar").atual.value = d.senha; mostrar("#fTrocar"); msg("Senha temporária aceita. Agora crie a sua.", "info"); }
     else location.href = destino();
   });

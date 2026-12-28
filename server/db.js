@@ -135,6 +135,23 @@ const MIGRACOES = [
      parte bytea not null,
      primary key (copia_id, n)
    );`,
+  // Entrar com Face ID ou digital (chave de acesso): só a chave pública do aparelho fica aqui; a privada nunca sai dele.
+  // desafios_chave guarda por 5 minutos o que o aparelho precisa assinar (cada um vale uma vez só).
+  `create table if not exists chaves_acesso (
+     id text primary key,
+     usuario_id text not null references usuarios(id) on delete cascade,
+     credencial text not null unique,
+     chave_publica text not null,
+     contador bigint not null default 0,
+     nome text not null,
+     criado_em timestamptz not null default now(),
+     usado_em timestamptz
+   );
+   create table if not exists desafios_chave (
+     desafio text primary key,
+     usuario_id text references usuarios(id) on delete cascade,
+     expira_em timestamptz not null
+   );`,
 ];
 
 function envolver(exec, query, tx, close, tipo) {
