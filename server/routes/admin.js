@@ -57,8 +57,9 @@ export default async function rotasAdmin(app, { db, store, cfg }) {
     const u = rows[0];
     if (!u) return reply.code(404).send({ erro: 'Login não encontrado.' });
     const senha = senhaTemporaria();
-    // Nova senha também desliga a verificação em 2 etapas (caso a pessoa tenha perdido o celular); ela liga de novo depois.
+    // Nova senha também desliga a verificação em 2 etapas e apaga os aparelhos com Face ID (caso a pessoa tenha perdido o celular); ela liga de novo depois.
     await db.query('update usuarios set senha_hash = $1, trocar_senha = true, falhas = 0, bloqueado_ate = null, totp_segredo = null, totp_pendente = null, totp_ultimo = -1 where id = $2', [await gerarHash(senha), u.id]);
+    await db.query('delete from chaves_acesso where usuario_id = $1', [u.id]);
     await db.query('delete from sessoes where usuario_id = $1', [u.id]);
     await store.registrar({ usuario: req.usuario, acao: `redefiniu a senha de "${u.login}"`, ip: req.ip });
     return { ok: true, login: u.login, senhaTemporaria: senha };

@@ -982,7 +982,22 @@ function trocarSenhaModal(){openModal({title:"Trocar minha senha",submit:"Trocar
     try{await SL.api("POST","/api/eu/senha",{atual:fd.get("atual"),nova:fd.get("nova")});toast("Senha trocada");return true}catch(e){toast(e.userMessage||"Não foi possível trocar");return false}}})}
 function contaModal(){openModal({title:"Minha conta",submit:"",body:`<p style="margin:0"><b>${esc(S.me?.nome||"")}</b><br><span style="color:var(--muted)">${esc(FUNCOES[papelReal()]||"")} · usuário ${esc(S.me?.login||"")}</span></p>
   <p style="margin:10px 0 0">Verificação em 2 etapas: ${S.me?.doisFatores?`<span class="pill realizado">ligada</span>`:`<span class="pill pendente">desligada</span>`}<br><span style="color:var(--muted);font-size:.85rem">Além da senha, pede um código do aplicativo autenticador do celular. Mesmo que alguém descubra sua senha, não consegue entrar.</span></p>
-  <div class="row"><button type="button" class="btn" data-act="trocarSenha">Trocar senha</button><button type="button" class="btn" data-act="doisFatores">${S.me?.doisFatores?"Desligar 2 etapas":"Ligar 2 etapas"}</button><button type="button" class="btn" data-act="sair">Sair</button></div>${XT?XT.contaExtras():""}`})}
+  <div class="row"><button type="button" class="btn" data-act="trocarSenha">Trocar senha</button><button type="button" class="btn" data-act="doisFatores">${S.me?.doisFatores?"Desligar 2 etapas":"Ligar 2 etapas"}</button><button type="button" class="btn" data-act="sair">Sair</button></div>${temChaves()?`<div class="card" style="margin-top:12px"><div class="card-head"><h2>Entrar com ${esc(ChaveAcesso.nome)}</h2></div>
+    <p style="margin:0 0 8px;color:var(--muted)">Cadastre este aparelho e, da próxima vez, entre sem digitar senha nem código. A senha com o código continua valendo como reserva.</p>
+    <div id="chavesBox"></div><div class="row"><button type="button" class="btn" data-act="chaveCadastrar">Cadastrar este aparelho</button></div></div>`:""}${XT?XT.contaExtras():""}`});if(temChaves())carregarChaves()}
+/* Entrar com Face ID, digital ou Windows Hello: por enquanto só no login principal da administração (o servidor confere). */
+const temChaves=()=>!!(S.me?.isOwner&&window.ChaveAcesso?.disponivel());
+async function carregarChaves(){let l;try{l=await SL.api("GET","/api/eu/chaves")}catch(e){return}
+  const box=$("#chavesBox");if(!box||!Array.isArray(l))return;const dia=t=>new Date(t).toLocaleDateString("pt-BR");
+  box.innerHTML=l.map(c=>`<div class="row" style="justify-content:space-between;margin-bottom:8px"><span style="flex:1;min-width:0"><b>${esc(c.nome)}</b><br><small style="color:var(--muted)">cadastrado em ${dia(c.criadoEm)} · ${c.usadoEm?`último uso em ${dia(c.usadoEm)}`:"ainda não usado"}</small></span><button type="button" class="btn sm ghost" data-act="chaveRemover" data-id="${esc(c.id)}" data-nome="${esc(c.nome)}">Remover</button></div>`).join("")}
+function chaveCadastrarModal(){const df=S.me?.doisFatores;openModal({title:"Cadastrar este aparelho",submit:"Continuar",
+  body:`<p style="margin-top:0">Confirme que é você. Depois o aparelho vai pedir seu ${esc(ChaveAcesso.nome)}.</p>${fld("ch_s","Sua senha",`<input type="password" id="ch_s" name="senha" required autocomplete="current-password">`)}${df?fld("ch_c","Código atual do aplicativo",`<input type="text" id="ch_c" name="codigo" required inputmode="numeric" maxlength="7" autocomplete="one-time-code">`):""}
+    <div class="note warn">Cadastre só um aparelho que é seu. Quem souber o código de desbloqueio dele também consegue entrar no sistema.</div>`,
+  onSubmit:async fd=>{try{const o=await SL.api("POST","/api/eu/chaves/opcoes",{senha:fd.get("senha"),codigo:fd.get("codigo")||""});await SL.api("POST","/api/eu/chaves",await ChaveAcesso.criar(o));
+    ChaveAcesso.marcar(true);toast("Pronto! Na próxima entrada, toque em Entrar com "+ChaveAcesso.nome);setTimeout(contaModal,0);return true}catch(e){toast(e.userMessage||e.message||"Não foi possível cadastrar");return false}}})}
+function chaveRemoverModal(d){openModal({title:"Remover aparelho",submit:"Remover",
+  body:`<p style="margin:0">O aparelho <b>${esc(d.nome)}</b> deixa de entrar sem senha, e o sistema sai de todos os outros aparelhos em que seu login está aberto.</p>`,
+  onSubmit:async()=>{try{await SL.api("DELETE","/api/eu/chaves/"+encodeURIComponent(d.id));toast("Aparelho removido");setTimeout(contaModal,0);return true}catch(e){toast(e.userMessage||"Não foi possível remover");return false}}})}
 function doisFatoresModal(){
   if(S.me?.doisFatores){openModal({title:"Desligar a verificação em 2 etapas",submit:"Desligar",
     body:`${fld("df_s","Sua senha",`<input type="password" id="df_s" name="senha" required autocomplete="current-password">`)}${fld("df_c","Código atual do aplicativo",`<input type="text" id="df_c" name="codigo" required inputmode="numeric" maxlength="7" autocomplete="one-time-code">`)}`,
@@ -999,6 +1014,8 @@ const ACOES_EXTRAS={
   orcCli:(d,e)=>{closeModal();A.openCli(d,e)},
   trocarSenha:()=>{closeModal();trocarSenhaModal()},
   doisFatores:()=>{closeModal();doisFatoresModal()},
+  chaveCadastrar:()=>{closeModal();chaveCadastrarModal()},
+  chaveRemover:d=>{closeModal();chaveRemoverModal({id:d.id,nome:d.nome})},
   conta:()=>contaModal(),
   histRecarregar:()=>{S.hist=null;S._carregHist=false;render()},
   cobrarOnline:d=>{const p=(grupo(S.pags,"id").get(d.id)||[]).find(x=>true);if(p)cobrarOnlineModal(p)},
