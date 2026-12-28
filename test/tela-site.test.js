@@ -163,3 +163,16 @@ test('iPhone: a janela da compra mede a área visível (nunca vh) e o campo de d
   assert.match(caixa, /max-height:100%/); assert.doesNotMatch(caixa, /\dvh/);
   assert.match(css, /input\[type="date"\]\{[^}]*appearance:none/);
 });
+
+test('português: pacote de uma sessão no singular e o texto de reembolso com "vir"', async () => {
+  await configurar({}, { pacotesModelo: [...PACOTES, pac('axM1', 'Axilas · Feminino · Manutenção · 1 sessão', ['ax'], 1, 40)] });
+  const html = (await req('GET', '/')).body;
+  assert.match(html, /Manutenção · 1 sessão: 1 sessão, R\$\s40,00 à vista/);
+  assert.match(html, /"description":"1 sessão"/);
+  const t = await abrirSite(app, { guardado: { sl_carrinho: JSON.stringify([{ tipo: 'pacote', id: 'axM1' }]) } });
+  await t.clicar('#abrirCarrinho');
+  assert.match(t.texto('#gaveta'), /1 sessão · Axilas/);
+  assert.match(t.texto('#gaveta'), /Se na avaliação a profissional vir que/);
+  assert.doesNotMatch(html + t.texto('body'), /\b1 sessões|profissional ver\b/);
+  await configurar();
+});

@@ -30,6 +30,7 @@ const BLOQUEAR_ROBOS = ['/api/', '/assinar/', '/resumo/', '/pedido/', '/vale/', 
 const DIAS_LD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DIAS_PT = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const BRL = (n) => Number(n || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const nSessoes = (n) => `${n} ${+n === 1 ? 'sessão' : 'sessões'}`;
 const jsonSeguro = (o) => JSON.stringify(o).replace(/</g, '\\u003c').replace(/\u2028|\u2029/g, '');
 const INICIO = new Date().toISOString().slice(0, 10); // data da versão publicada (sitemap)
 
@@ -74,7 +75,7 @@ export default async function rotasPaginas(app, ctx) {
       ...(precos.length ? { priceRange: `${BRL(Math.min(...precos))} a ${BRL(Math.max(...precos))}` } : {}),
       currenciesAccepted: 'BRL', paymentAccepted: 'Pix, Cartão de crédito, Cartão de débito',
       ...(precos.length ? { hasOfferCatalog: { '@type': 'OfferCatalog', name: 'Pacotes e sessões', itemListElement: [
-        ...d.pacotes.map((p) => oferta(p.nome, p.precoVista, `${p.sessoes} sessões`)),
+        ...d.pacotes.map((p) => oferta(p.nome, p.precoVista, nSessoes(p.sessoes))),
         ...d.areas.map((a) => oferta(a.nome, a.preco, 'Sessão avulsa')),
       ].slice(0, 60) } } : {}),
     };
@@ -115,7 +116,7 @@ export default async function rotasPaginas(app, ctx) {
         ${menorPreco ? `<div class="tag t1">Sessão avulsa a partir de<b>${BRL(menorPreco)}</b></div>` : ''}
       </div>
     </div></div></section>
-    ${d.pacotes.length ? `<section class="bloco" id="pacotes"><div class="secao"><h2>Pacotes de depilação a laser</h2>${lista(d.pacotes.map((p) => `<li>${esc(p.nome)}: ${p.sessoes} sessões, ${BRL(p.precoVista)} à vista</li>`))}</div></section>` : ''}
+    ${d.pacotes.length ? `<section class="bloco" id="pacotes"><div class="secao"><h2>Pacotes de depilação a laser</h2>${lista(d.pacotes.map((p) => `<li>${esc(p.nome)}: ${nSessoes(p.sessoes)}, ${BRL(p.precoVista)} à vista</li>`))}</div></section>` : ''}
     ${d.areas.length ? `<section class="bloco" id="areas"><div class="secao"><h2>Sessão avulsa por área</h2>${lista(d.areas.map((a) => `<li>${esc(a.nome)}: ${BRL(a.preco)}</li>`))}</div></section>` : ''}
     <section class="bloco" id="contato"><div class="secao"><h2>Contato e endereço</h2>
       <p>Clínica de depilação a laser em ${esc(local(b))}.${c.endereco ? ` Endereço: ${esc(c.endereco)}.` : ''}${c.whatsapp ? ` WhatsApp: ${esc(c.whatsapp)}.` : ''}</p>
