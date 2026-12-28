@@ -226,6 +226,9 @@ img{max-width:100%}
 .campo{display:grid;gap:5px}
 .campo label{font-size:.85rem;font-weight:600;color:var(--muted)}
 .campo input,.campo select{font:inherit;color:inherit;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:12px 14px;width:100%}
+/* No iPhone o campo de data nativo soma o espaço de dentro à largura e passa da tela. Sem a aparência nativa ele obedece ao 100%, e o calendário continua abrindo. */
+.campo input[type="date"]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;min-height:calc(1.5em + 26px)}
+.campo input::-webkit-date-and-time-value{text-align:left}
 .campo input:focus{border-color:var(--gold);outline:none;box-shadow:0 0 0 3px var(--gold-weak)}
 .campo .ajuda{font-size:.8rem;color:var(--muted)}
 .campo .erro-campo{font-size:.86rem;line-height:1.4;font-weight:500;color:var(--bad)}
@@ -307,9 +310,10 @@ img{max-width:100%}
 .total small{font-family:var(--f-body);font-size:.85rem;color:var(--muted);font-weight:500}
 
 /* Janela de compra */
-.janela{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:16px}
-.janela-caixa{position:relative;background:var(--surface);border-radius:20px;width:min(640px,100%);max-height:calc(100vh - 32px);display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.25)}
-.janela-corpo{overflow:auto;padding:20px;display:grid;gap:16px}
+/* A altura vem da área visível (inset:0), nunca de vh: no iPhone o vh conta também o espaço das barras do navegador e cortava os botões do fim. */
+.janela{position:fixed;inset:0;z-index:50;display:grid;grid-template-rows:minmax(0,1fr);place-items:center;padding:16px}
+.janela-caixa{position:relative;background:var(--surface);border-radius:20px;width:min(640px,100%);max-height:100%;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.janela-corpo{overflow:hidden auto;padding:20px 20px calc(20px + env(safe-area-inset-bottom,0px));display:grid;gap:16px}
 .passos{display:flex;gap:6px;padding:12px 20px 0}
 .passos span{flex:1;height:4px;border-radius:999px;background:var(--surface-2)}
 .passos span.feito{background:var(--navy)}
@@ -322,14 +326,13 @@ img{max-width:100%}
 .resumo-pedido .t span:last-child{white-space:normal;text-align:right}
 .resumo-pedido .t small{display:block;font-weight:500;font-size:.84rem;color:#4A4F64}
 .resumo-pedido .desc{color:var(--gold-text)}
-.resumo-pedido p{margin-top:4px;font-size:.84rem;line-height:1.5;color:#4A4F64}
 .etapa{margin:0;font-size:.88rem;font-weight:600;color:var(--gold-text)}
 #janelaTitulo:focus{outline:none}
 .acoes-janela{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}
 .acoes-janela.coluna{flex-direction:column;align-items:stretch}
 .btn.ajuda-zap{box-shadow:inset 0 0 0 1.5px #1e7d46;color:#155f35}
 .btn.ajuda-zap:hover{background:#eef8f1}
-@media (max-width:520px){.janela{padding:0;place-items:end stretch}.janela-caixa{border-radius:20px 20px 0 0;max-height:94vh}}
+@media (max-width:520px){.janela{padding:20px 0 0;place-items:end stretch}.janela-caixa{border-radius:20px 20px 0 0}}
 
 /* Páginas (pedido, termos) */
 .pagina{max-width:760px;margin:0 auto;padding:48px 20px 64px}

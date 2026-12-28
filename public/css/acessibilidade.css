@@ -45,7 +45,7 @@
 .pa-atalhos dd{margin:0;color:#3A3F55;font-size:.92rem}
 .pa-rodape{display:flex;flex-wrap:wrap;gap:10px}
 .pa-rodape .btn{min-height:44px}
-@media (max-width:640px){.painel-acess{top:auto;bottom:0;right:0;left:0;width:auto;border-radius:20px 20px 0 0;max-height:88vh}}
+@media (max-width:640px){.painel-acess{top:auto;bottom:0;right:0;left:0;width:auto;border-radius:20px 20px 0 0;max-height:calc(100% - 56px)}}
 
 /* Texto maior: o site usa rem, então basta mudar a base. */
 html.a11y-escala{font-size:calc(100% * var(--a11y-escala,1))}

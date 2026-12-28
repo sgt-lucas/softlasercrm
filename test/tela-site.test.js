@@ -1,5 +1,6 @@
 // Telas do site: primeira tela igual à do servidor, busca, selo único, cartão que não sai do lugar, aviso de
 // pacote repetido, resumo e erros ao lado do campo em "Seus dados".
+import fs from 'node:fs';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -117,10 +118,11 @@ test('"Seus dados": resumo no topo, etapa e o erro ao lado de cada campo, sem en
   const t = await abrirSite(app, { guardado: { sl_carrinho: JSON.stringify([{ tipo: 'pacote', id: 'axFp' }]) } });
   await t.clicar('#abrirCarrinho');
   const garantia = t.texto('#conteudo .garantia-lista');
+  assert.ok(garantia && t.texto('#gaveta').includes(garantia), 'o reembolso aparece no carrinho, antes de continuar');
   await t.clicar('#finalizar');
   assert.match(t.texto('#janela'), /Etapa 1 de 2/);
   assert.match(t.texto('.resumo-pedido'), /Axilas.*Total.*199,00/);
-  assert.ok(garantia && t.texto('.resumo-pedido').includes(garantia), 'o mesmo texto de reembolso da lista');
+  assert.ok(!t.texto('#janela').includes(garantia), 'o texto de reembolso não se repete nesta tela');
   const antes = t.pedidos.filter((p) => /pedido|carrinho$/.test(p.url)).length;
   await t.espera(60); // a janela põe o foco no título ao abrir
   await t.enviar('#fDados');
@@ -153,4 +155,11 @@ test('foto, responsável técnica, aparelho e "Dói?" só aparecem depois de pre
   assert.match(t.texto('#quem-cuida'), /Nome de Teste.*Aparelho de Teste/);
   assert.match(t.texto('.duvidas'), /Dói\?.*Texto aprovado de teste\./);
   await configurar();
+});
+
+test('iPhone: a janela da compra mede a área visível (nunca vh) e o campo de data não passa da largura', () => {
+  const css = fs.readFileSync(new URL('../public/css/site.css', import.meta.url), 'utf8');
+  const caixa = css.match(/\.janela(-caixa)?\{[^}]*\}/g).join('');
+  assert.match(caixa, /max-height:100%/); assert.doesNotMatch(caixa, /\dvh/);
+  assert.match(css, /input\[type="date"\]\{[^}]*appearance:none/);
 });
