@@ -26,10 +26,10 @@ img{max-width:100%}
 
 /* Topo: barra fina, itens em uma linha só, sem "pílula". */
 .topo{position:sticky;top:0;z-index:20;background:rgba(255,252,249,.96);backdrop-filter:saturate(1.4) blur(10px);-webkit-backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--line)}
-.topo .faixa{display:flex;align-items:center;gap:24px;height:64px}
+.topo .faixa{display:flex;align-items:center;gap:16px;height:64px}
 .marca{display:flex;align-items:center;flex:none}
 .marca img{height:36px;width:auto;display:block}
-.menu{display:flex;align-items:center;gap:26px;margin:0 auto}
+.menu{display:flex;align-items:center;gap:16px;margin:0 auto}
 .menu a{color:var(--navy);text-decoration:none;font:600 .86rem/1 var(--f-display);letter-spacing:0;white-space:nowrap;padding:8px 0;border-bottom:2px solid transparent}
 .menu a:hover{border-bottom-color:var(--rosa)}
 .btn-carrinho{display:flex;align-items:center;gap:8px;font:600 .86rem/1 var(--f-display);border:0;background:var(--navy);color:#fff;border-radius:999px;padding:0 16px;height:40px;cursor:pointer;flex:none}
@@ -38,7 +38,8 @@ img{max-width:100%}
 .btn-carrinho b{background:var(--nude);color:var(--navy);border-radius:999px;min-width:20px;height:20px;display:grid;place-items:center;font-size:.72rem;padding:0 5px}
 .btn-menu{display:none;align-items:center;gap:8px;font:600 .86rem/1 var(--f-display);border:0;background:transparent;color:var(--navy);height:40px;padding:0 6px;cursor:pointer;flex:none}
 .btn-menu svg{width:22px;height:22px}
-@media (max-width:980px){
+/* Até 1240 px de largura o menu inteiro não cabe ao lado do carrinho: vira o botão de menu. */
+@media (max-width:1240px){
   .topo .faixa{gap:10px;height:58px}
   .marca img{height:32px}
   .btn-menu{display:flex;order:3;margin-left:auto}
@@ -71,11 +72,11 @@ img{max-width:100%}
 /* Hero */
 .hero{padding:8px 0 0}
 .hero-caixa{background:var(--nude);border-radius:36px;display:grid;grid-template-columns:1fr 1fr;overflow:hidden;min-height:560px}
-.hero .texto{padding:64px 48px 56px 56px;display:flex;flex-direction:column;justify-content:center}
-.hero h1{font-size:clamp(2.6rem,5.4vw,4.6rem);line-height:.98;letter-spacing:-.045em;text-wrap:balance}
+.hero .texto{padding:40px 40px 40px 56px;display:flex;flex-direction:column;justify-content:center}
+.hero h1{font-size:clamp(2.6rem,4.4vw,3.8rem);line-height:1;letter-spacing:-.045em;text-wrap:balance}
 .hero h1 span{color:var(--rosa);display:block}
-.hero p.sub{color:#3A3F55;font-size:1.08rem;margin-top:22px;max-width:44ch}
-.hero .acoes{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+.hero p.sub{color:#3A3F55;font-size:1.08rem;margin-top:20px;max-width:44ch}
+.hero .acoes{display:flex;flex-wrap:wrap;gap:12px;margin-top:26px}
 .hero .foto{position:relative;background:#E9E8EC url(/marca/foto-pernas.webp) center 40%/cover no-repeat;min-height:320px}
 .tag{position:absolute;background:#fff;border-radius:20px;padding:12px 18px;box-shadow:var(--sombra);font-size:.85rem;line-height:1.35;color:#3A3F55}
 .tag b{display:block;font:800 1.5rem/1.1 var(--f-display);color:var(--navy);letter-spacing:-.02em}
@@ -83,10 +84,16 @@ img{max-width:100%}
 @media (max-width:860px){
   .hero{padding:4px 0 0}.hero .secao{padding:0 12px}
   .hero-caixa{grid-template-columns:1fr;border-radius:28px;min-height:0}
-  .hero .foto{order:-1;height:300px;background-image:url(/marca/foto-pernas-600.webp)}
-  .hero .texto{padding:32px 24px 36px}
-  .tag{padding:10px 14px}.tag b{font-size:1.25rem}.tag.t1{left:14px;bottom:16px}.tag.t2{right:14px;top:16px}
+  /* Foto baixa: título, frase e botão precisam caber na primeira tela do celular. */
+  .hero .foto{order:-1;min-height:126px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;padding:10px;background-position:center 47%;background-image:url(/marca/foto-pernas-600.webp)}
+  .hero .texto{padding:18px 22px 22px}
+  .hero h1{font-size:clamp(1.8rem,8.5vw,2.6rem);line-height:1}
+  .hero p.sub{font-size:1rem;line-height:1.45;margin-top:10px}
+  .hero .acoes{margin-top:14px;gap:8px}
+  .tag{padding:6px 12px;border-radius:14px;font-size:.8rem;line-height:1.3}.tag b{font-size:1.05rem}
+  .tag.t1,.tag.t2{position:static}.tag.t1{align-self:flex-start}.tag.t2{align-self:flex-end} /* na coluna, uma etiqueta não cobre a outra com a letra aumentada */
 }
+@media (max-width:480px){.hero .acoes .btn{flex:1 1 100%;padding:12px 20px}.nota-google{margin-top:4px}}
 
 /* Seções */
 .bloco{padding:72px 0}
@@ -100,7 +107,7 @@ img{max-width:100%}
 .filtro{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:22px}
 .filtro input{font:inherit;border:0;background:#fff;border-radius:999px;padding:13px 20px;min-width:min(340px,100%);box-shadow:0 0 0 1px var(--line),0 4px 14px rgba(20,33,63,.05)}
 .filtro input:focus{outline:none;box-shadow:0 0 0 2px var(--navy)}
-.grade{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
+.grade{display:grid;gap:18px;grid-template-columns:repeat(auto-fill,minmax(min(236px,100%),1fr))}
 .cartao{background:var(--surface);border:0;border-radius:var(--r);padding:22px;display:flex;flex-direction:column;gap:8px;box-shadow:0 0 0 1px var(--line)}
 .cartao h3{font-size:1.12rem;font-weight:700;letter-spacing:-.01em;line-height:1.25}
 .cartao .info{color:#5F6478;font-size:.88rem}
@@ -112,7 +119,15 @@ img{max-width:100%}
 .parcela{color:var(--muted);font-size:.86rem}
 .preco .nx{font-size:.95rem;font-weight:700;color:var(--gold-text);letter-spacing:0}
 .cartao .parcela b{color:var(--navy);font-weight:600}
-.cartao .rod{margin-top:auto;padding-top:12px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+/* Cartão de pacote: três faixas (texto, preço e botão) alinhadas com as dos vizinhos da mesma linha. */
+.cartao.pac{position:relative;display:grid;grid-template-rows:1fr auto auto;gap:12px;grid-row:span 3}
+@supports (grid-template-rows:subgrid){.cartao.pac{grid-template-rows:subgrid}}
+.cartao.pac .corpo{display:flex;flex-direction:column;gap:8px;min-width:0}
+.cartao .preco{white-space:nowrap;overflow-wrap:normal}
+.cartao .etiquetas{align-items:center}
+.etiquetas .base{color:var(--muted);font-size:.8rem;line-height:1.35}
+.cartao.escolhido{box-shadow:0 0 0 2px var(--navy)}
+.area.escolhido{box-shadow:0 0 0 2px var(--navy)}
 .mostrar-mais{display:flex;justify-content:center;margin-top:26px}
 .lista-areas{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(290px,100%),1fr));gap:12px}
 .area{display:flex;align-items:center;gap:14px;background:var(--surface);border-radius:20px;padding:14px 14px 14px 20px;box-shadow:0 0 0 1px var(--line)}
@@ -121,7 +136,7 @@ img{max-width:100%}
 .area small{color:#5F6478}
 .areas-grade{display:block}
 .areas-grade.com-manequim{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:28px;align-items:start}
-.areas-grade.com-manequim .lista-areas{grid-template-columns:repeat(auto-fill,minmax(min(250px,100%),1fr))}
+.areas-grade.com-manequim .lista-areas{grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr))}
 .manequim{position:sticky;top:96px;background:var(--nude);border-radius:30px;padding:22px 18px 20px;animation:mq-entra .35s ease-out}
 @keyframes mq-entra{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .mq-fig{background:#fff;border-radius:22px;padding:14px 8px 4px}
@@ -132,27 +147,32 @@ img{max-width:100%}
 .mq-svg .parte.on path,.mq-svg .parte.on ellipse,.mq-svg .parte.on rect{fill:var(--rosa)}
 .mq-rot{display:grid;grid-template-columns:1fr 1fr;background:#fff;border-radius:0 0 22px 22px;margin-top:-1px;padding:0 8px 12px;text-align:center;font-size:.8rem;font-weight:600;color:var(--muted)}
 .mq-rosto{margin-top:12px}
-.mq-rosto .mq-fig{border-radius:22px 22px 0 0}
+.mq-rosto .mq-fig,.mq-corpos .mq-fig{border-radius:22px 22px 0 0}
 .mq-rosto-svg{max-height:210px;margin:0 auto}
 .mq-rot.rosto{display:block}
 .mq-svg .halo{fill:transparent;stroke:none;pointer-events:all}
 .mq-svg .parte.on .halo{stroke:var(--rosa);stroke-width:1.6}
 .mq-svg .parte.livre .halo{pointer-events:none}
-.mq-dica{margin:14px 4px 6px;font-size:.88rem;color:var(--muted)}
+.mq-dica{margin:0 4px 12px;font-size:1rem;font-weight:600;line-height:1.4;color:var(--navy)}
+.mq-escolhidas{margin:14px 4px 6px;font-size:.88rem;font-weight:600;color:var(--navy)}
+.mq-svg .parte.filtro path,.mq-svg .parte.filtro ellipse,.mq-svg .parte.filtro rect{fill:var(--navy)}
+.mq-svg .parte.filtro .halo{stroke:var(--navy);stroke-width:1.6}
+.filtro-parte{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin-bottom:16px;padding:8px 8px 8px 16px;border-radius:14px;background:var(--gold-weak);color:var(--navy);font-size:.95rem}
+.filtro-parte button{margin-left:auto;font:inherit;font-weight:600;font-size:.88rem;border:0;border-radius:999px;background:#fff;color:var(--navy);padding:0 16px;min-height:44px;cursor:pointer}
 .mq-lista{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
 .mq-lista li{background:var(--gold-text);color:#fff;border-radius:999px;padding:4px 12px;font-size:.84rem;font-weight:600}
 .mq-barra,.mq-topo,.mq-pronto{display:none}
 @media (max-width:900px){
-.areas-grade.com-manequim{grid-template-columns:1fr;gap:16px}
+.areas-grade.com-manequim{grid-template-columns:minmax(0,1fr);gap:26px}
 .areas-grade.com-manequim>div:first-child{order:1}
 /* Celular: o mapa do corpo é um cartão pequeno que rola junto com a página; o desenho abre em tela cheia ao tocar. */
 .manequim{position:static;order:-1;padding:12px 14px;border-radius:20px}
 .manequim .mq-barra{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .mq-barra strong{display:block;font-size:.95rem;color:var(--navy)}
-.mq-barra span{font-size:.82rem;color:var(--muted)}
+.mq-barra>div{min-width:0}
+.mq-barra span{display:block;font-size:.84rem;color:#4A4F64;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mq-abrir{flex:none;border:0;background:var(--navy);color:#fff;font:inherit;font-weight:600;font-size:.88rem;border-radius:999px;padding:10px 16px;min-height:44px;cursor:pointer}
-.manequim .mq-corpos,.manequim .mq-rosto,.manequim .mq-dica{display:none}
-.mq-lista{margin-top:10px;max-height:3.6em;overflow:hidden}
+.manequim .mq-corpos,.manequim .mq-rosto,.manequim .mq-dica,.manequim .mq-escolhidas,.manequim .mq-lista{display:none}
 .manequim.aberto{position:fixed;inset:0;z-index:400;border-radius:0;padding:0;overflow-y:auto;overscroll-behavior:contain;animation:none;background:var(--nude);padding-bottom:84px}
 .manequim.aberto .mq-barra{display:none}
 .manequim.aberto .mq-topo{display:flex;position:sticky;top:0;z-index:2;align-items:center;justify-content:space-between;background:var(--nude);padding:12px 16px;border-bottom:1px solid var(--nude-2)}
@@ -160,8 +180,9 @@ img{max-width:100%}
 .mq-fechar{width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:var(--navy);font-size:1.5rem;line-height:1;cursor:pointer}
 .manequim.aberto .mq-corpos,.manequim.aberto .mq-rosto{display:block;margin:12px 16px 0}
 .manequim.aberto .mq-rosto[hidden]{display:none}
-.manequim.aberto .mq-dica{display:block;margin:12px 16px 0}
-.manequim.aberto .mq-lista{max-height:none;overflow:visible;padding:0 16px;margin-top:12px}
+.manequim.aberto .mq-dica{display:block;margin:12px 16px 0;font-size:.95rem;font-weight:400}
+.manequim.aberto .mq-escolhidas:not([hidden]){display:block;margin:14px 16px 0}
+.manequim.aberto .mq-lista{display:flex;padding:0 16px;margin-top:8px}
 .manequim.aberto .mq-svg:not(.mq-rosto-svg){height:min(46vh,420px)}
 .manequim.aberto .mq-rosto-svg{height:min(30vh,240px);max-height:none}
 .manequim.aberto .mq-pronto{display:block;position:fixed;left:16px;right:16px;bottom:16px;z-index:3;border:0;border-radius:999px;background:var(--navy);color:#fff;font:inherit;font-weight:700;padding:14px;min-height:48px;cursor:pointer;box-shadow:var(--sombra)}
@@ -207,6 +228,8 @@ img{max-width:100%}
 .campo input,.campo select{font:inherit;color:inherit;border:1px solid var(--line);background:var(--surface);border-radius:12px;padding:12px 14px;width:100%}
 .campo input:focus{border-color:var(--gold);outline:none;box-shadow:0 0 0 3px var(--gold-weak)}
 .campo .ajuda{font-size:.8rem;color:var(--muted)}
+.campo .erro-campo{font-size:.86rem;line-height:1.4;font-weight:500;color:var(--bad)}
+.campo .erro-campo::before{content:"! ";font-weight:700}
 .duas{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:480px){.duas{grid-template-columns:1fr}}
 .chk{display:flex;gap:10px;align-items:flex-start;font-size:.92rem}
@@ -294,6 +317,14 @@ img{max-width:100%}
 .resumo{background:var(--surface-2);border-radius:14px;padding:14px 16px;display:grid;gap:6px;font-size:.95rem}
 .resumo div{display:flex;justify-content:space-between;gap:12px}
 .resumo .t{border-top:1px solid var(--line);padding-top:8px;font-weight:700}
+.resumo b,.resumo .t span:last-child{white-space:nowrap}
+.resumo-pedido .t{border-color:var(--nude-2);color:var(--navy)}
+.resumo-pedido .t span:last-child{white-space:normal;text-align:right}
+.resumo-pedido .t small{display:block;font-weight:500;font-size:.84rem;color:#4A4F64}
+.resumo-pedido .desc{color:var(--gold-text)}
+.resumo-pedido p{margin-top:4px;font-size:.84rem;line-height:1.5;color:#4A4F64}
+.etapa{margin:0;font-size:.88rem;font-weight:600;color:var(--gold-text)}
+#janelaTitulo:focus{outline:none}
 .acoes-janela{display:flex;gap:10px;justify-content:space-between;flex-wrap:wrap}
 .acoes-janela.coluna{flex-direction:column;align-items:stretch}
 .btn.ajuda-zap{box-shadow:inset 0 0 0 1.5px #1e7d46;color:#155f35}
@@ -312,7 +343,9 @@ img{max-width:100%}
 .icone-status.esperando{background:var(--warn-weak);color:var(--warn)}
 .icone-status.erro{background:var(--bad-weak);color:var(--bad)}
 
-.aviso{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--fg);color:#fff;padding:12px 18px;border-radius:12px;z-index:60;font-weight:500;max-width:calc(100% - 32px)}
+.aviso{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));width:fit-content;max-width:min(520px,calc(100% - 32px));margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:8px 16px;background:var(--fg);color:#fff;padding:12px 18px;border-radius:14px;z-index:60;font-weight:500;line-height:1.35;box-shadow:var(--sombra)}
+.aviso.com-acao{padding:8px 8px 8px 18px}
+.aviso button{flex:none;font:inherit;font-weight:600;border:0;border-radius:10px;background:var(--nude);color:var(--navy);padding:0 16px;min-height:44px;cursor:pointer}
 .carregando{padding:120px 20px;text-align:center;color:var(--muted)}
 /* Conteúdo já vindo no HTML (para o Google), trocado pelo site completo quando o JavaScript carrega. */
 .pre-lista{margin:14px 0 0 18px;padding:0;display:grid;gap:6px;color:var(--muted)}
@@ -337,7 +370,9 @@ img{max-width:100%}
 .aviso-cookies p{flex:1 1 420px;font-size:.9rem}
 .acoes-cookies{display:flex;gap:10px;flex-wrap:wrap}
 .acoes-cookies .btn{min-width:150px}
-@media (max-width:560px){.acoes-cookies{width:100%}.acoes-cookies .btn{flex:1}}
+/* No celular o aviso fica compacto, para não tampar a frase e o botão da primeira tela. O texto é o mesmo. */
+@media (max-width:560px){.aviso-cookies{padding:12px 0;left:8px;right:8px;bottom:8px}.aviso-cookies .secao{gap:10px;padding:0 16px}.aviso-cookies p{flex-basis:100%;font-size:.8rem;line-height:1.4}
+.acoes-cookies{width:100%;flex-wrap:nowrap;gap:8px}.acoes-cookies .btn{flex:1;min-width:0;min-height:44px;padding:8px 10px}}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{transition:none!important;animation:none!important}}
 
 /* Cupom de desconto no carrinho */
@@ -357,6 +392,8 @@ img{max-width:100%}
 .apartir{margin:4px 0 6px;font-size:1.05rem}
 .apartir b{color:var(--gold-text)}
 .cartao.combo{position:relative;box-shadow:0 0 0 2px var(--gold-weak)}
+/* O selo fica na borda de cima do cartão: não empurra o título para baixo do dos vizinhos. */
+.cartao.pac .selo{position:absolute;top:0;translate:0 -50%;left:20px;z-index:1}
 .cartao .selo{align-self:flex-start;background:var(--gold-text);color:#fff;border-radius:999px;padding:3px 12px;font-size:.78rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase}
 .cartao.combo .selo{align-self:flex-start;background:var(--gold-text);color:#fff;border-radius:999px;padding:3px 12px;font-size:.78rem;font-weight:700;letter-spacing:.02em;text-transform:uppercase}
 .combo-itens{margin:2px 0 4px;padding-left:18px;display:grid;gap:3px}
@@ -374,7 +411,7 @@ img{max-width:100%}
 .fechar{width:44px;height:44px}
 @media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
 /* Reflow (WCAG 1.4.10): nada passa da largura de 320 px, nem com o texto em 175%. */
-.cartao .rod{flex-wrap:wrap}
+html.a11y-escala .cartao .preco{white-space:normal}
 .area{flex-wrap:wrap}
 .form>*,.campo,.duas>*{min-width:0}
 .cartao,.pagina{overflow-wrap:anywhere}
@@ -383,8 +420,6 @@ h1,h2,h3{overflow-wrap:break-word;hyphens:auto}
 .mq-deco{fill:none;stroke:#C4A593;stroke-width:1.4;stroke-linecap:round;pointer-events:none}
 .mq-deco path:nth-child(-n+2){fill:#C4A593;stroke:none}
 .manequim.so-ver .mq-svg .parte{cursor:default}
-
-.cartao .rod{flex-wrap:nowrap}.cartao .rod>div:first-child{flex:1;min-width:0}.cartao .rod .mais{flex:none}
 
 .mapa-chegar{margin:8px 0 14px;border-radius:18px;overflow:hidden;background:#F3EAE4;min-height:260px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:22px;text-align:center}
 .mapa-chegar iframe{border:0;width:100%;height:360px;display:block;border-radius:14px}
@@ -400,7 +435,7 @@ h1,h2,h3{overflow-wrap:break-word;hyphens:auto}
 .presente-lista{margin:16px 0 0;padding:0;list-style:none;display:grid;gap:8px}
 .presente-lista li{padding-left:26px;position:relative;font-size:.95rem}
 .presente-lista li::before{content:"";position:absolute;left:0;top:.55em;width:12px;height:12px;border-radius:50%;background:var(--rosa)}
-.presente-valores{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.presente-valores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(8.2rem,100%),1fr));gap:12px}
 .presente-valor{font:inherit;font-family:var(--f-display);font-weight:800;font-size:1.5rem;color:var(--navy);background:#fff;border:2px solid transparent;border-radius:20px;padding:18px 16px;cursor:pointer;text-align:left;transition:border-color .15s,transform .15s}
 .presente-valor small{display:block;font-family:var(--f-body);font-weight:600;font-size:.78rem;color:var(--muted);letter-spacing:.02em}
 .presente-valor.outro{font-size:1rem;grid-column:1/-1}
@@ -415,13 +450,14 @@ fieldset.campo legend{font-weight:600;margin-bottom:8px}
 @media (prefers-reduced-motion:reduce){.presente-valor{transition:none}.presente-valor:hover{transform:none}}
 
 /* Mudanças de 19/12/2026 (análise de psicologia de marketing, aprovadas pelo Lucas) */
-.mais.quero{width:auto;height:42px;border-radius:999px;padding:0 16px;display:inline-flex;align-items:center;gap:6px;font:600 .9rem/1 inherit;white-space:nowrap}
+.mais.quero{width:100%;height:46px;border-radius:999px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font:600 1rem/1 var(--f-body);white-space:nowrap}
+.mais.quero:active{transform:translateY(1px)}
 .mais.quero svg{width:16px;height:16px}
 .faixa-cupom{background:var(--navy);color:#fff;font-size:.95rem}
 .faixa-cupom .secao{padding-top:10px;padding-bottom:10px}
 .faixa-cupom p{margin:0;text-align:center}
 .faixa-cupom b{letter-spacing:.04em;background:rgba(255,255,255,.14);padding:2px 8px;border-radius:6px}
-.primeiro-passo{margin-top:18px;color:#3A3F55;font-size:.95rem;max-width:52ch}
+.primeiro-passo{margin-top:8px;color:#3A3F55;font-size:.95rem;max-width:52ch}
 .primeiro-passo a{color:var(--navy);font-weight:600}
 .caminhos{margin:10px 0 0;font-size:.92rem;color:#3A3F55}
 .caminhos a{color:var(--navy);font-weight:600}
@@ -429,10 +465,25 @@ fieldset.campo legend{font-weight:600;margin-bottom:8px}
 .atalho-natal{display:block;margin:8px 0 0;padding:14px 16px;border-radius:14px;background:var(--gold-weak);color:#4A3E22;text-decoration:none;font-size:.95rem}
 .atalho-natal span{display:inline-block;margin-left:6px;font-weight:600;color:var(--navy);text-decoration:underline}
 .garantia{text-align:center;font-size:.84rem;color:var(--muted);margin-top:4px}
-/* No celular, o botão do WhatsApp fica menor e o "Quero este" ocupa a largura do cartão, para não ficar todo coberto pelo botão do WhatsApp. */
-@media (max-width:560px){.zap{width:48px;height:48px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom))}.zap svg{width:26px;height:26px}.cartao .rod{flex-wrap:wrap}.cartao .rod .mais.quero{flex:1 1 100%;justify-content:center;height:46px}}
-.prova-google{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:18px 0 0;padding:14px 18px;border-radius:14px;background:#fff;border:1px solid #EDE3DA}
-.prova-google p{margin:0}
+/* No celular, o botão do WhatsApp é uma aba presa na borda: cabe na margem da página e não cobre o "+" nem o "Quero este". */
+@media (max-width:560px){.zap{width:36px;height:60px;right:0;bottom:calc(20px + env(safe-area-inset-bottom));border-radius:16px 0 0 16px}.zap svg{width:26px;height:26px}.aviso{left:12px;right:46px;max-width:none;font-size:.95rem}.aviso.com-acao{gap:8px 10px;padding-left:14px}.aviso button{padding:0 12px}}
+.nota-google{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;min-height:44px;margin-top:10px;color:var(--navy);font-size:.98rem;text-decoration:underline;text-decoration-color:var(--rosa-claro);text-underline-offset:4px}
+.nota-google:hover{text-decoration-color:var(--navy)}
+.nota-google svg{width:20px;height:20px;flex:none;color:var(--rosa)}
+.nota-google b{font-weight:700}
+.garantia-lista{margin:24px 0 0;max-width:78ch;font-size:.9rem;line-height:1.5;color:#4A4F64}
+.repetido .link{display:block;margin-top:4px;min-height:44px;color:inherit;font-weight:600;text-align:left}
+/* Quem cuida de você: foto real, responsável técnica e aparelho (só aparece quando a clínica preencher). */
+.quem-cuida{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:center;background:var(--nude);border-radius:36px;overflow:hidden}
+.quem-cuida.sem-foto{grid-template-columns:minmax(0,1fr)}
+.quem-cuida img{display:block;width:100%;height:100%;min-height:280px;object-fit:cover}
+.quem-cuida>div{padding:40px 40px 40px 0}
+.quem-cuida.sem-foto>div{padding:40px}
+.quem-cuida h2{font-size:clamp(1.6rem,3vw,2.3rem);margin-bottom:18px}
+.quem-cuida dl{margin:0;display:grid;gap:14px}
+.quem-cuida dt{font-size:.88rem;font-weight:600;color:var(--gold-text)}
+.quem-cuida dd{margin:2px 0 0;color:var(--navy);font-size:1.05rem}
+@media (max-width:760px){.quem-cuida{grid-template-columns:minmax(0,1fr);gap:0;border-radius:28px}.quem-cuida>div,.quem-cuida.sem-foto>div{padding:28px 24px}}
 
 /* Cadastre-se e ganhe: faixa no topo e cupom pronto na janela. */
 .faixa-cadastro{background:var(--navy);color:#fff}

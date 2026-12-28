@@ -12,7 +12,7 @@
 .btn-acess svg{width:22px;height:22px;flex:none}
 .btn-acess:hover,.btn-acess[aria-expanded="true"]{background:var(--navy);color:#fff}
 .topo .faixa .menu{margin-right:0}
-@media (max-width:980px){.btn-acess{order:2;margin-left:auto}.btn-menu{margin-left:0!important}}
+@media (max-width:1240px){.btn-acess{order:2;margin-left:auto}.btn-menu{margin-left:0!important}}
 @media (max-width:700px){.btn-acess span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.btn-acess{padding:0;width:40px;justify-content:center}}
 
 /* Painel */
@@ -84,6 +84,14 @@ html.a11y-contraste :focus-visible{outline:4px solid #FFE600!important;outline-o
 html.a11y-contraste img{filter:grayscale(1) contrast(1.15)}
 html.a11y-contraste .marca img,html.a11y-contraste .logo-rodape{filter:brightness(0) invert(1)}
 html.a11y-contraste .hero .foto{filter:grayscale(1) contrast(1.15)}
+/* Selo, avisos e erros em alto contraste: moldura no lugar da cor de fundo. */
+html.a11y-contraste .escolhido{border-color:#FFE600!important}
+html.a11y-contraste .selo{border:2px solid #FFE600!important;color:#FFE600!important}
+html.a11y-contraste .aviso{border:2px solid #fff!important}
+html.a11y-contraste .aviso button,html.a11y-contraste .mais *,html.a11y-contraste .btn.dourado *{background-color:#FFE600!important;color:#000!important}
+html.a11y-contraste .erro-campo{color:#FFE600!important}
+html.a11y-contraste [aria-invalid="true"]{border-color:#FFE600!important;border-width:3px!important}
+html.a11y-contraste .resumo-pedido,html.a11y-contraste .filtro-parte{border:2px solid #fff!important}
 html.a11y-contraste .btn-carrinho span,html.a11y-contraste .btn.primario *{background-color:transparent!important;color:#000!important}
 
 @media (forced-colors:active){.pa-chave,.pa-chave::after{forced-color-adjust:none}}

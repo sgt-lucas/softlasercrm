@@ -127,15 +127,38 @@ export function corrigirCatalogo(c) {
   return { config: { ...c, areas, pacotesModelo: final, site, correcoes: { ...(c.correcoes || {}), [MARCA_CATALOGO]: new Date().toISOString() } }, mudancas };
 }
 
-export async function aplicarCorrecoes(store, log = console) {
-  const c = store.config() || {};
-  if (c.correcoes?.[MARCA_CATALOGO] || !(c.pacotesModelo || []).length) return;
+// 28/12/2026 (relatório de UX do site): a frase do topo diz onde fica e que o horário é marcado, no lugar de
+// "tecnologia de ponta"; e a nota do Google, conferida no perfil da clínica naquele dia, passa a aparecer.
+export const MARCA_SITE = 'site-2026-12-28';
+const FRASES_ANTIGAS = [
+  'Depilação a laser com tecnologia de ponta, conforto e acompanhamento profissional em cada sessão.',
+  'Depilação a laser com tecnologia, conforto e acompanhamento profissional em cada sessão.',
+];
+export const FRASE_SITE = 'Depilação a laser em Sobradinho, com hora marcada e acompanhamento profissional em cada sessão.';
+export const PERFIL_GOOGLE = 'https://maps.app.goo.gl/5i2eksNDJCTyBFm18';
+export const NOTA_CONFERIDA = { notaGoogle: 5, avaliacoesGoogle: 13, notaGoogleEm: '2026-12-28' };
+
+export function corrigirSite(c) {
+  const mudancas = []; const site = { ...(c.site || {}) };
+  if (FRASES_ANTIGAS.includes(site.frase)) { site.frase = FRASE_SITE; mudancas.push('frase do topo do site'); }
+  if (!(+site.notaGoogle > 0) && !(+site.avaliacoesGoogle > 0) && site.perfilGoogle === PERFIL_GOOGLE) { Object.assign(site, NOTA_CONFERIDA); mudancas.push('nota do Google no site'); }
+  return { config: { ...c, site, correcoes: { ...(c.correcoes || {}), [MARCA_SITE]: new Date().toISOString() } }, mudancas };
+}
+
+async function aplicarUma(store, marca, corrigir, quem, acao, log) {
+  if (store.config()?.correcoes?.[marca]) return;
   let n = 0;
   await store.gravar('config', 'clinica', (atual) => {
-    if (atual?.correcoes?.[MARCA_CATALOGO]) return atual;
-    const r = corrigirCatalogo(atual || {});
+    if (atual?.correcoes?.[marca]) return atual;
+    const r = corrigir(atual || {});
     n = r.mudancas.length;
     return r.config;
-  }, { usuario: { id: null, nome: 'Sistema (correção do catálogo 09/12)' }, acao: 'padronizou nomes e corrigiu preços do catálogo' });
-  log.log?.(`Correção do catálogo ${MARCA_CATALOGO}: ${n} mudanças.`);
+  }, { usuario: { id: null, nome: quem }, acao });
+  log.log?.(`Correção ${marca}: ${n} mudanças.`);
+}
+
+export async function aplicarCorrecoes(store, log = console) {
+  if (!(store.config()?.pacotesModelo || []).length) return;
+  await aplicarUma(store, MARCA_CATALOGO, corrigirCatalogo, 'Sistema (correção do catálogo 09/12)', 'padronizou nomes e corrigiu preços do catálogo', log);
+  await aplicarUma(store, MARCA_SITE, corrigirSite, 'Sistema (site, 28/12)', 'atualizou a frase e a nota do Google no site', log);
 }
