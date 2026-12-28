@@ -5,6 +5,7 @@
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const BRL = (n) => (Number(n) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const nSessoes = (n) => `${n} ${n === 1 ? "sessão" : "sessões"}`;
   // Nos textos de economia e comparação, valor redondo vai sem os centavos ("R$ 300").
   const BRLc = (n) => (Number.isInteger(Number(n)) ? `R$ ${Number(n).toLocaleString("pt-BR")}` : BRL(n));
   const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
@@ -195,7 +196,7 @@
   function linhas(f = forma) {
     return carrinho.map((x) => {
       if (x.tipo === "combo") { const cb = comboPorId(x.id); return cb && { ...x, nome: cb.nome, desc: `Pacote promocional · ${cb.pacotes.map((p) => nomeCurto(p.nome)).join(" + ")}`, valor: f === "parcelado" ? cb.precoPrazo : cb.precoVista, areas: cb.pacotes.flatMap((p) => pacotePorId(p.id)?.areas || []) }; }
-      if (x.tipo === "pacote") { const p = pacotePorId(x.id); return p && { ...x, nome: p.nome, desc: `${p.sessoes} sessões · ${p.areas.map(nomeArea).join(", ")}`, valor: f === "parcelado" ? p.precoPrazo : p.precoVista, areas: p.areas, sessoes: p.sessoes }; }
+      if (x.tipo === "pacote") { const p = pacotePorId(x.id); return p && { ...x, nome: p.nome, desc: `${nSessoes(p.sessoes)} · ${p.areas.map(nomeArea).join(", ")}`, valor: f === "parcelado" ? p.precoPrazo : p.precoVista, areas: p.areas, sessoes: p.sessoes }; }
       const a = areaPorId(x.id); return a && { ...x, nome: a.nome, desc: `Sessão avulsa · cerca de ${a.duracao} min`, valor: a.preco, areas: [a.id] };
     }).filter(Boolean);
   }
@@ -225,12 +226,12 @@
     if (!menor) return "";
     const porSessao = p.precoVista / p.sessoes; const porSessaoMenor = menor.precoVista / menor.sessoes;
     if (porSessaoMenor - porSessao < 1) return ""; // diferença de centavos não ajuda ninguém a decidir
-    const leva = p.sessoes === menor.sessoes * 2 ? "o dobro" : `${p.sessoes - menor.sessoes} sessões a mais`;
+    const leva = p.sessoes === menor.sessoes * 2 ? "o dobro" : `${nSessoes(p.sessoes - menor.sessoes)} a mais`;
     return `Por ${BRLc(p.precoVista - menor.precoVista)} a mais que o de ${menor.sessoes} sessões, você leva ${leva}: ${BRL(porSessao)} a sessão em vez de ${BRL(porSessaoMenor)}.`;
   }
   const NATAL_ATE = "2026-12-25";
-  // O mesmo texto de reembolso nos pacotes, no carrinho e nos dados: uma regra só, dita de um jeito só.
-  const GARANTIA = "Se na avaliação a profissional ver que o laser não é indicado para você, você escolhe entre o reembolso integral ou crédito. E você tem 7 dias para desistir da compra, sem precisar explicar.";
+  // O mesmo texto de reembolso nos pacotes e no carrinho: uma regra só, dita de um jeito só.
+  const GARANTIA = "Se na avaliação a profissional vir que o laser não é indicado para você, você escolhe entre o reembolso integral ou crédito. E você tem 7 dias para desistir da compra, sem precisar explicar.";
   const hojeYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const duracao = () => { const ids = new Set(linhas().flatMap((x) => x.areas)); return Math.max(15, [...ids].reduce((t, id) => t + (areaPorId(id)?.duracao || 15), 0)); };
   const online = () => C.agendamentoOnline === true;
@@ -952,7 +953,7 @@
       <div class="form">
         <h3>Marcar nova sessão</h3>
         ${s.pacotes.length ? s.pacotes.map((p) => `<button type="button" class="pacote-cli" data-pac="${esc(p.id)}" aria-pressed="${s.escolhido === p.id}" ${p.disponiveis > 0 && !p.vencido ? "" : "disabled"}>
-            <div><b>${esc(p.nome)}</b><small>${esc(p.areas.join(", "))}</small>${p.vitalicio ? `<small>Vitalício · sessões ilimitadas · ${p.feitas} ${p.feitas === 1 ? "feita" : "feitas"}${p.disponiveis > 0 ? "" : " · próxima já marcada"}</small>` : `<small>${p.feitas} de ${p.total} sessões feitas${p.vencido ? " · validade terminou" : p.disponiveis > 0 ? ` · ${p.disponiveis} para marcar` : " · todas já marcadas"}</small><div class="barra"><i style="width:${Math.round((p.feitas / Math.max(1, p.total)) * 100)}%"></i></div>`}</div></button>`).join("")
+            <div><b>${esc(p.nome)}</b><small>${esc(p.areas.join(", "))}</small>${p.vitalicio ? `<small>Vitalício · sessões ilimitadas · ${p.feitas} ${p.feitas === 1 ? "feita" : "feitas"}${p.disponiveis > 0 ? "" : " · próxima já marcada"}</small>` : `<small>${p.feitas} de ${p.total} ${p.total === 1 ? "sessão feita" : "sessões feitas"}${p.vencido ? " · validade terminou" : p.disponiveis > 0 ? ` · ${p.disponiveis} para marcar` : " · todas já marcadas"}</small><div class="barra"><i style="width:${Math.round((p.feitas / Math.max(1, p.total)) * 100)}%"></i></div>`}</div></button>`).join("")
           : `<div class="vazio">Você não tem pacote com sessões disponíveis. <a href="#pacotes">Ver pacotes</a></div>`}
         <div id="selCli"></div>
         <div id="eAg" class="msg erro" role="alert" hidden></div>
