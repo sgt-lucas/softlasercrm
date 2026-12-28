@@ -95,14 +95,20 @@ export default async function rotasPaginas(app, ctx) {
     const zap = zapNum ? `https://wa.me/55${zapNum}?text=${encodeURIComponent('Olá! Vim pelo site e quero agendar a minha avaliação gratuita.')}` : '';
     const maxParc = d.pacotes.some((p) => p.maxParcelas > 1) ? Math.max(...d.pacotes.map((p) => p.maxParcelas)) : 0;
     const menorPreco = d.avulsaAPartirDe || (d.areas.length ? Math.min(...d.areas.map((a) => a.preco)) : 0);
+    const zapDuvida = zapNum ? `https://wa.me/55${zapNum}?text=${encodeURIComponent('Olá! Vim pelo site e tenho uma dúvida.')}` : '';
+    const ig = String(c.instagram || '').replace(/^@/, ''); const g = d.google || {};
+    const nota = g.nota > 0 && g.avaliacoes > 0 ? `<b>${g.nota.toFixed(1).replace('.', ',')}</b> no Google, ${g.avaliacoes} ${g.avaliacoes === 1 ? 'avaliação' : 'avaliações'}` : 'Veja as avaliações no Google';
+    const normais = d.pacotes.some((p) => !p.promocional || p.tambemComum);
     return `<section class="hero"><div class="secao"><div class="hero-caixa">
       <div class="texto">
         <h1>Menos lâmina. Menos cera. <span>Mais tempo pra você.</span></h1>
         <p class="sub">${esc(d.frase)}</p>
         <div class="acoes">
-          <a class="btn primario" href="#${d.pacotes.length ? 'pacotes' : 'areas'}">Escolher minhas áreas</a>
+          <a class="btn primario" href="#${normais ? 'pacotes' : d.pacotes.length || (d.combos || []).length ? 'promocoes' : 'areas'}">Escolher minhas áreas</a>
           ${online ? '<a class="btn claro" href="#cliente">Já sou cliente: agendar</a>' : zap ? `<a class="btn claro" href="${esc(zap)}" target="_blank" rel="noopener">Agendar avaliação gratuita</a>` : ''}
         </div>
+        ${g.perfil ? `<a class="nota-google" href="${esc(g.perfil)}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"/></svg><span>${nota}</span></a>` : ''}
+        <p class="primeiro-passo">Não precisa decidir tudo agora. ${menorPreco ? `Experimente uma <a href="#areas">sessão avulsa a partir de ${BRL(menorPreco)}</a>, ou converse` : 'Converse'} com a gente${zapDuvida ? ` pelo <a href="${esc(zapDuvida)}" target="_blank" rel="noopener">WhatsApp</a>` : ''}${zapDuvida && ig ? ' ou' : ''}${ig ? ` pelo <a href="https://ig.me/m/${esc(ig)}" target="_blank" rel="noopener">direct do Instagram</a>` : ''}, como sempre.</p>
       </div>
       <div class="foto" role="img" aria-label="Pernas com a pele lisa e hidratada">
         ${maxParc > 1 ? `<div class="tag t2"><b>Pix ou cartão</b>em até ${maxParc}x no cartão</div>` : '<div class="tag t2"><b>Pix ou cartão</b>pagamento online seguro</div>'}

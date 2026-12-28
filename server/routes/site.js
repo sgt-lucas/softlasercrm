@@ -18,14 +18,19 @@ import { montarMissao } from './missoes.js';
 import { criarTrava, ERRO_GENERICO } from '../cupons.js';
 import { situacao as situacaoInad } from '../inadimplencia.js';
 import { valorValido, mostrarCodigo } from '../vales.js';
+import { trocasPrecoUnico, promocaoMaior, ehPromocional, vendasPorModelo, ordenarPacotes, ordenarAreas, criarVendidos, MINIMO_SELO } from '../vitrine.js';
+import { ROOT } from '../config.js';
+import fs from 'node:fs';
+import path from 'node:path';
 
 export const SITE_PADRAO = {
   ativo: true,
-  frase: 'Depilação a laser com tecnologia, conforto e acompanhamento profissional em cada sessão.',
+  frase: 'Depilação a laser em Sobradinho, com hora marcada e acompanhamento profissional em cada sessão.',
   sobre: '',
   whatsapp: '', telefone: '', email: '', instagram: '', endereco: '', mapa: '',
   razaoSocial: '', cnpj: '',
   areasOcultas: [], pacotesOcultos: [],
+  umPrecoPorPacote: false, // o mesmo pacote com preço comum e de promoção: ligado, o site mostra e cobra só o da promoção
   antecedenciaHoras: 12, diasAgenda: 30, reservaMinutos: 30, intervaloMinDias: 25, passoMinutos: 30,
   agendamentoOnline: false, // desligado: a cliente agenda pelo WhatsApp
   vlibras: true, // tradutor de Libras (VLibras, Governo Federal) no painel de acessibilidade; só carrega se a visitante pedir
@@ -34,6 +39,8 @@ export const SITE_PADRAO = {
   responsavelTecnico: '', // ex.: "Dra. Fulana de Tal, Biomédica, CRBM-DF 0000"
   encarregadoNome: '', encarregadoEmail: '', // encarregado de dados (LGPD, art. 41)
   creditoImagens: '', // origem/licença das fotos do site
+  aparelho: '', // nome do aparelho de laser (em branco = não aparece)
+  textoDor: '', // resposta de "Dói?" na página inicial, só com o texto aprovado pela responsável técnica (em branco = não aparece)
   // Cancelamento e reembolso (página /cancelamento e termos).
   remarcarHoras: 24, faltaContaSessao: true, validadeMeses: 24,
   multaCancelamentoPct: 0, // multa sobre o valor das sessões não feitas, ao cancelar depois dos 7 dias (0 = sem multa)
@@ -45,9 +52,20 @@ export const SITE_PADRAO = {
   bairro: '', cep: '', areasAtendidas: '',
   perfilGoogle: '', // link do Perfil da Empresa no Google (Maps)
   notaGoogle: 0, avaliacoesGoogle: 0, // nota e número de avaliações do Perfil no Google (a equipe atualiza; 0 = não mostra)
+  notaGoogleEm: '', // dia em que a equipe conferiu a nota; passados NOTA_GOOGLE_DIAS, o site deixa de mostrar o número
   googleVerificacao: '', bingVerificacao: '', // código da meta tag de verificação (Search Console / Bing)
   tituloGoogle: '', descricaoGoogle: '', // em branco = texto padrão com o bairro
 };
+
+// Nota do Google conferida há mais tempo que isso não aparece mais (fica só o link para as avaliações),
+// para o site nunca anunciar um número velho.
+export const NOTA_GOOGLE_DIAS = 90;
+export function notaGoogleValida(s, hoje) {
+  const nota = +s.notaGoogle; const n = Math.floor(+s.avaliacoesGoogle || 0);
+  if (!(nota > 0 && nota <= 5) || !(n > 0) || !DATA_OK.test(s.notaGoogleEm || '')) return null;
+  if (somarDias(s.notaGoogleEm, NOTA_GOOGLE_DIAS) < hoje) return null;
+  return { nota: Math.round(nota * 10) / 10, avaliacoes: n };
+}
 
 // Perfil do Instagram no site (rodapé, contato e dados para o Google). Aceita "@perfil", "perfil" ou o link
 // do perfil colado em Configurações > Site. Em branco ou inválido, usa o perfil oficial da clínica, para o
@@ -137,6 +155,12 @@ export default async function rotasSite(app, ctx) {
     return (store.config().pacotesModelo || []).filter((m) => !m.vitalicio && !conf().pacotesOcultos.includes(m.id) && +m.precoVista > 0 && (m.areas || []).length && m.areas.every((a) => ids.has(a)));
   };
   const area = (id) => (store.config().areas || []).find((a) => a.id === id);
+  // "Um preço só por pacote" (desligado = cada pacote com o preço da tabela, como sempre foi).
+  const trocasDePreco = () => (conf().umPrecoPorPacote === true ? trocasPrecoUnico(pacotesVisiveis()) : new Map());
+  const vendidos = criarVendidos(db);
+  // Foto da sala ou da equipe: aparece no site quando o arquivo existir (só com termo de imagem assinado).
+  const FOTO_CLINICA = '/marca/clinica.webp';
+  const fotoClinica = fs.existsSync(path.join(ROOT, 'public', FOTO_CLINICA)) ? FOTO_CLINICA : '';
   const listar = async (col) => (await store.listar(col)).map((r) => ({ id: r.id, ...r.data }));
   // Só os documentos com campo = valor (a agenda tem centenas de milhares de sessões: nunca ler tudo).
   const listarPor = async (col, campo, valor) => (await store.listarPor(col, campo, valor)).map((r) => ({ id: r.id, ...r.data }));
@@ -183,7 +207,7 @@ export default async function rotasSite(app, ctx) {
   // (cada pacote vira um pacote da cliente no CRM). Depois entra o desconto progressivo.
   async function montarCarrinho(itens, forma) {
     if (!Array.isArray(itens) || !itens.length || itens.length > 20) return { erro: 'Escolha pelo menos uma área ou pacote.' };
-    const out = []; const areasSessao = new Set(); let maxParcelas = 1;
+    const out = []; const areasSessao = new Set(); let maxParcelas = 1; const trocas = trocasDePreco();
     const combos = itens.some((x) => x?.tipo === 'combo') ? await ctx.promocoes.combosVigentes() : [];
     for (const it of itens) {
       const id = String(it?.id || '');
@@ -203,7 +227,7 @@ export default async function rotasSite(app, ctx) {
         });
         maxParcelas = Math.max(maxParcelas, Math.min(24, +cb.maxParcelas || 1));
       } else if (it?.tipo === 'pacote') {
-        const m = pacotesVisiveis().find((x) => x.id === id);
+        const m = trocas.get(id) || pacotesVisiveis().find((x) => x.id === id);
         if (!m) return { erro: 'Um dos pacotes não está mais à venda. Atualize a página.' };
         const vista = +m.precoVista; const prazo = +m.precoPrazo || vista;
         out.push({ tipo: 'pacote', modeloId: m.id, nome: m.nome, areas: [...m.areas], sessoes: +m.sessoes || 1, valor: arred(forma === 'parcelado' ? prazo : vista), valorVista: vista, valorPrazo: prazo });
@@ -235,6 +259,13 @@ export default async function rotasSite(app, ctx) {
   async function dadosPublicos() {
     const c = store.config(); const s = conf();
     const H = horariosClinica(c);
+    // Vitrine: mais vendidos primeiro (o site recebe a ordem, não os números).
+    const trocas = trocasDePreco(); const visiveis = pacotesVisiveis(); const v = await vendidos();
+    const vendas = vendasPorModelo(visiveis, v.pacotes); const vendasArea = new Map(v.areas.map((x) => [x.area, +x.q]));
+    for (const [id, p] of trocas) vendas.set(p.id, (vendas.get(p.id) || 0) + (vendas.get(id) || 0));
+    const comuns = new Set([...trocas.values()].map((p) => p.id));
+    const unico = s.umPrecoPorPacote === true;
+    const nota = notaGoogleValida(s, agoraLocal().data);
     return {
       ativo: s.ativo !== false,
       clinica: c.nome || 'Soft Laser',
@@ -249,11 +280,16 @@ export default async function rotasSite(app, ctx) {
       },
       medicao: { metaPixelId: /^\d{5,20}$/.test(String(s.metaPixelId || '').trim()) ? String(s.metaPixelId).trim() : '', googleAnalyticsId: /^G-[A-Z0-9]{4,15}$/i.test(String(s.googleAnalyticsId || '').trim()) ? String(s.googleAnalyticsId).trim().toUpperCase() : '', gtmId: /^GTM-[A-Z0-9]{4,12}$/i.test(String(s.gtmId || '').trim()) ? String(s.gtmId).trim().toUpperCase() : '' },
       horarios: [1, 2, 3, 4, 5, 6, 0].map((i) => ({ dia: i, aberto: !!H[i].aberto, ini: H[i].ini, fim: H[i].fim })),
-      areas: areasVisiveis().map((a) => ({ id: a.id, nome: a.nome, preco: +a.preco, duracao: +a.duracao || 15 })),
-      pacotes: pacotesVisiveis().map((m) => {
+      areas: ordenarAreas(areasVisiveis(), vendasArea).map((a) => ({ id: a.id, nome: a.nome, preco: +a.preco, duracao: +a.duracao || 15 })),
+      // vendido = já dá para dizer "mais escolhido"; tambemComum = a promoção aparece também na lista de pacotes;
+      // maior = promoção pelo mesmo preço com mais áreas.
+      pacotes: ordenarPacotes(visiveis.filter((m) => !trocas.has(m.id)), vendas).map((m) => {
         const avulso = m.areas.reduce((t, id) => t + (+area(id)?.preco || 0), 0) * (+m.sessoes || 1);
-        return { id: m.id, nome: m.nome, areas: m.areas, sessoes: +m.sessoes || 1, precoVista: +m.precoVista, precoPrazo: +m.precoPrazo || +m.precoVista, maxParcelas: +m.maxParcelas || 1, promocional: !!m.promocional || /promocional/i.test(String(m.nome || '')), maisEscolhido: !!m.maisEscolhido, economia: avulso > +m.precoVista ? arred(avulso - m.precoVista) : 0 };
+        return { id: m.id, nome: m.nome, areas: m.areas, sessoes: +m.sessoes || 1, precoVista: +m.precoVista, precoPrazo: +m.precoPrazo || +m.precoVista, maxParcelas: +m.maxParcelas || 1, promocional: ehPromocional(m), maisEscolhido: !!m.maisEscolhido, economia: avulso > +m.precoVista ? arred(avulso - m.precoVista) : 0,
+          ...((vendas.get(m.id) || 0) >= MINIMO_SELO ? { vendido: true } : {}), ...(comuns.has(m.id) ? { tambemComum: true } : {}), ...(unico && promocaoMaior(m, visiveis) ? { maior: promocaoMaior(m, visiveis) } : {}) };
       }),
+      // Carrinho salvo com o pacote que saiu da lista passa para o da promoção.
+      trocas: Object.fromEntries([...trocas].map(([id, p]) => [id, p.id])),
       // Pacotes promocionais (combos) em vigor, com os pacotes da tabela que estão à venda.
       combos: (await ctx.promocoes.combosVigentes()).filter((cb) => cb.itens.length && cb.itens.every((id) => pacotesVisiveis().some((m) => m.id === id))).map((cb) => {
         const partes = cb.itens.map((id) => pacotesVisiveis().find((m) => m.id === id));
@@ -276,7 +312,9 @@ export default async function rotasSite(app, ctx) {
       diasAgenda: +s.diasAgenda || 30,
       reservaMinutos: +s.reservaMinutos || 30,
       intervaloMin: +s.intervaloMinDias || 0,
-      google: { nota: +s.notaGoogle > 0 && +s.notaGoogle <= 5 ? Math.round(+s.notaGoogle * 10) / 10 : 0, avaliacoes: Math.max(0, Math.floor(+s.avaliacoesGoogle || 0)), bairro: bairroDoSite(s), perfil: /^https:\/\//.test(s.perfilGoogle || '') ? s.perfilGoogle : '', avaliar: /^https:\/\//.test(c.google?.link || '') ? c.google.link : '' },
+      // Quem cuida de você: só o que a clínica preencher aparece.
+      clinicaReal: { foto: fotoClinica, aparelho: texto(s.aparelho, 80), textoDor: String(s.textoDor || '').trim().slice(0, 800) },
+      google: { nota: nota?.nota || 0, avaliacoes: nota?.avaliacoes || 0, bairro: bairroDoSite(s), perfil: /^https:\/\//.test(s.perfilGoogle || '') ? s.perfilGoogle : '', avaliar: /^https:\/\//.test(c.google?.link || '') ? c.google.link : '' },
     };
   }
 

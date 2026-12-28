@@ -5,6 +5,8 @@
   const $ = (s, el = document) => el.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const BRL = (n) => (Number(n) || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  // Nos textos de economia e comparação, valor redondo vai sem os centavos ("R$ 300").
+  const BRLc = (n) => (Number.isInteger(Number(n)) ? `R$ ${Number(n).toLocaleString("pt-BR")}` : BRL(n));
   const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
   const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
   const fmtData = (ymd) => { const [a, m, d] = ymd.split("-").map(Number); const dt = new Date(a, m - 1, d); return `${DIAS[dt.getDay()].toLowerCase()}, ${d} de ${MESES[m - 1]}`; };
@@ -145,7 +147,12 @@
     return j;
   }
   let avisoT;
-  function aviso(t) { const el = $("#aviso"); el.textContent = t; el.hidden = false; clearInterval(avisoT); avisoT = setTimeout(() => { el.hidden = true; }, 3200); }
+  // Aviso no pé da tela. Com `verCarrinho`, traz o atalho e fica mais tempo, para dar tempo de tocar.
+  function aviso(t, verCarrinho) {
+    const el = $("#aviso"); el.innerHTML = `<span>${esc(t)}</span>${verCarrinho ? `<button type="button" data-ver-carrinho>Ver carrinho</button>` : ""}`;
+    el.classList.toggle("com-acao", !!verCarrinho); el.hidden = false; clearTimeout(avisoT); avisoT = setTimeout(fecharAviso, verCarrinho ? 6000 : 3200);
+  }
+  const fecharAviso = () => { clearTimeout(avisoT); $("#aviso").hidden = true; };
 
   // ---------- Estado ----------
   let C = null; // catálogo
@@ -181,7 +188,7 @@
 
   const areaPorId = (id) => C.areas.find((a) => a.id === id);
   const nomeArea = (id) => areaPorId(id)?.nome || "";
-  const pacotePorId = (id) => C.pacotes.find((p) => p.id === id);
+  const pacotePorId = (id) => { const i = C.trocas?.[id] || id; return C.pacotes.find((p) => p.id === i); };
   const noCarrinho = (tipo, id) => carrinho.some((x) => x.tipo === tipo && x.id === id);
   const comboPorId = (id) => (C.combos || []).find((p) => p.id === id);
   const temPacote = () => carrinho.some((x) => x.tipo === "pacote" || x.tipo === "combo");
@@ -217,24 +224,48 @@
     const menor = lista.filter((o) => o.id !== p.id && chave(o) === chave(p) && o.sessoes > 1 && o.sessoes < p.sessoes && o.precoVista < p.precoVista).sort((a, b) => b.sessoes - a.sessoes)[0];
     if (!menor) return "";
     const porSessao = p.precoVista / p.sessoes; const porSessaoMenor = menor.precoVista / menor.sessoes;
-    if (!(porSessao < porSessaoMenor)) return "";
+    if (porSessaoMenor - porSessao < 1) return ""; // diferença de centavos não ajuda ninguém a decidir
     const leva = p.sessoes === menor.sessoes * 2 ? "o dobro" : `${p.sessoes - menor.sessoes} sessões a mais`;
-    return `Por ${BRL(p.precoVista - menor.precoVista)} a mais que o de ${menor.sessoes} sessões, você leva ${leva}. Cada sessão sai ${BRL(porSessao)} em vez de ${BRL(porSessaoMenor)}.`;
+    return `Por ${BRLc(p.precoVista - menor.precoVista)} a mais que o de ${menor.sessoes} sessões, você leva ${leva}: ${BRL(porSessao)} a sessão em vez de ${BRL(porSessaoMenor)}.`;
   }
   const NATAL_ATE = "2026-12-25";
+  // O mesmo texto de reembolso nos pacotes, no carrinho e nos dados: uma regra só, dita de um jeito só.
+  const GARANTIA = "Se na avaliação a profissional ver que o laser não é indicado para você, você escolhe entre o reembolso integral ou crédito. E você tem 7 dias para desistir da compra, sem precisar explicar.";
   const hojeYmd = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const duracao = () => { const ids = new Set(linhas().flatMap((x) => x.areas)); return Math.max(15, [...ids].reduce((t, id) => t + (areaPorId(id)?.duracao || 15), 0)); };
   const online = () => C.agendamentoOnline === true;
   const MSG_AGENDAR = "Olá! Vim pelo site e gostaria de agendar uma sessão.";
   const zapLink = (txt) => (C.contato.whatsapp ? `https://wa.me/55${soDig(C.contato.whatsapp).replace(/^55(?=\d{10,11}$)/, "")}${txt ? `?text=${encodeURIComponent(txt)}` : ""}` : "");
 
+  // Mesma área em dois itens do carrinho (ex.: o pacote e a promoção dele): a compra continua livre, mas a pessoa é avisada.
+  // Pacote de homem e de mulher são para pessoas diferentes, então não contam como repetidos.
+  const generoNome = (n) => (/femin/i.test(n) ? "f" : /mascul/i.test(n) ? "m" : "");
+  function repetidos(ls = linhas()) {
+    const out = [];
+    ls.forEach((a, i) => ls.slice(i + 1).forEach((b) => {
+      const ga = generoNome(a.nome), gb = generoNome(b.nome); if (ga && gb && ga !== gb) return;
+      const areas = a.areas.filter((x) => b.areas.includes(x)); if (!areas.length) return;
+      const igual = a.tipo === "pacote" && b.tipo === "pacote" && a.sessoes === b.sessoes && areas.length === a.areas.length && areas.length === b.areas.length;
+      out.push({ a, b, areas, igual });
+    }));
+    return out;
+  }
+  const juntar = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} e ${l[l.length - 1]}`);
+  function avisoRepetidos(ls) {
+    return repetidos(ls).map(({ a, b, areas, igual }) => {
+      if (!igual) return `<div class="msg alerta repetido"><b>${esc(juntar(areas.map((x) => nomeCurto(nomeArea(x)))))}</b> ${areas.length > 1 ? "estão" : "está"} em dois itens: ${esc(nomeCurto(a.nome))} e ${esc(nomeCurto(b.nome))}. Se foi sem querer, remova um deles.</div>`;
+      const [barato, caro] = a.valor <= b.valor ? [a, b] : [b, a];
+      return `<div class="msg alerta repetido"><b>Este pacote entrou duas vezes:</b> ${esc(nomeCurto(a.nome))}, ${a.sessoes} ${a.sessoes === 1 ? "sessão" : "sessões"}, por ${BRL(barato.valor)} e por ${BRL(caro.valor)}. <button type="button" class="link" data-rm="${esc(caro.tipo)}" data-id="${esc(caro.id)}">Ficar só com o de ${BRL(barato.valor)}</button></div>`;
+    }).join("");
+  }
+
   function alternar(tipo, id) {
     if (noCarrinho(tipo, id)) { carrinho = carrinho.filter((x) => !(x.tipo === tipo && x.id === id)); passoVivo("rm", `${tipo}:${id}`); }
-    else { carrinho.push({ tipo, id }); passoVivo("add", `${tipo}:${id}`); aviso("Adicionado ao carrinho"); medir("AddToCart", { currency: "BRL" }); }
+    else { carrinho.push({ tipo, id }); passoVivo("add", `${tipo}:${id}`); const rep = $("#gaveta").hidden && repetidos().some((r) => r.b.tipo === tipo && r.b.id === id); aviso(rep ? "Adicionado. Esta área já estava no carrinho." : "Adicionado ao carrinho", true); medir("AddToCart", { currency: "BRL" }); }
     if (!temPacote()) forma = "vista";
     if (cupom) { const c = cupom.codigo; conferirCupom(carrinho.length ? c : "").then(() => (!cupom && c === cupomGuardado()?.codigo ? aplicarGuardado() : null)).then(() => { if (!$("#gaveta").hidden) desenharGaveta(); }); }
     else if (!$("#gaveta").hidden) aplicarGuardado().then(() => { if (!$("#gaveta").hidden) desenharGaveta(); });
-    guardar(); atualizarCarrinho(); marcarBotoes(); window.desenharManequim?.();
+    guardar(); atualizarCarrinho(); marcarBotoes(); window.desenharManequim?.(); // o cartão tocado fica onde está
   }
   function marcarBotoes() {
     document.querySelectorAll("[data-add]").forEach((b) => {
@@ -244,8 +275,45 @@
       else if (b.classList.contains("mais")) b.innerHTML = ok ? ICONE_OK : ICONE_MAIS;
       else b.innerHTML = ok ? `${ICONE_OK.replace("<svg", '<svg width="18" height="18"')} No carrinho` : "Adicionar";
       b.setAttribute("aria-pressed", ok ? "true" : "false");
+      b.closest(".cartao, .area")?.classList.toggle("escolhido", ok);
       if (b.dataset.rotulo) b.setAttribute("aria-label", ok ? `${b.dataset.rotulo}: no carrinho (clique para remover)` : `Adicionar ${b.dataset.rotulo} ao carrinho`);
     });
+  }
+
+  // Nota do Google, com o link para conferir. O servidor só manda o número se ele foi conferido há pouco tempo;
+  // sem número, fica o convite para ver as avaliações. O HTML precisa ser igual ao de server/paginas.js.
+  const ESTRELA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.4l-5.8 3.1 1.1-6.5L2.6 9.4l6.5-.9z"/></svg>';
+  function notaGoogle() {
+    const g = C.google || {}; if (!g.perfil) return "";
+    const t = g.nota > 0 && g.avaliacoes > 0 ? `<b>${g.nota.toFixed(1).replace(".", ",")}</b> no Google, ${g.avaliacoes} ${g.avaliacoes === 1 ? "avaliação" : "avaliações"}` : "Veja as avaliações no Google";
+    return `<a class="nota-google" href="${esc(g.perfil)}" target="_blank" rel="noopener">${ESTRELA}<span>${t}</span></a>`;
+  }
+  // Quem cuida de você: foto real, responsável técnica e aparelho. Só aparece o que a clínica preencheu.
+  function quemCuida() {
+    const r = C.clinicaReal || {}; const rt = C.legal.responsavelTecnico; if (!r.foto && !rt && !r.aparelho) return "";
+    return `<section class="bloco" id="quem-cuida"><div class="secao"><div class="quem-cuida${r.foto ? "" : " sem-foto"}">
+      ${r.foto ? `<img src="${esc(r.foto)}" alt="Foto da ${esc(C.clinica)}" loading="lazy" width="800" height="600">` : ""}
+      <div><h2>Quem cuida de você</h2><dl>${rt ? `<div><dt>Responsável técnica</dt><dd>${esc(rt)}</dd></div>` : ""}${r.aparelho ? `<div><dt>Aparelho de laser</dt><dd>${esc(r.aparelho)}</dd></div>` : ""}</dl></div>
+    </div></div></section>`;
+  }
+  // Busca que entende o jeito de falar: sem acento, sem plural e com o nome popular da área.
+  const norm = (s) => window.slManequim.norm(s);
+  const SINONIMOS = [
+    [/^(barriga|umbigo|abdome|abdominal|tanquinho)$/, ["abdomen", "linha alba"]], [/^(buco|bigode)$/, ["buco", "bigode"]], [/^(sovaco|suvaco|axila|braco baixo)$/, ["axila"]],
+    [/^(bunda|bumbum|nadega|gluteo)$/, ["gluteo", "bumbum"]], [/^(anus|anal|cofrinho|perianal)$/, ["perianal"]], [/^(queixo|mento)$/, ["mento"]],
+    [/^(peito|peitoral|torax)$/, ["torax", "seios"]], [/^(seio|mama|sutia)$/, ["seios"]], [/^(canela|panturrilha|batata)$/, ["meia perna", "pernas inteiras"]],
+    [/^(intima|intimo|pubis|biquini|virilha|pepeca|vagina)$/, ["virilha", "grandes labios", "penis"]], [/^(saco|escroto|testiculo)$/, ["testiculo"]],
+    [/^(cara|face|rosto)$/, ["rosto", "face", "buco", "mento", "bigode"]], [/^(sobrancelha|testa|glabela)$/, ["glabela", "testa"]], [/^(pe|dedo do pe)$/, ["pes e dedos"]], [/^mao$/, ["maos e dedos"]],
+    [/^sess(ao|oe)$/, ["sess"]], [/^(homem|masculina|homens)$/, ["masculino"]], [/^(mulher|feminina|mulheres)$/, ["feminino"]], [/^(completo|full|inteiro)$/, ["todo", "inteir", "completa"]],
+  ];
+  const VAZIAS = new Set(["de", "da", "do", "das", "dos", "e", "a", "o", "as", "os", "em", "no", "na", "com", "para", "pra", "pacote", "pacotes", "area", "laser", "depilacao", "parte"]);
+  function combina(q) {
+    const grupos = norm(q).split(/[^a-z0-9]+/).filter((w) => w && !VAZIAS.has(w)).map((w) => {
+      const um = w.length > 2 ? w.replace(/s$/, "") : w;
+      return SINONIMOS.find(([r]) => r.test(w) || r.test(um))?.[1] || [um];
+    });
+    const tem = (nome) => (g) => g.some((t) => nome.includes(t));
+    return { todas: (nome) => grupos.every(tem(nome)), alguma: (nome) => grupos.some((g) => g[0].length > 2 && tem(nome)(g)) };
   }
 
   // ---------- Página inicial ----------
@@ -254,7 +322,7 @@
     const menorPreco = C.avulsaAPartirDe || (C.areas.length ? Math.min(...C.areas.map((a) => a.preco)) : 0);
     const hoje = new Date().getDay();
     const maxParc = C.pacotes.some((p) => p.maxParcelas > 1) ? Math.max(...C.pacotes.map((p) => p.maxParcelas)) : 0;
-    const genero = (n) => (/femin/i.test(n) ? "f" : /mascul/i.test(n) ? "m" : "");
+    const genero = generoNome;
     // As áreas avulsas não trazem gênero no nome: só ficam de fora da aba oposta as que são só de um gênero pela anatomia.
     const generoArea = (nome) => { const n = window.slManequim.norm(nome); return /seios|areola|grandes labios|^buco|feminin/.test(n) ? "f" : /testiculos|penis|barba|bigode|cavanhaque|costeletas|torax|masculin/.test(n) ? "m" : ""; };
     const temGenero = C.pacotes.some((p) => genero(p.nome) === "f") && C.pacotes.some((p) => genero(p.nome) === "m");
@@ -263,23 +331,28 @@
     // total a prazo ÷ número de parcelas); o à vista e o total a prazo ficam sempre legíveis logo abaixo (CDC).
     const porSessao = (p) => p.sessoes > 1 && p.maxParcelas > 1 && p.maxParcelas < PARC_CHEIO && !(p.precoPrazo > p.precoVista);
     const blocoPreco = (p) => p.maxParcelas > 1
-      ? `<div><div class="preco"><span class="nx">${p.maxParcelas}x</span> ${BRL(p.precoPrazo / p.maxParcelas)}</div>
-          <div class="parcela">${porSessao(p) ? `${p.sessoes} sessões por ${BRL(p.precoPrazo / p.sessoes)} cada, sem juros no cartão` : p.precoPrazo > p.precoVista ? `Total ${BRL(p.precoPrazo)} no cartão` : "Sem juros no cartão"}<br>ou <b>${BRL(p.precoVista)} à vista</b></div></div>`
-      : `<div><div class="preco">${BRL(p.precoVista)} <small>à vista</small></div></div>`;
-    const cartaoPac = (p, promo) => `
-        <article class="cartao" data-nome="${esc(p.nome.toLowerCase())}" data-gen="${genero(p.nome)}">
-          ${p.maisEscolhido ? `<span class="selo">Mais escolhido</span>` : ""}
-          <h3>${esc(promo ? semPromo(nomeCurto(p.nome)) : nomeCurto(p.nome))}</h3>
-          <div class="info">${p.sessoes} ${p.sessoes === 1 ? "sessão" : "sessões"}${genero(p.nome) === "m" ? " · masculino" : ""}</div>
-          ${p.economia > 0 ? `<div class="etiquetas"><span class="etq economia">Economia de ${BRL(p.economia)}</span></div>` : ""}
-          ${(() => { const t = comparacao(p, C.pacotes.filter((o) => !!o.promocional === !!p.promocional)); return t ? `<p class="comparar">${esc(t)}</p>` : ""; })()}
-          <div class="rod">${blocoPreco(p)}
-          <button type="button" class="mais quero" data-add="pacote" data-id="${esc(p.id)}" data-rotulo="${esc(p.nome)}"></button></div>
+      ? `<div class="bloco-preco"><div class="preco"><span class="nx">${p.maxParcelas}x</span> ${BRL(p.precoPrazo / p.maxParcelas)}</div>
+          <div class="parcela">${porSessao(p) ? `${p.sessoes} sessões por ${BRL(p.precoPrazo / p.sessoes)} cada<br>Sem juros no cartão` : p.precoPrazo > p.precoVista ? `Total ${BRL(p.precoPrazo)} no cartão` : "Sem juros no cartão"}<br>ou <b>${BRL(p.precoVista)} à vista</b></div></div>`
+      : `<div class="bloco-preco"><div class="preco">${BRL(p.precoVista)} <small>à vista</small></div></div>`;
+    // A economia diz sobre o quê: a conta do servidor é o preço da sessão avulsa de cada área × o número de sessões.
+    const etqEconomia = (v, base) => (v > 0 ? `<div class="etiquetas"><span class="etq economia">Economia de ${BRLc(v)}</span> <small class="base">${base}</small></div>` : "");
+    const baseEconomia = (p) => `sobre ${p.sessoes} ${p.sessoes === 1 ? "sessão avulsa" : "sessões avulsas"}${p.areas.length > 1 ? " de cada área" : ""}`;
+    const partesDoPacote = (areas) => [...new Set(areas.flatMap((id) => window.slManequim.partesDe(nomeArea(id))))].join(" ");
+    const cartaoPac = (p, lista, emBusca) => `
+        <article class="cartao pac" data-pac="${esc(p.id)}" data-nome="${esc(norm(p.nome))}" data-gen="${genero(p.nome)}" data-partes="${partesDoPacote(p.areas)}"${emBusca ? " data-so-busca" : ""}>
+          <div class="corpo">
+          <h3>${esc(p.promocional ? semPromo(nomeCurto(p.nome)) : nomeCurto(p.nome))}</h3>
+          <div class="info">${p.sessoes === 1 ? "Manutenção · 1 sessão" : `${p.sessoes} sessões`}${genero(p.nome) === "m" ? " · masculino" : ""}${p.promocional && (emBusca || p.tambemComum && lista === normais) ? " · em promoção" : ""}</div>
+          ${etqEconomia(p.economia, baseEconomia(p))}
+          ${(() => { const t = comparacao(p, lista); return t ? `<p class="comparar">${esc(t)}</p>` : ""; })()}
+          ${p.maior ? `<p class="comparar">Pelo mesmo preço, a promoção leva também ${esc(juntar(p.maior.areas.map((a) => nomeCurto(nomeArea(a)))))}. <button type="button" class="link" data-ver-promo="${esc(p.maior.id)}">Ver a promoção</button></p>` : ""}
+          </div>
+          ${blocoPreco(p)}
+          <button type="button" class="mais quero" data-add="pacote" data-id="${esc(p.id)}" data-rotulo="${esc(p.nome)}"></button>
         </article>`;
-    // O pacote com o selo "Mais escolhido" abre a lista; o resto mantém a ordem do sistema.
-    const primeiroOsEscolhidos = (l) => l.map((p, i) => [p, i]).sort((a, b) => (b[0].maisEscolhido - a[0].maisEscolhido) || (a[1] - b[1])).map((x) => x[0]);
-    const promoPac = primeiroOsEscolhidos(C.pacotes.filter((p) => p.promocional));
-    const normais = primeiroOsEscolhidos(C.pacotes.filter((p) => !p.promocional));
+    // A ordem já vem do servidor: mais vendidos primeiro, manutenção por último.
+    const promoPac = C.pacotes.filter((p) => p.promocional);
+    const normais = C.pacotes.filter((p) => !p.promocional || p.tambemComum);
     // "A partir de": a menor parcela entre os pacotes parcelados da seção (mesma conta dos cartões).
     const aPartirDe = normais.filter((p) => p.maxParcelas > 1).map((p) => ({ n: p.maxParcelas, v: p.precoPrazo / p.maxParcelas })).sort((a, b) => a.v - b.v)[0];
     const generoCombo = (cb) => { const g = new Set(cb.pacotes.map((p) => genero(p.nome))); return g.size === 1 ? [...g][0] : ""; };
@@ -296,6 +369,7 @@
           <a class="btn primario" href="#${normais.length ? "pacotes" : promoPac.length || (C.combos || []).length ? "promocoes" : "areas"}">Escolher minhas áreas</a>
           ${online() ? `<a class="btn claro" href="#cliente">Já sou cliente: agendar</a>` : c.whatsapp ? `<a class="btn claro" href="${esc(zapLink("Olá! Vim pelo site e quero agendar a minha avaliação gratuita."))}" target="_blank" rel="noopener">Agendar avaliação gratuita</a>` : ""}
         </div>
+        ${notaGoogle()}
         <p class="primeiro-passo">Não precisa decidir tudo agora. ${menorPreco ? `Experimente uma <a href="#areas">sessão avulsa a partir de ${BRL(menorPreco)}</a>, ou converse` : "Converse"} com a gente${c.whatsapp ? ` pelo <a href="${esc(zapLink("Olá! Vim pelo site e tenho uma dúvida."))}" target="_blank" rel="noopener">WhatsApp</a>` : ""}${c.whatsapp && ig ? " ou" : ""}${ig ? ` pelo <a href="https://ig.me/m/${esc(ig)}" target="_blank" rel="noopener">direct do Instagram</a>` : ""}, como sempre.</p>
       </div>
       <div class="foto" role="img" aria-label="Pernas com a pele lisa e hidratada">
@@ -304,25 +378,26 @@
       </div>
     </div></div></section>
 
-    ${C.google?.nota > 0 && C.google?.avaliacoes > 0 ? `<div class="secao"><div class="prova-google"><p><b>Nota ${esc(String(C.google.nota).replace(".", ","))} no Google</b>, com ${C.google.avaliacoes} ${C.google.avaliacoes === 1 ? "avaliação" : "avaliações"} de clientes de ${C.google.bairro ? esc(C.google.bairro) : "Brasília"} e região.</p>${C.google.perfil ? `<a class="btn claro pequeno" href="${esc(C.google.perfil)}" target="_blank" rel="noopener">Ver as avaliações no Google</a>` : ""}</div></div>` : ""}
-
     ${(C.combos || []).length || promoPac.length ? `<section class="bloco promo-bloco" id="promocoes"><div class="secao">
-      <div class="cabeca"><div><h2>Pacotes promocionais</h2><p>Preços especiais em pacotes e combinações de pacotes.</p></div>
+      <div class="cabeca"><div><h2>Pacotes promocionais</h2><p>${esc(GARANTIA)}</p></div>
         ${temGenero ? `<div class="chips" role="group" aria-label="Mostrar promoções para"><button type="button" data-gen="" aria-pressed="true">Todos</button><button type="button" data-gen="f" aria-pressed="false">Feminino</button><button type="button" data-gen="m" aria-pressed="false">Masculino</button></div>` : ""}</div>
-      <div class="areas-grade"><div>
+      <div class="areas-grade com-manequim"><div>
+      <div class="filtro-parte" data-filtro-parte hidden></div>
       <div class="grade" id="gradePromo">${(C.combos || []).map((cb) => `
-        <article class="cartao combo" data-nome="${esc(cb.nome.toLowerCase())}" data-gen="${generoCombo(cb)}">
+        <article class="cartao pac combo" data-nome="${esc(norm(`${cb.nome} ${cb.pacotes.map((p) => p.nome).join(" ")}`))}" data-gen="${generoCombo(cb)}" data-partes="${partesDoPacote(cb.pacotes.flatMap((p) => pacotePorId(p.id)?.areas || []))}">
+          <div class="corpo">
           ${cb.selo ? `<span class="selo">${esc(cb.selo)}</span>` : ""}
           <h3>${esc(cb.nome)}</h3>
           ${cb.descricao ? `<p class="info">${esc(cb.descricao)}</p>` : ""}
           <ul class="combo-itens">${cb.pacotes.map((p) => `<li>${esc(nomeCurto(p.nome))} <small>${p.sessoes} ${p.sessoes === 1 ? "sessão" : "sessões"}</small></li>`).join("")}</ul>
-          <div class="etiquetas">${cb.economia > 0 ? `<span class="etq economia">Economia de ${BRL(cb.economia)}</span>` : ""}${cb.fim ? `<span class="etq">Até ${esc(cb.fim.split("-").reverse().slice(0, 2).join("/"))}</span>` : ""}</div>
-          <div class="rod">${blocoPreco(cb)}
-          <button type="button" class="mais quero" data-add="combo" data-id="${esc(cb.id)}" data-rotulo="${esc(cb.nome)}"></button></div>
-        </article>`).join("")}${promoPac.map((p) => cartaoPac(p, true)).join("")}</div>
-      <div class="vazio" id="semPromo" hidden>Nenhuma promoção para esse filtro.</div>
+          ${etqEconomia(cb.economia, "sobre os pacotes separados")}${cb.fim ? `<div class="etiquetas"><span class="etq">Até ${esc(cb.fim.split("-").reverse().slice(0, 2).join("/"))}</span></div>` : ""}
+          </div>
+          ${blocoPreco(cb)}
+          <button type="button" class="mais quero" data-add="combo" data-id="${esc(cb.id)}" data-rotulo="${esc(cb.nome)}"></button>
+        </article>`).join("")}${promoPac.map((p) => cartaoPac(p, promoPac)).join("")}</div>
+      <div class="vazio" id="semPromo" hidden></div>
       <div class="mostrar-mais" id="maisPromo" hidden><button type="button" class="btn" data-txt="Ver todas as {n} promoções"></button></div>
-      </div><aside class="manequim" data-ctx="promo" hidden aria-label="Áreas escolhidas no corpo"></aside></div>
+      </div><aside class="manequim" data-ctx="promo" aria-label="Achar pacotes pelo desenho do corpo"></aside></div>
     </div></section>` : ""}
 
     ${C.vale && hojeYmd() <= NATAL_ATE ? `<div class="secao"><a class="atalho-natal" href="#presente"><b>Presente de Natal de última hora?</b> O vale-presente chega no seu e-mail na hora, pronto para imprimir ou mandar no WhatsApp.${C.vale.validadeMeses ? ` Vale por ${C.vale.validadeMeses} meses.` : ""} <span>Ver o vale-presente</span></a></div>` : ""}
@@ -331,27 +406,29 @@
       <div class="cabeca"><div><h2>Escolha seu pacote</h2><p>A gente prefere ser sincera: o laser funciona melhor em pelos escuros, e a maioria das clientes precisa de cerca de 10 sessões. Por isso a profissional avalia a sua pele antes da primeira sessão. Nos pacotes, cada sessão sai mais barata.</p>
           <p class="caminhos"><b>Não sabe por onde começar?</b> <a href="#areas">Quero experimentar: sessão avulsa</a> · <a href="#pacotes">Uma área: pacote de 10 sessões</a>${(C.combos || []).length || promoPac.length ? ` · <a href="#promocoes">Várias áreas: combos e corpo todo</a>` : ""}</p>${PG() ? `<p class="faixa-promo"><b>${esc(textoProg())}</b> nos pacotes. O desconto entra sozinho no carrinho.</p>` : ""}${aPartirDe ? `<p class="faixa-promo"><b>A partir de ${aPartirDe.n}x ${BRL(aPartirDe.v)}</b> no cartão. O total e o valor à vista aparecem em cada pacote.</p>` : ""}</div>
         ${temGenero ? `<div class="chips" role="group" aria-label="Mostrar áreas"><button type="button" data-gen="" aria-pressed="true">Todos</button><button type="button" data-gen="f" aria-pressed="false">Feminino</button><button type="button" data-gen="m" aria-pressed="false">Masculino</button></div>` : ""}</div>
-      ${normais.length > 12 ? `<div class="filtro"><input type="search" id="buscaPacote" placeholder="Buscar pacote (ex.: axilas, buço)" aria-label="Buscar pacote"></div>` : ""}
-      <div class="areas-grade"><div>
-      <div class="grade" id="gradePacotes">${normais.map((p) => cartaoPac(p, false)).join("")}</div>
-      <div class="vazio" id="semPacote" hidden>Nenhum pacote encontrado. Tente outro nome ou fale com a gente no WhatsApp.</div>
+      ${normais.length > 12 ? `<div class="filtro"><input type="search" id="buscaPacote" placeholder="Buscar pacote (ex.: axilas, buço)" aria-label="Buscar pacote" autocomplete="off" enterkeyhint="search"></div>` : ""}
+      <div class="areas-grade com-manequim"><div>
+      <div class="filtro-parte" data-filtro-parte hidden></div>
+      <div class="grade" id="gradePacotes">${normais.map((p) => cartaoPac(p, normais)).join("")}</div>
+      <div class="vazio" id="semPacote" hidden></div>
       <div class="mostrar-mais" id="maisPacotes" hidden><button type="button" class="btn" data-txt="Ver todos os {n} pacotes"></button></div>
-      </div><aside class="manequim" data-ctx="pacotes" hidden aria-label="Áreas escolhidas no corpo"></aside></div>
+      <p class="garantia-lista">${esc(GARANTIA)}</p>
+      </div><aside class="manequim" data-ctx="pacotes" aria-label="Achar pacotes pelo desenho do corpo"></aside></div>
     </div></section>` : ""}
 
     <section class="bloco" id="areas"><div class="secao">
       <div class="cabeca"><div><h2>Sessão avulsa por área</h2>${menorPreco ? `<p class="apartir">A partir de <b>${BRL(menorPreco)}</b> por sessão</p>` : ""}<p>Quer experimentar ou fazer só uma sessão? Escolha as áreas. Se marcar várias, elas são feitas no mesmo horário.</p></div>
         <div class="chips" role="group" aria-label="Áreas para"><button type="button" data-gen-area="f" aria-pressed="true">Feminino</button><button type="button" data-gen-area="m" aria-pressed="false">Masculino</button></div></div>
-      ${C.areas.length > 12 ? `<div class="filtro"><input type="search" id="buscaArea" placeholder="Buscar área (ex.: axilas)" aria-label="Buscar área"></div>` : ""}
-      <div class="areas-grade">
+      ${C.areas.length > 12 ? `<div class="filtro"><input type="search" id="buscaArea" placeholder="Buscar área (ex.: axilas)" aria-label="Buscar área" autocomplete="off" enterkeyhint="search"></div>` : ""}
+      <div class="areas-grade com-manequim">
         <div>
           <div class="lista-areas" id="listaAreas">${C.areas.map((a) => `
-            <div class="area" data-id="${esc(a.id)}" data-nome="${esc(a.nome.toLowerCase())}" data-gen="${generoArea(a.nome)}"><div><b>${esc(nomeCurto(a.nome))}</b><small>cerca de ${a.duracao} min</small></div><span class="valor">${BRL(a.preco)}</span>
+            <div class="area" data-id="${esc(a.id)}" data-nome="${esc(norm(a.nome))}" data-gen="${generoArea(a.nome)}"><div><b>${esc(nomeCurto(a.nome))}</b><small>cerca de ${a.duracao} min</small></div><span class="valor">${BRL(a.preco)}</span>
             <button type="button" class="mais" data-add="area" data-id="${esc(a.id)}" data-rotulo="${esc(a.nome)}, sessão avulsa"></button></div>`).join("") || `<div class="vazio">Em breve.</div>`}</div>
-          <div class="vazio" id="semArea" hidden>Nenhuma área encontrada. Tente outro nome ou fale com a gente no WhatsApp.</div>
+          <div class="vazio" id="semArea" hidden></div>
           <div class="mostrar-mais" id="maisAreas" hidden><button type="button" class="btn" data-txt="Ver todas as {n} áreas"></button></div>
         </div>
-        <aside class="manequim" data-ctx="areas" hidden aria-label="Áreas escolhidas no corpo"></aside>
+        <aside class="manequim" data-ctx="areas" aria-label="Escolher áreas pelo desenho do corpo"></aside>
       </div>
     </div></section>
 
@@ -372,6 +449,8 @@
       <div><h3>Agende pelo WhatsApp</h3><p>Fale com a nossa equipe e escolha o melhor dia e horário. Antes da primeira sessão a profissional avalia sua pele.</p></div>`}
     </div></div></section>
 
+    ${quemCuida()}
+
     ${online() ? `<section class="bloco" id="cliente"><div class="secao">
       <div class="cabeca"><div><h2>Já sou cliente</h2><p>Marque a próxima sessão do seu pacote. Entre com o CPF e a data de nascimento do seu cadastro.</p></div></div>
       <div id="areaCliente"></div>
@@ -383,6 +462,7 @@
     <section class="bloco alt" id="duvidas"><div class="secao">
       <div class="cabeca"><div><h2>Dúvidas frequentes</h2></div></div>
       <div class="duvidas">
+        ${C.clinicaReal?.textoDor ? `<details><summary>Dói?</summary><p>${esc(C.clinicaReal.textoDor)}</p></details>` : ""}
         <details><summary>A depilação a laser é definitiva?</summary><p>O laser reduz os pelos de forma progressiva e duradoura, mas o resultado varia de pessoa para pessoa. Pelos grisalhos respondem menos, e alterações hormonais podem fazer pelos novos crescerem. Por isso não prometemos eliminação de 100% dos pelos, e algumas pessoas precisam de sessões de manutenção.</p></details>
         <details><summary>Quem não pode fazer?</summary><p>A profissional avalia antes da primeira sessão. Em geral o procedimento é adiado ou não é indicado durante a gravidez, com pele bronzeada ou queimada de sol, com uso de isotretinoína (Roacutan) ou de remédios que deixam a pele sensível ao sol, e em algumas doenças de pele. Se houver contraindicação, você escolhe entre reembolso integral ou crédito.</p></details>
         <details><summary>Quantas sessões são necessárias?</summary><p>Depende da área, da cor e espessura dos pelos e do tipo de pele. Em geral são necessárias várias sessões para um bom resultado. Na primeira sessão a profissional avalia e orienta você.</p></details>
@@ -412,36 +492,73 @@
         </div>
       </div>
     </div></section>`;
-    // Pacotes e áreas: filtro por gênero (vale para as duas listas) e busca; sem busca, mostra os 12 primeiros e "Ver todos".
-    let genSel = temGenero ? "f" : ""; let areaGen = "f"; const abertas = new Set();
-    const filtrar = (grade, item, busca, mais, sem) => {
-      const g = $(grade); if (!g) return;
-      const q = ($(busca)?.value || "").trim().toLowerCase(); let n = 0;
-      g.querySelectorAll(item).forEach((el) => {
-        const gs = grade === "#listaAreas" ? areaGen : genSel; const ok = (!gs || !el.dataset.gen || el.dataset.gen === gs) && (!q || el.dataset.nome.includes(q));
-        if (ok) n++;
-        el.hidden = !(ok && (abertas.has(grade) || q || n <= 12 || escolhido(el)));
-      });
-      if ($(sem)) $(sem).hidden = n > 0;
-      if ($(mais)) { $(mais).hidden = abertas.has(grade) || !!q || n <= 12; const bt = $(mais).querySelector("button"); if (bt) bt.textContent = bt.dataset.txt.replace("{n}", n); }
-    };
-    const LISTAS = [["#gradePromo", ".cartao", "#buscaPromo", "#maisPromo", "#semPromo"], ["#gradePacotes", ".cartao", "#buscaPacote", "#maisPacotes", "#semPacote"], ["#listaAreas", ".area", "#buscaArea", "#maisAreas", "#semArea"]];
-    // O que está no carrinho sobe para o topo de cada lista (a ordem original dos demais é mantida).
+    // Pacotes e áreas: filtro por gênero (vale para as duas listas), por parte do corpo e busca; sem filtro, mostra os
+    // 12 primeiros e "Ver todos".
+    let genSel = temGenero ? "f" : ""; let areaGen = "f"; let parteSel = ""; const abertas = new Set();
+    const LISTAS = [
+      { grade: "#gradePromo", item: ".cartao", mais: "#maisPromo", sem: "#semPromo", oque: "promoção" },
+      { grade: "#gradePacotes", item: ".cartao", busca: "#buscaPacote", mais: "#maisPacotes", sem: "#semPacote", oque: "pacote" },
+      { grade: "#listaAreas", item: ".area", busca: "#buscaArea", mais: "#maisAreas", sem: "#semArea", oque: "área" },
+    ];
     const escolhido = (el) => { const b = el.querySelector("[data-add]"); return !!b && noCarrinho(b.dataset.add, b.dataset.id); };
-    const subirEscolhidos = () => LISTAS.forEach(([grade, item]) => {
+    // A busca de pacotes também acha as promoções. Os cartões delas entram na lista na primeira busca e só aparecem buscando.
+    const incluirPromocoes = (g) => {
+      if (g.dataset.comPromo) return; g.dataset.comPromo = "1";
+      g.insertAdjacentHTML("beforeend", promoPac.filter((p) => !p.tambemComum).map((p) => cartaoPac(p, promoPac, true)).join(""));
+      marcarBotoes();
+    };
+    const filtrar = ({ grade, item, busca, mais, sem, oque }) => {
       const g = $(grade); if (!g) return;
-      const els = [...g.querySelectorAll(`:scope > ${item}`)]; els.forEach((el, i) => { if (el.dataset.ordem === undefined) el.dataset.ordem = i; });
+      const q = ((busca && $(busca)?.value) || "").trim(); if (q && grade === "#gradePacotes") incluirPromocoes(g);
+      const ehArea = grade === "#listaAreas"; const gs = ehArea ? areaGen : genSel; const parte = ehArea ? "" : parteSel;
+      const els = [...g.querySelectorAll(`:scope > ${item}`)]; const { todas, alguma } = combina(q);
+      const base = (el) => (q || !("soBusca" in el.dataset)) && (!parte || (el.dataset.partes || "").split(" ").includes(parte));
+      const doGenero = (el) => !gs || !el.dataset.gen || el.dataset.gen === gs;
+      let bate = todas; let certos = els.filter((el) => base(el) && bate(el.dataset.nome));
+      if (q && !certos.length) { bate = alguma; certos = els.filter((el) => base(el) && bate(el.dataset.nome)); } // "virilha cavada" ainda acha virilha
+      const ver = new Set(certos.filter(doGenero)); let n = 0;
+      els.forEach((el) => { const ok = ver.has(el); if (ok) n++; el.hidden = !(ok && (abertas.has(grade) || q || parte || n <= 12 || escolhido(el))); });
+      const sm = $(sem);
+      if (sm) {
+        sm.hidden = n > 0;
+        if (!n) {
+          const outro = gs && certos.length ? (gs === "f" ? "m" : "f") : "";
+          const nomeG = { f: "feminino", m: "masculino" }; const alvo = q ? ` para “${esc(q)}”` : parte ? ` para ${esc(window.slManequim.nomeDaParte(parte).toLowerCase())}` : "";
+          const nenhum = oque === "pacote" ? "Nenhum pacote" : `Nenhuma ${oque}`;
+          sm.innerHTML = `${nenhum}${gs && outro ? ` ${gs === "f" ? (oque === "pacote" ? "feminino" : "feminina") : (oque === "pacote" ? "masculino" : "masculina")}` : ""}${alvo}. ${outro ? `<button type="button" class="link" data-trocar-gen="${outro}">Ver no ${nomeG[outro]}</button>` : `Tente outro nome${c.whatsapp ? ` ou <a href="${esc(zapLink(`Olá! Vim pelo site e procurei ${q ? `“${q}”` : "uma área"}, mas não achei. Vocês fazem?`))}" target="_blank" rel="noopener">pergunte para a gente no WhatsApp</a>` : " ou fale com a gente"}.`}`;
+        }
+      }
+      if ($(mais)) { $(mais).hidden = abertas.has(grade) || !!q || !!parte || n <= 12; const bt = $(mais).querySelector("button"); if (bt) bt.textContent = bt.dataset.txt.replace("{n}", n); }
+    };
+    // O que já está no carrinho sobe para o topo da lista ao abrir a página, ao filtrar e ao buscar. No toque, não:
+    // o cartão fica onde está (só ganha o contorno), para a tela não pular debaixo do dedo.
+    const subirEscolhidos = (so) => LISTAS.forEach(({ grade, item }) => {
+      const g = $(grade); if (!g || (so && so !== grade)) return;
+      const els = [...g.querySelectorAll(`:scope > ${item}`)]; els.forEach((el, i) => { if (el.dataset.ordem === undefined) el.dataset.ordem = "soBusca" in el.dataset ? i - 1000 : i; }); // na busca, as promoções vêm antes
       const ord = els.slice().sort((a, b) => (escolhido(b) - escolhido(a)) || (a.dataset.ordem - b.dataset.ordem));
       if (ord.some((el, i) => el !== els[i])) ord.forEach((el) => g.appendChild(el));
-      // Na lista de áreas e de pacotes os botões "Ver todos" ficam fora da grade, então appendChild não os desloca.
     });
-    const filtrarTudo = () => { subirEscolhidos(); LISTAS.forEach((l) => filtrar(...l)); desenharManequim(); };
+    // Um selo só na página: o pacote mais vendido do filtro escolhido. Sem vendas para comparar, vale o marcado no Catálogo.
+    const selar = () => {
+      document.querySelectorAll(".selo.mais-escolhido").forEach((x) => x.remove());
+      const lista = (promoPac.length ? promoPac : normais).filter((p) => !genSel || !genero(p.nome) || genero(p.nome) === genSel);
+      const p = lista.find((x) => x.vendido) || lista.find((x) => x.maisEscolhido); if (!p) return;
+      $(promoPac.length ? "#gradePromo" : "#gradePacotes")?.querySelector(`[data-pac="${CSS.escape(p.id)}"] .corpo`)?.insertAdjacentHTML("afterbegin", `<span class="selo mais-escolhido">Mais escolhido</span>`);
+    };
+    const filtrarTudo = () => { const q = $("#buscaPacote")?.value.trim(); if (q && $("#gradePacotes")) incluirPromocoes($("#gradePacotes")); subirEscolhidos(); LISTAS.forEach(filtrar); selar(); desenharManequim(); };
+    const usarGenero = (g) => {
+      genSel = g; if (genSel) areaGen = genSel;
+      document.querySelectorAll("[data-gen-area]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.genArea === areaGen ? "true" : "false"));
+      document.querySelectorAll(".chips [data-gen]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.gen === genSel ? "true" : "false")); filtrarTudo();
+    };
     document.querySelectorAll(".chips [data-gen]").forEach((b) => {
       b.setAttribute("aria-pressed", b.dataset.gen === genSel ? "true" : "false");
-      b.addEventListener("click", () => { genSel = b.dataset.gen; if (genSel) { areaGen = genSel; document.querySelectorAll("[data-gen-area]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.genArea === areaGen ? "true" : "false")); } document.querySelectorAll(".chips [data-gen]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.gen === genSel ? "true" : "false")); filtrarTudo(); });
+      b.addEventListener("click", () => usarGenero(b.dataset.gen));
     });
-    document.querySelectorAll("[data-gen-area]").forEach((b) => b.addEventListener("click", () => { areaGen = b.dataset.genArea; document.querySelectorAll("[data-gen-area]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.genArea === areaGen ? "true" : "false")); filtrarTudo(); }));
-    // Manequim: aparece quando há área no carrinho (avulsa, pacote ou combo); nas áreas avulsas, clicar no corpo marca ou desmarca.
+    const usarGeneroArea = (g) => { areaGen = g; document.querySelectorAll("[data-gen-area]").forEach((x) => x.setAttribute("aria-pressed", x.dataset.genArea === areaGen ? "true" : "false")); filtrarTudo(); };
+    document.querySelectorAll("[data-gen-area]").forEach((b) => b.addEventListener("click", () => usarGeneroArea(b.dataset.genArea)));
+    // Desenho do corpo, sempre à vista. Nas áreas avulsas, tocar numa parte marca ou desmarca a área. Nos pacotes e nas
+    // promoções, mostra só os que têm aquela parte. O que está no carrinho fica pintado nos três.
     const areasDaAba = () => C.areas.filter((a) => !generoArea(a.nome) || generoArea(a.nome) === areaGen);
     // Todas as áreas que estão no carrinho: avulsas, dos pacotes e dos combos.
     const areasDoCarrinho = () => {
@@ -453,30 +570,47 @@
       });
       return [...ids].map(areaPorId).filter(Boolean);
     };
+    // Partes que têm pelo menos um pacote no gênero escolhido (as outras não reagem ao toque).
+    const partesComPacote = (ctx, gen) => new Set((ctx === "promo" ? promoPac : normais).filter((p) => !genero(p.nome) || genero(p.nome) === gen).flatMap((p) => partesDoPacote(p.areas).split(" ")));
     function desenharManequim() {
-      const sel = areasDoCarrinho(); const MQ = window.slManequim;
+      const sel = areasDoCarrinho(); const MQ = window.slManequim; const nomes = sel.map((a) => nomeCurto(a.nome));
+      const acesas = new Set(sel.flatMap((a) => MQ.partesDe(a.nome)));
       document.querySelectorAll(".manequim").forEach((box) => {
         const ctx = box.dataset.ctx; const inter = ctx === "areas"; const gen = inter ? areaGen : (genSel || areaGen);
-        box.hidden = !sel.length; box.closest(".areas-grade")?.classList.toggle("com-manequim", sel.length > 0);
-        box.classList.toggle("so-ver", !inter);
-        if (!sel.length) return;
-        if (box.dataset.gen !== gen) { box.dataset.gen = gen; box.innerHTML = `<div class="mq-barra"><div><strong>Áreas no corpo</strong><span class="mq-n"></span></div><button type="button" class="mq-abrir" aria-haspopup="dialog">Ver no corpo</button></div><div class="mq-topo"><strong>Áreas no corpo</strong><button type="button" class="mq-fechar" aria-label="Fechar o mapa do corpo">×</button></div><div class="mq-corpos"><div class="mq-fig">${MQ.svg(gen)}</div><div class="mq-rot" aria-hidden="true"><span>Frente</span><span>Costas</span></div></div><div class="mq-rosto" hidden><div class="mq-fig">${MQ.svgRosto(gen)}</div><div class="mq-rot rosto" aria-hidden="true"><span>Rosto em detalhe</span></div></div><p class="mq-dica">${inter ? "Toque numa parte do corpo para marcar ou desmarcar." : "Áreas dos pacotes e combos no carrinho."}</p><ul class="mq-lista" aria-live="polite"></ul><button type="button" class="mq-pronto">Concluir</button>`; }
-        const lista = inter ? areasDaAba() : [];
-        const acesas = new Set(sel.flatMap((a) => MQ.partesDe(a.nome)));
-        box.querySelector(".mq-rosto").hidden = ![...acesas].some((i) => MQ.ehRosto(i));
-        box.querySelectorAll(".parte").forEach((g) => { const id = g.dataset.parte; g.classList.toggle("on", acesas.has(id)); g.classList.toggle("livre", !inter || !MQ.areaDaParte(id, lista)); });
-        box.querySelector(".mq-n").textContent = sel.length === 1 ? "1 área escolhida" : `${sel.length} áreas escolhidas`;
-        box.querySelector(".mq-lista").innerHTML = sel.map((a) => `<li>${esc(nomeCurto(a.nome))}</li>`).join("");
+        if (box.dataset.gen !== gen) {
+          box.dataset.gen = gen;
+          const dica = inter ? "Toque numa parte do corpo para marcar ou desmarcar." : "Toque numa parte do corpo para ver os pacotes dela.";
+          box.innerHTML = `<div class="mq-barra"><div><strong>${inter ? "Escolha pelo corpo" : "Ache pelo corpo"}</strong><span class="mq-n"></span></div><button type="button" class="mq-abrir" aria-haspopup="dialog">Ver no corpo</button></div><div class="mq-topo"><strong>${inter ? "Escolha pelo corpo" : "Ache pelo corpo"}</strong><button type="button" class="mq-fechar" aria-label="Fechar o desenho do corpo">×</button></div><p class="mq-dica">${dica}</p><div class="mq-corpos"><div class="mq-fig">${MQ.svg(gen)}</div><div class="mq-rot" aria-hidden="true"><span>Frente</span><span>Costas</span></div></div><div class="mq-rosto" hidden><div class="mq-fig">${MQ.svgRosto(gen)}</div><div class="mq-rot rosto" aria-hidden="true"><span>Rosto em detalhe</span></div></div><p class="mq-escolhidas" hidden>No carrinho:</p><ul class="mq-lista" aria-live="polite"></ul><button type="button" class="mq-pronto">Concluir</button>`;
+        }
+        const lista = inter ? areasDaAba() : []; const comPac = inter ? null : partesComPacote(ctx, gen);
+        box.querySelector(".mq-rosto").hidden = ![...acesas, parteSel].some((i) => MQ.ehRosto(i));
+        box.querySelectorAll(".parte").forEach((g) => {
+          const id = g.dataset.parte; g.classList.toggle("on", acesas.has(id)); g.classList.toggle("filtro", !inter && parteSel === id);
+          g.classList.toggle("livre", inter ? !MQ.areaDaParte(id, lista) : !comPac.has(id));
+        });
+        // Uma linha só, com ou sem escolha: o cartão não muda de altura e a lista embaixo não se mexe.
+        box.querySelector(".mq-n").textContent = nomes.length ? `No carrinho: ${nomes.join(", ")}` : inter ? "Toque no desenho" : "Pacotes por área";
+        box.querySelector(".mq-escolhidas").hidden = !nomes.length;
+        box.querySelector(".mq-lista").innerHTML = nomes.map((n) => `<li>${esc(n)}</li>`).join("");
       });
+      document.querySelectorAll("[data-filtro-parte]").forEach((el) => { el.hidden = !parteSel; el.innerHTML = parteSel ? `Mostrando: <b>${esc(MQ.nomeDaParte(parteSel))}</b> <button type="button" data-limpar-parte>Ver todas as áreas</button>` : ""; });
     }
     document.addEventListener("click", (e) => {
-      const g = e.target.closest('.manequim[data-ctx="areas"] .parte'); if (!g) return;
-      const a = window.slManequim.areaDaParte(g.dataset.parte, areasDaAba()); if (!a) return;
-      alternar("area", a.id);
+      const g = e.target.closest(".manequim .parte");
+      if (g && !g.classList.contains("livre")) {
+        const box = g.closest(".manequim");
+        if (box.dataset.ctx === "areas") { const a = window.slManequim.areaDaParte(g.dataset.parte, areasDaAba()); if (a) { alternar("area", a.id); subirEscolhidos("#listaAreas"); filtrar(LISTAS[2]); } }
+        else { parteSel = parteSel === g.dataset.parte ? "" : g.dataset.parte; filtrarTudo(); if (box.classList.contains("aberto")) { mqFechar(); box.closest(".areas-grade").scrollIntoView(); } }
+        return;
+      }
+      if (e.target.closest("[data-limpar-parte]")) { parteSel = ""; filtrarTudo(); return; }
+      const tg = e.target.closest("[data-trocar-gen]"); if (tg) { if (tg.closest("#areas")) usarGeneroArea(tg.dataset.trocarGen); else usarGenero(tg.dataset.trocarGen); return; }
+      const vp = e.target.closest("[data-ver-promo]");
+      if (vp) { parteSel = ""; abertas.add("#gradePromo"); filtrarTudo(); const el = $(`#gradePromo [data-pac="${CSS.escape(vp.dataset.verPromo)}"]`); el?.scrollIntoView({ block: "center" }); el?.querySelector(".mais")?.focus({ preventScroll: true }); }
     });
     // Celular: abre o mapa do corpo em tela cheia (com botão de fechar, Esc e foco devolvido).
     let mqAnterior = null;
-    const mqFechar = () => { const b = document.querySelector(".manequim.aberto"); if (!b) return; b.classList.remove("aberto"); b.removeAttribute("role"); b.removeAttribute("aria-modal"); document.documentElement.style.overflow = ""; mqAnterior?.focus?.(); };
+    const mqFechar = () => { const b = document.querySelector(".manequim.aberto"); if (!b) return; b.classList.remove("aberto"); b.removeAttribute("role"); b.removeAttribute("aria-modal"); document.documentElement.style.overflow = ""; mqAnterior?.focus?.({ preventScroll: true }); };
     document.addEventListener("click", (e) => {
       const ab = e.target.closest(".mq-abrir"); const fe = e.target.closest(".mq-fechar, .mq-pronto");
       if (ab) { const b = ab.closest(".manequim"); mqAnterior = ab; b.classList.add("aberto"); b.setAttribute("role", "dialog"); b.setAttribute("aria-modal", "true"); document.documentElement.style.overflow = "hidden"; b.scrollTop = 0; b.querySelector(".mq-fechar").focus({ preventScroll: true }); }
@@ -484,8 +618,8 @@
     });
     document.addEventListener("keydown", (e) => { if (e.key === "Escape") mqFechar(); });
     window.matchMedia("(min-width:901px)").addEventListener("change", (m) => { if (m.matches) mqFechar(); });
-    window.desenharManequim = filtrarTudo;
-    LISTAS.forEach(([grade, , busca, mais]) => { $(busca)?.addEventListener("input", filtrarTudo); $(`${mais} button`)?.addEventListener("click", () => { abertas.add(grade); filtrarTudo(); }); });
+    window.desenharManequim = desenharManequim;
+    LISTAS.forEach(({ grade, busca, mais }) => { if (busca) $(busca)?.addEventListener("input", filtrarTudo); $(`${mais} button`)?.addEventListener("click", () => { abertas.add(grade); filtrarTudo(); }); });
     document.querySelector("[data-so-promo]")?.toggleAttribute("hidden", !document.getElementById("promocoes"));
     document.querySelector("[data-so-vale]")?.toggleAttribute("hidden", !document.getElementById("presente"));
     filtrarTudo();
@@ -516,6 +650,7 @@
     const dp = descProg(); const faltaProg = PG() && !dp && pacotesQueContam(ls).length > 0 ? PG().minPacotes - pacotesQueContam(ls).length : 0;
     corpo.innerHTML = `
       ${ls.map((x) => `<div class="item-car"><div><b>${esc(x.nome)}</b><small>${esc(x.desc)}</small><button type="button" class="remover" data-rm="${esc(x.tipo)}" data-id="${esc(x.id)}">Remover</button></div><b class="v">${BRL(x.valor)}</b></div>`).join("")}
+      ${avisoRepetidos(ls)}
       ${C.pagamentoOnline && pac && mx > 1 ? `<div class="formas" role="radiogroup" aria-label="Forma de pagamento">
         <label class="forma"><input type="radio" name="forma" value="vista" ${forma === "vista" ? "checked" : ""}><span><b>À vista: ${BRL(tVista)}</b><small>Pix ou cartão em 1x</small></span></label>
         <label class="forma"><input type="radio" name="forma" value="parcelado" ${forma === "parcelado" ? "checked" : ""}><span><b>Parcelado: até ${mx}x de ${BRL(tPrazo / mx)}</b><small>Cartão de crédito, total ${BRL(tPrazo)}</small></span></label>
@@ -534,7 +669,7 @@
       <div class="total"><span>Total${forma === "parcelado" && mx > 1 ? ` (cartão em ${mx}x)` : ""}</span><span>${BRL(totalFinal())}</span></div>
       ${forma === "parcelado" && mx > 1 ? `<p class="parcela" style="text-align:right;margin-top:-6px">${mx}x de <b>${BRL(totalFinal() / mx)}</b> no cartão</p>` : ""}
       ${C.pagamentoOnline
-        ? `<button type="button" class="btn dourado largo" id="finalizar">Continuar</button><p class="parcela" style="text-align:center">${online() ? "Na próxima etapa você escolhe o horário da sessão." : "Depois do pagamento, você agenda a sessão pelo WhatsApp."}</p><p class="garantia">Se na avaliação a profissional ver que o laser não é indicado para você, você escolhe entre o reembolso integral ou crédito. E você tem 7 dias para desistir da compra, sem precisar explicar.</p>`
+        ? `<button type="button" class="btn dourado largo" id="finalizar">Continuar</button><p class="parcela" style="text-align:center">${online() ? "Na próxima etapa você escolhe o horário da sessão." : "Depois do pagamento, você agenda a sessão pelo WhatsApp."}</p><p class="garantia">${esc(GARANTIA)}</p>`
         : `<div class="msg info">O pagamento online estará disponível em breve. Envie seu pedido pelo WhatsApp e a equipe confirma com você.</div>${C.contato.whatsapp ? `<a class="btn primario largo" target="_blank" rel="noopener" href="${esc(zapLink(`Olá! Quero comprar pelo site:\n${ls.map((x) => `• ${x.nome} (${BRL(x.valor)})`).join("\n")}\nTotal: ${BRL(total())}`))}">Enviar pedido pelo WhatsApp</a>` : ""}`}`;
   }
   // Teclado: o foco fica preso dentro da janela aberta e volta para o botão que a abriu ao fechar.
@@ -550,7 +685,7 @@
     if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
     else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
   }
-  function abrirGaveta() { passoVivo("carrinho"); guardarFoco(); $("#gaveta").hidden = false; desenharGaveta(); document.body.style.overflow = "hidden"; setTimeout(() => $("#gaveta .fechar").focus(), 30); if (!cupom && cupomGuardado()) aplicarGuardado().then(() => { if (!$("#gaveta").hidden) desenharGaveta(); }); }
+  function abrirGaveta() { passoVivo("carrinho"); fecharAviso(); guardarFoco(); $("#gaveta").hidden = false; desenharGaveta(); document.body.style.overflow = "hidden"; setTimeout(() => $("#gaveta .fechar").focus(), 30); if (!cupom && cupomGuardado()) aplicarGuardado().then(() => { if (!$("#gaveta").hidden) desenharGaveta(); }); }
   function fecharGaveta() { if ($("#gaveta").hidden) return; $("#gaveta").hidden = true; document.body.style.overflow = ""; devolverFoco(); }
 
   // ---------- Compra (janela em 3 passos) ----------
@@ -558,6 +693,7 @@
   function abrirJanela(titulo) { $("#janelaTitulo").textContent = titulo; $("#janela").hidden = false; document.body.style.overflow = "hidden"; }
   function fecharJanela() { $("#janela").hidden = true; document.body.style.overflow = ""; devolverFoco(); }
   const nPassos = () => (online() ? 3 : 2);
+  const etapa = (n) => (nPassos() > 1 ? `<p class="etapa">Etapa ${n} de ${nPassos()}</p>` : "");
   const passos = (n, de) => { $("#passos").innerHTML = Array.from({ length: de }, (_, i) => `<span class="${i < n ? "feito" : ""}"></span>`).join(""); };
 
   // Identificador desta visita (aleatório, sem dado pessoal): liga o carrinho com contato ao pedido e evita duplicar.
@@ -582,47 +718,79 @@
     abrirJanela("Seus dados"); passoVivo("dados"); passoDados();
   }
 
+  // Resumo do pedido no topo de "Seus dados": o que está levando, quanto dá e o reembolso, sem precisar lembrar do carrinho.
+  function resumoPedido() {
+    const ls = linhas(); const mx = maxParcelas(); const t = totalFinal(); const desc = Math.round((bruto() - t) * 100) / 100;
+    return `<div class="resumo resumo-pedido">
+        ${ls.map((x) => `<div><span>${esc(x.nome)}</span><b>${BRL(x.valor)}</b></div>`).join("")}
+        ${desc > 0 ? `<div class="desc"><span>${cupom ? `Cupom ${esc(cupom.codigo)}` : "Desconto progressivo"}</span><b>− ${BRL(desc)}</b></div>` : ""}
+        <div class="t"><span>Total</span><span>${BRL(t)}${forma === "parcelado" && mx > 1 ? ` <small>em até ${mx}x de ${BRL(t / mx)}</small>` : ""}</span></div>
+        <p>${esc(GARANTIA)}</p>
+      </div>`;
+  }
+
   function passoDados() {
     passos(1, nPassos()); $("#janelaTitulo").textContent = "Seus dados";
     const d = compra.dados;
+    // Cada campo tem o seu espaço de erro logo embaixo, ligado a ele para o leitor de tela.
+    const campo = (id, nome, rotulo, extra, dica = "") => `<div class="campo"><label for="${id}">${rotulo}</label><input id="${id}" name="${nome}" ${extra} required aria-describedby="${dica ? `h${id} ` : ""}e${id}" value="${esc(d[nome] || "")}"><small class="erro-campo" id="e${id}" hidden></small>${dica ? `<small class="dica" id="h${id}">${dica}</small>` : ""}</div>`;
     $("#janelaCorpo").innerHTML = `
+      ${etapa(1)}${resumoPedido()}
       <form class="form" id="fDados" novalidate>
-        <div class="campo"><label for="cNome">Nome completo</label><input id="cNome" name="nome" autocomplete="name" required value="${esc(d.nome || "")}"></div>
+        ${campo("cNome", "nome", "Nome completo", 'autocomplete="name"')}
         <div class="duas">
-          <div class="campo"><label for="cTel">WhatsApp com DDD</label><input id="cTel" name="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="(61) 90000-0000" required value="${esc(d.tel || "")}"></div>
-          <div class="campo"><label for="cEmail">E-mail</label><input id="cEmail" name="email" type="email" autocomplete="email" required value="${esc(d.email || "")}"></div>
+          ${campo("cTel", "tel", "WhatsApp com DDD", 'type="tel" inputmode="tel" autocomplete="tel" placeholder="(61) 90000-0000"')}
+          ${campo("cEmail", "email", "E-mail", 'type="email" autocomplete="email"')}
         </div>
         <div class="duas">
-          <div class="campo"><label for="cCpf">CPF</label><input id="cCpf" name="cpf" inputmode="numeric" placeholder="000.000.000-00" required aria-describedby="hCpf" value="${esc(d.cpf || "")}"><small class="dica" id="hCpf">Para a nota fiscal e para achar o seu cadastro.</small></div>
-          <div class="campo"><label for="cNasc">Data de nascimento</label><input id="cNasc" name="nasc" type="date" autocomplete="bday" required aria-describedby="hNasc" value="${esc(d.nasc || "")}"><small class="dica" id="hNasc">Compra só para maiores de ${C.legal.idadeMinima} anos.</small></div>
+          ${campo("cCpf", "cpf", "CPF", 'inputmode="numeric" placeholder="000.000.000-00"', "Para a nota fiscal e para achar o seu cadastro.")}
+          ${campo("cNasc", "nasc", "Data de nascimento", 'type="date" autocomplete="bday"', `Compra só para maiores de ${C.legal.idadeMinima} anos.`)}
         </div>
         <p class="parcela">Pedimos só o necessário: nome, WhatsApp e e-mail para o cadastro, a confirmação da compra e o agendamento; CPF para a nota fiscal. Se a compra não for concluída, a equipe pode chamar você pelo WhatsApp para ajudar com este pedido. Veja a <a href="/privacidade" target="_blank">política de privacidade<span class="sr"> (abre em nova aba)</span></a>.</p>
         <div id="eDados" class="msg erro" role="alert" hidden></div>
         <div class="acoes-janela"><button type="button" class="btn" data-voltar-carrinho>Voltar ao carrinho</button><button class="btn primario">Continuar</button></div>
       </form>`;
     mascaraCpf($("#cCpf")); mascaraTel($("#cTel"));
+    const REGRAS = {
+      cNome: (v) => (v.trim().split(/\s+/).length < 2 ? "Escreva o nome e o sobrenome." : ""),
+      cTel: (v) => (soDig(v).length < 10 ? "Escreva o WhatsApp com o DDD." : ""),
+      cEmail: (v) => (/^\S+@\S+\.\S+$/.test(v.trim()) ? "" : "Escreva o e-mail completo, como nome@email.com."),
+      cCpf: (v) => (!soDig(v) ? "Escreva o CPF." : cpfOk(v) ? "" : "Este CPF não confere. Veja se falta ou sobra um número."),
+      cNasc: (v) => (!v ? "Escolha a data de nascimento." : idade(v) < C.legal.idadeMinima ? `A compra pelo site é só para maiores de ${C.legal.idadeMinima} anos. Menores podem ser atendidos com a mãe, o pai ou responsável: fale com a clínica pelo WhatsApp.` : ""),
+    };
+    // Mostra (ou tira) o erro de um campo. Devolve true quando está certo.
+    const mostrarErro = (id) => {
+      const el = $("#" + id); const t = REGRAS[id](el.value); const er = $("#e" + id);
+      er.textContent = t; er.hidden = !t; el.setAttribute("aria-invalid", t ? "true" : "false"); return !t;
+    };
+    // Confere ao sair do campo preenchido; o erro some assim que fica certo. Campo vazio só cobra no "Continuar".
+    Object.keys(REGRAS).forEach((id) => {
+      const el = $("#" + id);
+      el.addEventListener("blur", () => { if (el.value.trim()) mostrarErro(id); });
+      el.addEventListener("input", () => { if (el.getAttribute("aria-invalid") === "true" && !REGRAS[id](el.value)) { mostrarErro(id); $("#eDados").hidden = true; } });
+    });
     $("#fDados").onsubmit = (e) => {
       e.preventDefault();
-      const f = Object.fromEntries(new FormData(e.target));
-      const erro = (t) => { const el = $("#eDados"); el.textContent = t; el.hidden = false; };
-      if (String(f.nome).trim().split(/\s+/).length < 2) return erro("Informe o nome completo.");
-      if (soDig(f.tel).length < 10) return erro("Informe o WhatsApp com DDD.");
-      if (!/^\S+@\S+\.\S+$/.test(f.email)) return erro("Informe um e-mail válido.");
-      if (!cpfOk(f.cpf)) return erro("Confira o CPF.");
-      if (!f.nasc) return erro("Informe a data de nascimento.");
-      if (idade(f.nasc) < C.legal.idadeMinima) return erro(`A compra pelo site é só para maiores de ${C.legal.idadeMinima} anos. Menores podem ser atendidos com a mãe, o pai ou responsável: fale com a clínica pelo WhatsApp.`);
+      const f = Object.fromEntries(new FormData(e.target)); f.email = String(f.email).trim();
+      const erros = Object.keys(REGRAS).filter((id) => !mostrarErro(id));
+      const el = $("#eDados"); el.hidden = !erros.length;
+      if (erros.length) {
+        el.textContent = erros.length === 1 ? "Falta acertar 1 campo, marcado acima." : `Falta acertar ${erros.length} campos, marcados acima.`;
+        $("#" + erros[0]).focus(); return;
+      }
       compra.dados = f;
       try { sessionStorage.setItem("sl_dados", JSON.stringify(f)); } catch { /* ignore */ }
       avisarCarrinho(f);
       if (online()) passoHorario(); else passoRevisao();
     };
-    setTimeout(() => $("#cNome").focus(), 30);
+    // O foco vai para o título: com ele no campo, o teclado do celular já abria e tampava o resumo.
+    setTimeout(() => $("#janelaTitulo").focus(), 30);
   }
 
   function passoHorario() {
     passos(2, 3); $("#janelaTitulo").textContent = "Horário da primeira sessão"; passoVivo("horario");
     $("#janelaCorpo").innerHTML = `
-      <p class="parcela">Sessão de cerca de ${duracao()} minutos. O horário fica reservado por ${C.reservaMinutos} minutos enquanto você paga e é confirmado quando o pagamento é aprovado.</p>
+      ${etapa(2)}<p class="parcela">Sessão de cerca de ${duracao()} minutos. O horário fica reservado por ${C.reservaMinutos} minutos enquanto você paga e é confirmado quando o pagamento é aprovado.</p>
       <div id="seletor"></div>
       <label class="chk"><input type="checkbox" id="depois" ${compra.depois ? "checked" : ""}> Prefiro marcar o horário depois (pelo site ou WhatsApp)</label>
       <div class="acoes-janela"><button type="button" class="btn" id="voltar1">Voltar</button><button type="button" class="btn primario" id="ir3">Continuar</button></div>`;
@@ -636,7 +804,7 @@
     passos(nPassos(), nPassos()); $("#janelaTitulo").textContent = "Revisar e pagar"; passoVivo("revisao");
     const ls = linhas(); const d = compra.dados;
     $("#janelaCorpo").innerHTML = `
-      <div class="resumo">
+      ${etapa(nPassos())}<div class="resumo">
         ${ls.map((x) => `<div><span>${esc(x.nome)}</span><b>${BRL(x.valor)}</b></div>`).join("")}
         ${descProg() ? `<div><span>Desconto progressivo (${String(PG().pct).replace(".", ",")}%)</span><b>− ${BRL(descProg())}</b></div>` : ""}
         ${cupom ? `<div><span>Cupom ${esc(cupom.codigo)}</span><b>− ${BRL(cupom.desconto)}</b></div>` : ""}
@@ -1262,7 +1430,7 @@
     const add = t.closest("[data-add]"); if (add) { alternar(add.dataset.add, add.dataset.id); return; }
     const rm = t.closest("[data-rm]"); if (rm) { alternar(rm.dataset.rm, rm.dataset.id); return; }
     if (t.closest("[data-fechar]")) { fecharGaveta(); return; }
-    if (t.closest("#abrirCarrinho")) { abrirGaveta(); return; }
+    if (t.closest("#abrirCarrinho, [data-ver-carrinho]")) { abrirGaveta(); return; }
     if (t.closest("#finalizar")) { iniciarCompra(); return; }
     const vl = t.closest("[data-vale]"); if (vl) { comprarVale(vl.dataset.vale); return; }
     if (t.closest("#tirarCupom")) { cupom = null; cupomErro = ""; cupomAviso = ""; cupomRecusado = true; desenharGaveta(); return; }
@@ -1303,7 +1471,8 @@
     try { C = emb ? JSON.parse(emb.textContent) : null; } catch { C = null; }
     if (!C) C = await api("GET", "/api/publico/site");
     const ids = new Set([...C.areas.map((a) => "area:" + a.id), ...C.pacotes.map((p) => "pacote:" + p.id), ...(C.combos || []).map((c) => "combo:" + c.id)]);
-    carrinho = carrinho.filter((x) => ids.has(`${x.tipo}:${x.id}`)); guardar();
+    // Pacote que passou a valer pelo preço da promoção: troca no carrinho salvo, sem repetir.
+    carrinho = carrinho.map((x) => (x.tipo === "pacote" && C.trocas?.[x.id] ? { ...x, id: C.trocas[x.id] } : x)).filter((x, i, l) => ids.has(`${x.tipo}:${x.id}`) && l.findIndex((y) => y.tipo === x.tipo && y.id === x.id) === i); guardar();
   }
 
   (async () => {
@@ -1343,6 +1512,8 @@
   const fechar = () => { menu.classList.remove("aberto"); btn.setAttribute("aria-expanded", "false"); };
   btn.addEventListener("click", () => { const abre = !menu.classList.contains("aberto"); menu.classList.toggle("aberto", abre); btn.setAttribute("aria-expanded", String(abre)); });
   menu.addEventListener("click", (e) => { if (e.target.closest("a")) fechar(); });
+  // Tocar fora também fecha (o toque que fecha não aciona o que está embaixo).
+  document.addEventListener("click", (e) => { if (menu.classList.contains("aberto") && !menu.contains(e.target) && !btn.contains(e.target)) { fechar(); if (!e.target.closest(".topo")) { e.preventDefault(); e.stopPropagation(); } } }, true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menu.classList.contains("aberto")) { fechar(); btn.focus(); } });
-  matchMedia("(min-width:981px)").addEventListener("change", fechar);
+  matchMedia("(min-width:1241px)").addEventListener("change", fechar);
 })();

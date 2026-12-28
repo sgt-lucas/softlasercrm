@@ -88,7 +88,7 @@ test('a página inicial é o site e o sistema fica em /sistema', async () => {
 test('catálogo público mostra só o que está à venda, sem dados internos', async () => {
   const c = (await pub('GET', '/api/publico/site')).json();
   assert.equal(c.clinica, 'Soft Laser');
-  assert.deepEqual(c.areas.map((a) => a.id), ['a1', 'a2']);
+  assert.deepEqual(c.areas.map((a) => a.id), ['a2', 'a1'], 'a área oculta não aparece; a do menor preço abre a lista (é o "a partir de")');
   assert.equal(c.pacotes[0].economia, 1200 - 900);
   assert.equal(c.pagamentoOnline, false);
   assert.equal(c.contato.whatsapp, '(61) 99999-0000');
