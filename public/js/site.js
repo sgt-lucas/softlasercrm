@@ -694,7 +694,7 @@
   function fecharJanela() { $("#janela").hidden = true; document.body.style.overflow = ""; devolverFoco(); }
   const nPassos = () => (online() ? 3 : 2);
   const etapa = (n) => (nPassos() > 1 ? `<p class="etapa">Etapa ${n} de ${nPassos()}</p>` : "");
-  const passos = (n, de) => { $("#passos").innerHTML = Array.from({ length: de }, (_, i) => `<span class="${i < n ? "feito" : ""}"></span>`).join(""); };
+  const passos = (n, de) => { $("#janelaCorpo").scrollTop = 0; $("#passos").innerHTML = Array.from({ length: de }, (_, i) => `<span class="${i < n ? "feito" : ""}"></span>`).join(""); };
 
   // Identificador desta visita (aleatório, sem dado pessoal): liga o carrinho com contato ao pedido e evita duplicar.
   function idVisita() {
@@ -718,14 +718,13 @@
     abrirJanela("Seus dados"); passoVivo("dados"); passoDados();
   }
 
-  // Resumo do pedido no topo de "Seus dados": o que está levando, quanto dá e o reembolso, sem precisar lembrar do carrinho.
+  // Resumo do pedido no topo de "Seus dados": o que está levando e quanto dá, sem precisar lembrar do carrinho. O reembolso fica no carrinho e na revisão.
   function resumoPedido() {
     const ls = linhas(); const mx = maxParcelas(); const t = totalFinal(); const desc = Math.round((bruto() - t) * 100) / 100;
     return `<div class="resumo resumo-pedido">
         ${ls.map((x) => `<div><span>${esc(x.nome)}</span><b>${BRL(x.valor)}</b></div>`).join("")}
         ${desc > 0 ? `<div class="desc"><span>${cupom ? `Cupom ${esc(cupom.codigo)}` : "Desconto progressivo"}</span><b>− ${BRL(desc)}</b></div>` : ""}
         <div class="t"><span>Total</span><span>${BRL(t)}${forma === "parcelado" && mx > 1 ? ` <small>em até ${mx}x de ${BRL(t / mx)}</small>` : ""}</span></div>
-        <p>${esc(GARANTIA)}</p>
       </div>`;
   }
 
