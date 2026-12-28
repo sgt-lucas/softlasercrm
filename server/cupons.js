@@ -117,7 +117,10 @@ export function criarTrava({ max = 8, janelaMin = 15, bloqueioMin = 15 } = {}) {
       if (v.n >= max) { v.ate = agora + bloqueioMin * 60e3; v.n = 0; v.desde = agora; }
       m.set(ip, v);
     },
-    acertou(ip) { m.delete(ip); },
+    // Acertar um cupom NÃO apaga os erros anteriores. Se apagasse, quem já tem um cupom válido (o do cadastro,
+    // que qualquer pessoa ganha, ou um divulgado no site) intercalava esse cupom entre os palpites e a trava
+    // nunca fechava. Os erros vencem sozinhos depois de "janelaMin" minutos.
+    acertou() {},
   };
 }
 

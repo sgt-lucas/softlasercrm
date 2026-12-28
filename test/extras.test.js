@@ -224,10 +224,10 @@ test('notificações: inscrição do aparelho e chave pública', async () => {
   const k = (await req('GET', '/api/push/chave', vendas)).json().chave;
   assert.ok(k.length > 60);
   assert.equal((await req('POST', '/api/push/inscrever', vendas, { sub: { endpoint: 'http://inseguro' } })).statusCode, 400);
-  assert.equal((await req('POST', '/api/push/inscrever', vendas, { sub: { endpoint: 'https://push.exemplo.com/abc', keys: { p256dh: 'x', auth: 'y' } } })).statusCode, 200);
+  assert.equal((await req('POST', '/api/push/inscrever', vendas, { sub: { endpoint: 'https://fcm.googleapis.com/fcm/send/abc', keys: { p256dh: 'x', auth: 'y' } } })).statusCode, 200);
   assert.equal((await req('GET', '/api/push/estado', vendas)).json().inscricoes, 1);
   assert.equal((await dados(admin)).missoes !== undefined, true);
-  await req('POST', '/api/push/sair', vendas, { endpoint: 'https://push.exemplo.com/abc' });
+  await req('POST', '/api/push/sair', vendas, { endpoint: 'https://fcm.googleapis.com/fcm/send/abc' });
   assert.equal((await req('GET', '/api/push/estado', vendas)).json().inscricoes, 0);
 });
 
