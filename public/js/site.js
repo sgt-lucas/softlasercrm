@@ -810,7 +810,7 @@
         ${cupom ? `<div><span>Cupom ${esc(cupom.codigo)}</span><b>− ${BRL(cupom.desconto)}</b></div>` : ""}
         <div class="t"><span>Total ${forma === "parcelado" ? `(cartão em até ${maxParcelas()}x)` : "(Pix ou cartão 1x)"}</span><span>${BRL(totalFinal())}</span></div>
       </div>
-      <div class="resumo">
+      <div class="resumo resumo-cliente">
         <div><span>Cliente</span><b>${esc(d.nome)}</b></div>
         <div><span>Primeira sessão</span><b>${!online() ? "Agendamento pelo WhatsApp" : compra.horario ? `${esc(fmtData(compra.horario.data))}, ${esc(compra.horario.hora)}` : "Vou marcar depois"}</b></div>
       </div>
