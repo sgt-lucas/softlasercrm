@@ -60,19 +60,3 @@ jobs:
           name: fotos-da-compra
           path: fotos
           retention-days: 14
-  prova-temporaria:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }
-      - uses: actions/setup-node@v7
-        with: { node-version: 22, cache: npm }
-      - run: npm ci
-      - run: npx playwright install --with-deps webkit
-      - run: git checkout 78e6fde -- public server
-      - name: site antigo, com as barras do iPhone imitadas
-        run: NAVEGADORES=webkit npm run test:navegador && exit 1 || true
-      - name: site antigo, sem imitar nada
-        run: |
-          sed -i "s/, barras: 90, iphone: true//" test/navegador/compra.test.js
-          NAVEGADORES=webkit npm run test:navegador || true
