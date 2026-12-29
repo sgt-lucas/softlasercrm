@@ -58,6 +58,7 @@ import rotasContratosArquivos from './routes/contratosArquivos.js';
 import rotasPaginas, { NAO_INDEXAR } from './paginas.js';
 import { criarSegredos } from './segredos.js';
 import { criarAvisos } from './avisos.js';
+import { criarVigiaMP } from './vigiaMP.js';
 import { criarEmail } from './email.js';
 import rotasEmail from './email.js';
 import rotasMissoes from './routes/missoes.js';
@@ -257,6 +258,7 @@ export async function criarApp(cfg) {
   app.decorate('segredos', segredos);
   const ctx = { db, cfg, store, segredos, site: {} };
   ctx.avisos = criarAvisos(ctx);
+  ctx.vigiaMP = criarVigiaMP(ctx);
   ctx.email = criarEmail(ctx);
   ctx.mpPoint = criarMpPoint(ctx);
   await app.register(rotasAuth, ctx);
@@ -272,6 +274,7 @@ export async function criarApp(cfg) {
   await app.register(async (sub) => rotasSite(sub, ctx));
   await app.register(async (sub) => rotasMetricas(sub, ctx));
   app.decorate('rodadaPedidosSite', () => ctx.site.rodada());
+  app.decorate('conferirMercadoPago', () => ctx.mp.conferirTudo());
   app.decorate('resumoCliente', (id) => ctx.site.resumoCliente(id));
   await app.register(async (sub) => rotasNotas(sub, ctx));
   await app.register(async (sub) => rotasFotos(sub, ctx));

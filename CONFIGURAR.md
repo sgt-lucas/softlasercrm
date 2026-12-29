@@ -103,6 +103,12 @@ Em **Configurações → Integrações → Pagamentos → Avisos de pagamento re
 | Válido **Ignorado**: "formato antigo do Mercado Pago" | Nada. É o aviso antigo (IPN), que o Mercado Pago não deixa conferir. As cobranças novas já pedem só os avisos assinados, então deve sumir conforme as antigas vencem |
 | Válido **Não**: "a assinatura secreta salva aqui está diferente" | Copiar de novo a assinatura secreta em *Suas integrações → sua aplicação → Webhooks* e colar no campo do sistema |
 
+**Quando a conferência automática falha**
+
+O sistema consulta o Mercado Pago sozinho (pedidos do site a cada 3 minutos, cobranças a cada 10). Se a consulta falhar duas vezes seguidas, a administração e a gerência recebem uma notificação e o aviso fica no topo de **Painel → Precisa de você agora** até voltar ao normal. Se a falha continuar, a notificação se repete a cada 6 horas. Pedido do site que vencer nesse meio-tempo aparece no mesmo lugar com o botão **Conferir**, que diz na hora se foi pago.
+
+A notificação chega no celular de quem tocou em **Missões → Ativar notificações** naquele aparelho.
+
 ---
 
 ## 2. Nota fiscal de serviço (NFS-e)

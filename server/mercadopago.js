@@ -16,12 +16,12 @@ export function criarMP({ token, base = 'https://api.mercadopago.com' }) {
       },
       body: corpo ? JSON.stringify(corpo) : undefined,
       signal: AbortSignal.timeout(20000),
-    });
+    }).catch(() => { throw new ErroMP('O Mercado Pago não respondeu. Tente de novo em instantes.'); });
     let j = {};
     try { j = await r.json(); } catch { /* sem corpo */ }
     if (!r.ok) {
       const det = j.cause?.[0]?.description || j.message || j.error || `erro ${r.status}`;
-      if (r.status === 401) throw new ErroMP('O Mercado Pago recusou a credencial (Access Token). Confira em Configurações > Integrações.');
+      if (r.status === 401) throw Object.assign(new ErroMP('O Mercado Pago recusou a credencial (Access Token). Confira em Configurações > Integrações.'), { status: 401 });
       throw Object.assign(new ErroMP(`Mercado Pago: ${det}`), { status: r.status });
     }
     return j;
@@ -30,7 +30,12 @@ export function criarMP({ token, base = 'https://api.mercadopago.com' }) {
     criarPreferencia: (dados) => chamar('POST', '/checkout/preferences', dados),
     criarPagamento: (dados, idem) => chamar('POST', '/v1/payments', dados, idem),
     pagamento: (id) => chamar('GET', `/v1/payments/${encodeURIComponent(id)}`),
-    buscarPorReferencia: (ref) => chamar('GET', `/v1/payments/search?external_reference=${encodeURIComponent(ref)}&sort=date_created&criteria=desc&limit=20`),
+    async buscarPorReferencia(ref) {
+      const j = await chamar('GET', `/v1/payments/search?external_reference=${encodeURIComponent(ref)}&sort=date_created&criteria=desc&limit=20`);
+      // Sem a lista não dá para dizer "não foi pago" (ex.: página de manutenção no lugar da resposta).
+      if (!Array.isArray(j.results)) throw new ErroMP('O Mercado Pago respondeu sem os dados. Tente de novo em instantes.');
+      return j;
+    },
     criarAssinatura: (dados) => chamar('POST', '/preapproval', dados),
     assinatura: (id) => chamar('GET', `/preapproval/${encodeURIComponent(id)}`),
     cancelarAssinatura: (id) => chamar('PUT', `/preapproval/${encodeURIComponent(id)}`, { status: 'cancelled' }),

@@ -107,6 +107,7 @@ server/            servidor (Node.js + Fastify)
   copias.js        cópias automáticas, restauração e envio opcional para S3/R2
   lgpd.js          exportar e anonimizar dados de uma cliente
   mercadopago.js   cliente da API do Mercado Pago e validação dos avisos
+  vigiaMP.js       avisa quando a conferência automática do Mercado Pago falha (Painel e notificação)
   stone.js         Conciliação da Stone: baixa e lê o arquivo de vendas do dia anterior
   nfse.js          DPS (leiaute nacional), assinatura XML e envio com certificado A1 (mTLS)
   segredos.js      credenciais cifradas no banco
