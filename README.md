@@ -115,7 +115,7 @@ public/            telas (HTML/CSS/JS sem etapa de build)
   js/dados.js      ligação das telas com a API + atualização ao vivo (Server-Sent Events)
   entrar.html      login, primeiro acesso e troca de senha
   assinar.html     página pública de assinatura do contrato
-test/              testes da API (npm test)
+test/              testes da API e das telas (npm test); em test/navegador, a compra no site em navegador de verdade
 ```
 
 **Comandos**
@@ -125,6 +125,7 @@ npm install        # instala dependências
 npm start          # sobe em http://localhost:3000 (banco embutido em ./dados)
 npm run dev        # reinicia sozinho ao editar o servidor
 npm test           # testes (banco em memória); com TEST_DATABASE_URL=postgres://... testa no PostgreSQL
+npm run test:navegador  # a compra no site em Chrome e no motor do Safari (antes, uma vez: npx playwright install chromium webkit)
 ```
 
 **Docker (com PostgreSQL)**
