@@ -27,7 +27,7 @@
     "aws4": "^1.13.2",
     "fastify": "^5.12.10",
     "node-forge": "^1.5.0",
-    "nodemailer": "^10.6.8",
+    "nodemailer": "^11.3.0",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "web-push": "^4.0.0",
