@@ -322,6 +322,9 @@ img{max-width:100%}
 .resumo div{display:flex;justify-content:space-between;gap:12px}
 .resumo .t{border-top:1px solid var(--line);padding-top:8px;font-weight:700}
 .resumo b,.resumo .t span:last-child{white-space:nowrap}
+/* Nome comprido quebra a linha. Preso numa linha só, ele alargava a janela e empurrava o botão de pagar para fora da tela do celular. */
+.resumo-cliente b{white-space:normal;text-align:right;overflow-wrap:anywhere}
+.resumo-cliente span{flex:none}
 .resumo-pedido .t{border-color:var(--nude-2);color:var(--navy)}
 .resumo-pedido .t span:last-child{white-space:normal;text-align:right}
 .resumo-pedido .t small{display:block;font-weight:500;font-size:.84rem;color:#4A4F64}

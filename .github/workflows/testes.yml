@@ -38,3 +38,25 @@ jobs:
             psql -h localhost -U teste -d teste -qc "drop database if exists t" -c "create database t"
             TEST_DATABASE_URL=postgres://teste:teste@localhost:5432/t node --test "$f"
           done
+  # A compra no site em navegador de verdade: Chrome e o motor do Safari (WebKit). Dados inventados e Mercado Pago simulado.
+  # As fotos de cada tela ficam 14 dias na página da execução, em "Artifacts".
+  navegador:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Compra no site
+        env:
+          CAPTURAS: fotos
+        run: npm run test:navegador
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: fotos-da-compra
+          path: fotos
+          retention-days: 14
