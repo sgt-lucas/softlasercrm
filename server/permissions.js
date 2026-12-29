@@ -46,6 +46,8 @@ export const COLECOES = {
   // Investimento em anúncios por mídia e mês (tela Anúncios x vendas): quem cuida do dinheiro.
   investimentosMidia: { ler: ['financeiro'], escrever: ['financeiro'] },
   pedidosSite:   { ler: ['comercial', 'pacotes', 'pagamentos'], escrever: ['pacotes'] },
+  // Situação da conferência automática do Mercado Pago (server/vigiaMP.js): o Painel mostra quando está falhando.
+  monitor:       { ler: ['pagamentos'], escrever: SO_ADMIN, soServidor: true },
   // Carrinhos com contato (compra começada no site): só o servidor usa; a equipe vê o lead que nasce deles.
   carrinhosSite: { ler: SO_ADMIN, escrever: SO_ADMIN, soServidor: true },
   // Pedidos das clientes pelo site (desistência, cancelamento, LGPD): só a administração (e quem tem Configurações).

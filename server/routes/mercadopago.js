@@ -339,19 +339,24 @@ export default async function rotasMercadoPago(app, ctx) {
   // ---------- Conferência automática a cada 10 minutos ----------
   // Garante a baixa mesmo sem o aviso automático (sistema no PC, internet instável, aviso perdido).
   async function conferirTudo() {
-    if (!(await segredos.ler('mp_token'))) return;
-    const { rows } = await db.query(
-      `select id from docs where col = 'pagamentos' and data->>'status' = 'pendente'
-         and data->'cobranca'->>'provedor' = 'mercadopago' and (data->'cobranca'->>'criadaEm')::timestamptz > now() - interval '45 days'
-       limit 200`,
-    );
-    for (const r of rows) {
-      try { await conferirParcela(r.id); } catch { /* tenta de novo na próxima rodada */ }
+    const falhas = new Map(); // o que falhar é tentado de novo na próxima rodada; o vigia avisa se continuar
+    if (await segredos.ler('mp_token')) {
+      // Consulta de teste: mostra se o Mercado Pago responde mesmo sem cobrança em aberto. Sem resposta, nem tenta as parcelas.
+      try { await (await mp()).buscarPorReferencia('conferencia-automatica'); } catch (e) { falhas.set('mercadopago', e); }
+      const { rows } = falhas.size ? { rows: [] } : await db.query(
+        `select id from docs where col = 'pagamentos' and data->>'status' = 'pendente'
+           and data->'cobranca'->>'provedor' = 'mercadopago' and (data->'cobranca'->>'criadaEm')::timestamptz > now() - interval '45 days'
+         limit 200`,
+      );
+      for (const r of rows) {
+        try { await conferirParcela(r.id); } catch (e) { falhas.set(r.id, e); }
+      }
     }
+    await ctx.vigiaMP.fimDaRodada('parcelas', falhas);
   }
-  app.decorate('conferirMercadoPago', conferirTudo);
+  ctx.mp.conferirTudo = conferirTudo;
   if (cfg.dataDir !== 'memory://') {
-    const t = setInterval(() => conferirTudo().catch(() => {}), 10 * 60e3);
+    const t = setInterval(() => conferirTudo().catch((e) => console.error('conferência do Mercado Pago', e?.message || e)), 10 * 60e3);
     t.unref?.();
     app.addHook('onClose', async () => clearInterval(t));
   }

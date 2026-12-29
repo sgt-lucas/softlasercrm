@@ -12,6 +12,7 @@
 import { criarMP, pagador, urlAviso, ErroMP } from '../mercadopago.js';
 import { token, novoId } from '../seguranca.js';
 import { idValido } from '../store.js';
+import { podeEscrever, papelDoUsuario } from '../permissions.js';
 import { urlBase } from './integracoes.js';
 import { livresNoDia, agoraLocal, somarDias, horariosClinica, ABERTO, OCUPA } from '../agenda.js';
 import { montarMissao } from './missoes.js';
@@ -879,10 +880,25 @@ export default async function rotasSite(app, ctx) {
     const r = await api.buscarPorReferencia(`site:${pedidoId}`);
     const ok = (r.results || []).find((x) => x.status === 'approved');
     if (ok) await confirmar(pedidoId, ok, 'conferência');
+    // Venceu sem conferência e agora o Mercado Pago respondeu que não houve pagamento: sai do Painel.
+    else if (p.semConferencia) await store.gravar('pedidosSite', pedidoId, ({ semConferencia, ...a }) => a, { usuario: SISTEMA, acao: 'pedido do site conferido: sem pagamento' });
   }
 
+  // Botão "Conferir" do Painel, para o pedido que venceu enquanto a conferência falhava (com login).
+  app.post('/api/pedidos-site/:id/conferir', async (req, reply) => {
+    if (!podeEscrever('pagamentos', papelDoUsuario(req.usuario, store.config()), store.config())) return reply.code(403).send({ erro: 'Seu perfil não pode conferir pagamentos.', codigo: 'permissao' });
+    const { id } = req.params;
+    if (!idValido(id) || !(await store.obter('pedidosSite', id))) return reply.code(404).send({ erro: 'Pedido não encontrado.' });
+    try { await conferirPedido(id); } catch (e) {
+      if (e instanceof ErroMP) return reply.code(502).send({ erro: e.message });
+      throw e;
+    }
+    const p = await store.obter('pedidosSite', id);
+    return { status: p.status, valorMenor: p.status !== 'pago' && !!p.divergencia };
+  });
+
   // Prazo vencido sem pagamento: libera o horário e passa o contato para a equipe como lead.
-  async function expirar(pedidoId, motivo = 'não pagou no prazo') {
+  async function expirar(pedidoId, motivo = 'não pagou no prazo', semConferencia = false) {
     await umPorVez(async () => {
       const p = await store.obter('pedidosSite', pedidoId);
       if (!p || p.status !== 'aguardando') return;
@@ -892,21 +908,24 @@ export default async function rotasSite(app, ctx) {
       }
       // Também quando o pagamento deu erro ao abrir: é justamente quem teve problema e precisa de ajuda.
       const leadId = await leadDeAbandono({ ...p, etapaCompra: motivo === 'erro ao gerar o pagamento' ? 'deu erro ao abrir o pagamento' : `foi para o pagamento e ${motivo}` });
-      await store.gravar('pedidosSite', pedidoId, (a) => ({ ...a, status: 'expirado', expiradoEm: new Date().toISOString(), motivo, leadId }), { usuario: SISTEMA, acao: 'pedido do site expirou' });
+      await store.gravar('pedidosSite', pedidoId, (a) => ({ ...a, status: 'expirado', expiradoEm: new Date().toISOString(), motivo, leadId, ...(semConferencia ? { semConferencia } : {}) }), { usuario: SISTEMA, acao: 'pedido do site expirou' });
     });
   }
 
   async function rodadaPedidos() {
     const { rows } = await db.query("select id, data from docs where col = 'pedidosSite' and data->>'status' = 'aguardando' limit 200");
+    const falhas = new Map();
     for (const r of rows) {
       try {
         // Se o Mercado Pago não responder, o prazo continua valendo (antes o erro pulava o pedido e ele nunca virava lead).
-        try { if (await segredos.ler('mp_token')) await conferirPedido(r.id); } catch { /* confere de novo na próxima rodada */ }
+        // O pedido que vence assim fica marcado (semConferencia) para a equipe conferir se foi pago.
+        try { if (await segredos.ler('mp_token')) await conferirPedido(r.id); } catch (e) { falhas.set(r.id, e); }
         const p = await store.obter('pedidosSite', r.id);
         // 10 minutos de folga depois do prazo (Pix pode demorar um pouco para confirmar).
-        if (p?.status === 'aguardando' && new Date(p.expiraEm).getTime() + 10 * 60e3 < Date.now()) await expirar(r.id);
-      } catch { /* próxima rodada */ }
+        if (p?.status === 'aguardando' && new Date(p.expiraEm).getTime() + 10 * 60e3 < Date.now()) await expirar(r.id, undefined, falhas.has(r.id));
+      } catch (e) { console.error('pedido do site', r.id, e?.message || e); }
     }
+    await ctx.vigiaMP.fimDaRodada('site', falhas);
     try { await rodadaCarrinhos(); } catch { /* próxima rodada */ }
   }
 
@@ -945,7 +964,7 @@ export default async function rotasSite(app, ctx) {
     catalogo: () => ({ areas: areasVisiveis(), pacotes: pacotesVisiveis() }),
   });
   if (cfg.dataDir !== 'memory://') {
-    const t = setInterval(() => rodadaPedidos().catch(() => {}), 3 * 60e3);
+    const t = setInterval(() => rodadaPedidos().catch((e) => console.error('pedidos do site', e?.message || e)), 3 * 60e3);
     t.unref?.();
     app.addHook('onClose', async () => clearInterval(t));
   }
