@@ -145,6 +145,24 @@ export function corrigirSite(c) {
   return { config: { ...c, site, correcoes: { ...(c.correcoes || {}), [MARCA_SITE]: new Date().toISOString() } }, mudancas };
 }
 
+// 30/12/2026 (decisão do Lucas): quem pede para cancelar não paga multa, como o site já diz. O modelo padrão mudou em
+// public/js/app.js; aqui muda o modelo salvo em Configurações, só nos trechos ainda iguais ao padrão antigo.
+// Contratos já assinados guardam o próprio texto e não passam por aqui.
+export const MARCA_CONTRATO = 'contrato-2026-12-30';
+export const TRECHOS_CONTRATO = [
+  ['II) poderá ser retida multa compensatória de 10% (dez por cento) sobre o valor das sessões não realizadas;',
+    'II) a(o) Contratante que pedir a rescisão, nos termos das cláusulas 11.7 e 14, não paga multa. Somente na rescisão por inadimplemento, prevista na cláusula 11.5, poderá ser retida multa compensatória de 10% (dez por cento) sobre o valor das sessões não realizadas;'],
+  ['somado à multa do item II, a diferença', 'somado à multa do item II, quando houver, a diferença'],
+  ['aplicando-se o mesmo acerto de contas da cláusula 11.6.', 'aplicando-se o acerto de contas da cláusula 11.6, sem multa.'],
+  ['14.2. Nos demais casos, aplica-se o acerto de contas da cláusula 11.6.', '14.2. Nos demais casos, aplica-se o acerto de contas da cláusula 11.6, sem multa.'],
+];
+
+export function corrigirContrato(c) {
+  const mudancas = []; let modelo = c.contratoModelo;
+  for (const [antigo, novo] of TRECHOS_CONTRATO) if (modelo?.includes(antigo)) { modelo = modelo.replace(antigo, novo); mudancas.push(novo); }
+  return { config: { ...c, ...(mudancas.length ? { contratoModelo: modelo } : {}), correcoes: { ...(c.correcoes || {}), [MARCA_CONTRATO]: new Date().toISOString() } }, mudancas };
+}
+
 async function aplicarUma(store, marca, corrigir, quem, acao, log) {
   if (store.config()?.correcoes?.[marca]) return;
   let n = 0;
@@ -161,4 +179,5 @@ export async function aplicarCorrecoes(store, log = console) {
   if (!(store.config()?.pacotesModelo || []).length) return;
   await aplicarUma(store, MARCA_CATALOGO, corrigirCatalogo, 'Sistema (correção do catálogo 09/12)', 'padronizou nomes e corrigiu preços do catálogo', log);
   await aplicarUma(store, MARCA_SITE, corrigirSite, 'Sistema (site, 28/12)', 'atualizou a frase e a nota do Google no site', log);
+  await aplicarUma(store, MARCA_CONTRATO, corrigirContrato, 'Sistema (contrato, 30/12)', 'tirou do modelo de contrato a multa de quem pede para cancelar', log);
 }

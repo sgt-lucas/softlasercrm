@@ -1,7 +1,9 @@
 // Correção única do catálogo de 09/12/2026: preços, parcelas, nomes padronizados e pacote escondido do site.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { corrigirCatalogo, nomePadraoPacote, MARCA_CATALOGO } from '../server/correcoes.js';
+import { readFileSync } from 'node:fs';
+import { corrigirCatalogo, corrigirContrato, nomePadraoPacote, MARCA_CATALOGO, MARCA_CONTRATO, TRECHOS_CONTRATO } from '../server/correcoes.js';
+import { CLAUSULA_RE } from '../server/inadimplencia.js';
 
 const areas = [
   { id: 'mig-ar-e2e3deefae462556', nome: 'Braços Inteiros ', preco: 99.9 },
@@ -71,4 +73,20 @@ test('rodar de novo não muda nada', () => {
   const { config: c2, mudancas } = corrigirCatalogo(c1);
   assert.deepEqual(c2.pacotesModelo, c1.pacotesModelo);
   assert.deepEqual(mudancas, []);
+});
+
+test('contrato: o modelo salvo com o texto antigo fica igual ao padrão novo, sem multa para quem pede para cancelar', () => {
+  const padrao = readFileSync(new URL('../public/js/app.js', import.meta.url), 'utf8').match(/const CONTRATO_PADRAO=`([^`]*)`/)[1];
+  for (const [, novo] of TRECHOS_CONTRATO) assert.equal(padrao.split(novo).length, 2, novo);
+  assert.match(padrao, CLAUSULA_RE); // os contratos novos seguem na regra de inadimplência
+  const antigo = TRECHOS_CONTRATO.reduce((t, [velho, novo]) => t.replace(novo, velho), padrao);
+  assert.notEqual(antigo, padrao);
+  const { config } = corrigirContrato({ contratoModelo: antigo });
+  assert.equal(config.contratoModelo, padrao);
+  assert.ok(config.correcoes[MARCA_CONTRATO]);
+});
+
+test('contrato: sem modelo salvo ou com texto próprio da clínica, nada muda', () => {
+  assert.equal('contratoModelo' in corrigirContrato({}).config, false);
+  assert.equal(corrigirContrato({ contratoModelo: 'Texto da clínica' }).config.contratoModelo, 'Texto da clínica');
 });
