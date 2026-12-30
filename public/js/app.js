@@ -124,10 +124,10 @@ IV) Efetuar o pagamento do preço pontualmente e nas condições ajustadas.
 11.5. RESCISÃO POR INADIMPLEMENTO. Não regularizado o débito no prazo da notificação, a SOFT LASER CLINIC poderá considerar este contrato rescindido de pleno direito, nos termos do art. 474 do Código Civil, mediante comunicação escrita à(ao) Contratante. Com a rescisão, cessam as cobranças das parcelas futuras e a cobrança recorrente no cartão.
 11.6. ACERTO DE CONTAS. Rescindido o contrato por qualquer das partes, será feito o acerto de contas da seguinte forma:
 I) cada sessão já realizada será considerada pelo valor proporcional deste contrato, isto é, o valor total contratado dividido pelo número de sessões contratadas;
-II) poderá ser retida multa compensatória de 10% (dez por cento) sobre o valor das sessões não realizadas;
-III) se o valor pago superar o valor das sessões realizadas somado à multa do item II, a diferença será devolvida à(ao) Contratante em até 30 (trinta) dias;
+II) a(o) Contratante que pedir a rescisão, nos termos das cláusulas 11.7 e 14, não paga multa. Somente na rescisão por inadimplemento, prevista na cláusula 11.5, poderá ser retida multa compensatória de 10% (dez por cento) sobre o valor das sessões não realizadas;
+III) se o valor pago superar o valor das sessões realizadas somado à multa do item II, quando houver, a diferença será devolvida à(ao) Contratante em até 30 (trinta) dias;
 IV) se o valor pago for menor, a diferença, com os acréscimos da cláusula 11.2, continuará devida e poderá ser cobrada pelos meios legais, inclusive com inscrição em cadastros de proteção ao crédito, sempre com comunicação prévia à(ao) Contratante.
-11.7. RECIPROCIDADE. A(o) Contratante também poderá rescindir este contrato a qualquer tempo, mediante solicitação por escrito, aplicando-se o mesmo acerto de contas da cláusula 11.6.
+11.7. RECIPROCIDADE. A(o) Contratante também poderá rescindir este contrato a qualquer tempo, mediante solicitação por escrito, aplicando-se o acerto de contas da cláusula 11.6, sem multa.
 11.8. A tolerância da SOFT LASER CLINIC quanto a atrasos não significa renúncia, novação ou alteração das condições deste contrato.
 11.9. A(o) Contratante obriga-se a manter atualizados telefone, e-mail e endereço. A notificação enviada aos contatos informados neste contrato, ou atualizados por escrito pela(o) Contratante, será considerada válida.
 12. A(o) Contratante autoriza a SOFT LASER CLINIC a realizar o tratamento estético contratado.
@@ -135,7 +135,7 @@ IV) se o valor pago for menor, a diferença, com os acréscimos da cláusula 11.
 13.1. Excepcionalmente, mediante solicitação formal e presencial, o tratamento poderá ser cedido a terceiros para execução das sessões remanescentes.
 14. A(o) Contratante poderá rescindir este contrato a qualquer tempo, mediante solicitação por escrito, presencialmente na Clínica ou pelo e-mail/WhatsApp oficial.
 14.1. Se a rescisão for pedida em até 07 (sete) dias da assinatura e nenhuma sessão tiver sido realizada, os valores pagos serão devolvidos integralmente.
-14.2. Nos demais casos, aplica-se o acerto de contas da cláusula 11.6.
+14.2. Nos demais casos, aplica-se o acerto de contas da cláusula 11.6, sem multa.
 14.3. A devolução, quando houver, será feita em até 30 (trinta) dias da data da solicitação.
 15. A(o) Contratante declara-se ciente das seguintes advertências e cuidados:
 I) Não realizar procedimentos que arranquem os pelos pela raiz entre sessões.
@@ -1571,7 +1571,7 @@ V.config=function(){if(!S.cfgDraft){S.cfgDraft=clone(S.config);S.cfgDraft.pacote
     body=`<div class="card"><h2 style="margin-bottom:12px">Clínica</h2><div class="field" style="max-width:360px"><label for="cfgNome">Nome exibido</label><input type="text" id="cfgNome" data-cfg="nome" value="${esc(d.nome||"")}"></div>
       <h3 style="margin:14px 0 6px">Dados impressos no receituário e nas declarações</h3><div class="fgrid">${fld("cfgDocCnpj","CNPJ",`<input type="text" id="cfgDocCnpj" data-cfg="docCnpj" value="${esc(d.docCnpj||d.nfse?.cnpj||"")}">`)}${fld("cfgDocTel","Telefone",`<input type="text" id="cfgDocTel" data-cfg="docTelefone" value="${esc(d.docTelefone||"")}">`)}${fld("cfgDocEnd","Endereço",`<input type="text" id="cfgDocEnd" data-cfg="docEndereco" value="${esc(d.docEndereco||"")}" placeholder="Rua, número, bairro, cidade">`)}</div></div>
     ${accAbrir("salas","Salas e máquinas",d.salas.length?`${d.salas.length} sala${d.salas.length>1?"s":""}: ${d.salas.map(x=>x.nome||"sem nome").join(", ")}`:"Nenhuma sala cadastrada")}<div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="btn sm" data-act="cfgAdd" data-k="salas">Adicionar sala</button></div>${d.salas.map(rowS).join("")||`<div class="empty">Nenhuma sala cadastrada.</div>`}${accFechar}
-    ${accAbrir("contrato","Modelo de contrato",d.contratoModelo?"Texto personalizado":"Texto padrão · revisado pelo advogado")}<div class="row" style="justify-content:flex-end"><button class="btn sm ghost" data-act="ctReset" data-k="contratoModelo">Restaurar texto padrão</button></div>
+    ${accAbrir("contrato","Modelo de contrato",d.contratoModelo?"Texto personalizado":"Texto padrão")}<div class="row" style="justify-content:flex-end"><button class="btn sm ghost" data-act="ctReset" data-k="contratoModelo">Restaurar texto padrão</button></div>
       <p style="margin:0 0 8px;color:var(--muted)">Campos trocados automaticamente: {numero} {data} {dataExtenso} {cliente} {cpf} {nascimento} {sexo} {endereco} {celular} {telFixo} {email} {razaoSocial} {cnpj} {enderecoClinica} {telefoneClinica} {itens} {statusVenda} {numParcelas} {formaPrincipal} {parcelas} {valor} {pagamento} {validade} {sessoes} {areas}. Razão social, CNPJ e endereço vêm de Configurações &gt; Site e dos dados da clínica acima. Revise o texto com seu advogado.</p>
       <textarea id="cfgCt" data-cfg="contratoModelo" style="min-height:260px;font-size:.85rem">${esc(d.contratoModelo||CONTRATO_PADRAO)}</textarea>${accFechar}
     ${accAbrir("termo","Modelo do termo de ciência",d.termoModelo?"Texto personalizado":"Texto padrão")}<div class="row" style="justify-content:flex-end"><button class="btn sm ghost" data-act="ctReset" data-k="termoModelo">Restaurar texto padrão</button></div>
