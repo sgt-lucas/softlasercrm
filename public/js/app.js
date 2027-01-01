@@ -705,7 +705,7 @@ async function baixarCSV(nome,cols,rows,tot){if(!S.dl)return;
     if(c==="host_unavailable"){toast("Abra o app no navegador do computador para baixar arquivos");return}
     if(["bad_request","transform_error","too_large","rejected_extension","extension_not_enabled"].includes(c)){toast("Não foi possível gerar o arquivo");return}
     S.dl=null;render();toast("Download indisponível nesta visualização")}}
-const VIEW_MOD={equipe:"rh",painel:"painel",missoes:"painel",conversas:"comercial",comercial:"comercial",financeiro:"financeiro",agenda:"agenda",clientes:"clientes",pacotes:"pacotes",pagamentos:"pagamentos",relacionamento:"relacionamento",estoque:"estoque",relatorios:"relatorios",config:"config"};
+const VIEW_MOD={avisos:"painel",equipe:"rh",painel:"painel",missoes:"painel",conversas:"comercial",comercial:"comercial",financeiro:"financeiro",agenda:"agenda",clientes:"clientes",pacotes:"pacotes",pagamentos:"pagamentos",relacionamento:"relacionamento",estoque:"estoque",relatorios:"relatorios",config:"config"};
 function blqDoDia(date,profId){return S.bloqueios.filter(b=>(b.semanal?(b.data<=date&&(!b.dataFim||b.dataFim>=date)&&parseYmd(b.data).getDay()===parseYmd(date).getDay()):(b.data<=date&&(b.dataFim||b.data)>=date))&&(!b.profissionalId||(profId!==undefined&&b.profissionalId===profId)))}
 function blqFaixa(b){return b.diaInteiro?[0,24*60]:[toMin(b.horaIni),toMin(b.horaFim)]}
 function intervalos(date,profId){const dw=parseYmd(date).getDay();const m=profId?prof(profId):null;const src=m?.horarioProprio&&m.horarios?m.horarios:horarios();const h={...HORARIO_PADRAO[dw],...HORARIO_VAZIO,...(src[dw]||{})};if(!h.aberto)return[];
@@ -1110,7 +1110,7 @@ function renderNav(){const aval=(grupo(S.pags,"status").get("pago")||[]).length;
   $("#brandName").textContent=S.config.nome||"Soft Laser";
   const real=papelReal();const foot=$("#sideFoot");
   const conta=`<div class="row acct-row"><button class="btn sm ghost" data-act="trocarSenha">Trocar senha</button><button class="btn sm ghost" data-act="sair">Sair</button></div>`;
-  const mini=$("#acctMini");if(mini&&S.me){mini.hidden=false;mini.textContent=initials(S.me.nome)};const sb=$(".side-search");if(sb)sb.hidden=!S.me
+  const mini=$("#acctMini");if(mini&&S.me){mini.hidden=false;mini.textContent=initials(S.me.nome)};const sb=$('.side-search[data-act="buscaRapida"]');if(sb)sb.hidden=!S.me;if(XAv)XAv.sino()
   if(real==="admin"&&S.userNs){foot.innerHTML=`<div class="role-chip"><span><b>${esc(S.me?.nome||"")}</b> · Administração</span><label for="verComoSel" style="font-size:.75rem">Ver o sistema como</label><select id="verComoSel" aria-label="Ver o sistema como"><option value="">Administração</option><option value="gerente" ${S.verComo==="gerente"?"selected":""}>Gerência</option><option value="vendas" ${S.verComo==="vendas"?"selected":""}>Vendas</option><option value="aplicadora" ${S.verComo==="aplicadora"?"selected":""}>Aplicadora</option></select>${conta}</div>`}
   else if(real!=="sem"&&S.userNs){const m=membroDe(S.me?.id);foot.innerHTML=`<div class="role-chip"><span><b>${esc(m?.nome||S.me?.nome||"")}</b></span><span>${esc(FUNCOES[real]||"")}</span>${conta}</div>`}
   else foot.innerHTML=S.me?`<div class="role-chip">${conta}</div>`:""}
@@ -1127,7 +1127,7 @@ function render(){
   if(S.verComo)html+=`<div class="banner note info view-banner"><span>Pré-visualização: você está vendo o sistema como <b>${esc(FUNCOES[S.verComo])}</b>.</span><button class="btn sm" data-act="verComo" data-r="">Voltar para administração</button></div>`;
   if(papel()==="sem")html+=V.acesso();
   else{if(!pode(VIEW_MOD[S.view]))S.view="painel";html+=(V[S.view]||V.painel)()}
-  main.innerHTML=html;desenharJan();
+  main.innerHTML=html;desenharJan();if(XAv)XAv.depoisDoRender();
   if(fid){const el=document.getElementById(fid);if(el){el.focus();if(sel)try{el.setSelectionRange(sel[0],sel[1])}catch(e){}}}
   if(S.view==="agenda"){const w=$(".ag-wrap");if(w&&!S._scrolled){S._scrolled=true;const n=new Date();const first=(grupo(S.ags,"data").get(S.agDate)||[]).filter(a=>a.status!=="cancelado").map(a=>toMin(a.hora)).sort((a,b)=>a-b)[0];let m=S.agDate===today()?n.getHours()*60+n.getMinutes()-60:8*60;if(first!=null&&S.agMode==="dia")m=Math.min(m,first-30);m=Math.max(DAY_START,Math.min(DAY_END,m));w.scrollTop=(m-DAY_START)*PX}}
 }
@@ -1143,7 +1143,7 @@ function desenharJan(){let raiz=$("#janRoot");if(!raiz){if(!S.jan)return;raiz=do
   raiz.innerHTML=`<div class="ovl" id="janOvl"><div class="modal jan" role="dialog" aria-modal="true" aria-label="${esc(w.t)}"><div class="modal-h"><h2>${esc(w.t)}</h2><div class="row" style="flex-wrap:nowrap">${w.x||""}<button type="button" class="x" data-act="janFechar" aria-label="Fechar">×</button></div></div><div class="modal-b">${w.b}</div></div></div>`;
   raiz.querySelector(".modal-b").scrollTop=antes;if(novo)raiz.querySelector(".x").focus();else if(foco)document.getElementById(foco)?.focus()}
 
-const V={};
+const V={avisos:()=>XAv?XAv.view():""};
 /* ----- Painel ----- */
 /* Vendas não vê os totais da clínica no painel: só as próprias vendas, a própria meta e o que há para cobrar. */
 function kpisVendas(hoje,feitas,venc){const id=S.me?.membroId;const meta=+(S.config.profissionais.find(p=>p.id===id)?.metaVendas)||0;const vs=vendasDe("mes").filter(p=>id&&p.vendedorId===id),v=sumV(vs);const cs=new Set(venc.map(p=>p.clienteId)).size;
@@ -1974,7 +1974,8 @@ function openModal({title,body,submit="Salvar",wide=false,left="",consulta=false
   if(onOpen)onOpen(form);buscaEmSelects(root);modalAntes=submit&&!consulta?modalFoto(form):null;
   const f=form.querySelector("input:not([type=hidden]):not([type=checkbox]):not([type=radio]),select,textarea");if(f)f.focus();
 }
-function closeModal(){modalAntes=null;$("#modalRoot").innerHTML="";if(S.novaVersao)setTimeout(tentarNovaVersao,300)}
+const modalSujo=()=>{const f=$("#mform");return !!(f&&modalAntes!=null&&modalFoto(f)!==modalAntes)};
+function closeModal(){modalAntes=null;if(XAv)XAv.fecharFaixa("modal");$("#modalRoot").innerHTML="";if(S.novaVersao)setTimeout(tentarNovaVersao,300)}
 /* Versão nova publicada: a página recarrega sozinha quando ninguém está no meio de algo
    (sem janela aberta, sem digitar, fora das configurações e da migração). Se estiver, mostra o aviso. */
 function ocupado(){const ae=document.activeElement;const digitando=ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&ae.type!=="search"&&ae.value;
@@ -2911,7 +2912,7 @@ const A={
     if(await save("config","clinica",d)){S.cfgDraft=null;toast("Configurações salvas");render();return true}return false}
 };
 /* Missões, notificações, conciliação, maquininha e integrações novas (public/js/extras.js). */
-const XT=window.SLExtras?window.SLExtras({S,A,esc,opt,fld,toast,render,openModal,closeModal,today,addDays,fmtDate,BRL,pode,papel,papelReal,euMembro,cli,lead,patch,save,del,initials,digits,waTo}):null;
+const XT=window.SLExtras?window.SLExtras({S,A,abrirJan:(t,id)=>abrirJan(t,id),fecharJan:()=>fecharJan(),lembrar:h=>{if(XAv)XAv.lembrar(h)},esc,opt,fld,toast,render,openModal,closeModal,today,addDays,fmtDate,BRL,pode,papel,papelReal,euMembro,cli,lead,patch,save,del,initials,digits,waTo}):null;
 V.missoes=()=>XT?XT.viewMissoes():"";
 const XC=window.SLConversas?window.SLConversas({S,A,esc,opt,fld,toast,render,pode,papelReal,cli}):null;
 const XA=window.SLAgentes?window.SLAgentes({S,A,esc,opt,fld,toast,render,openModal,papelReal,cardRobo:()=>XC?XC.cardRobo():""}):null;
@@ -2920,6 +2921,7 @@ V.conversas=()=>XC?XC.viewConversas():"";
 const XR=window.SLRH?window.SLRH({S,A,esc,opt,fld,toast,render,openModal,closeModal,today,addDays,fmtDate,BRL,pode,papelReal,euMembro,save,patch,del,prof,funcaoOf,FUNCOES,comissaoCalc,tipoBaseTxt,monthName,mesAtual,intervalos,blqDoDia,toMin,vendasDe,sumV,valorSessao,durOf}):null;
 const XK=window.SLContab?window.SLContab({S,A,esc,opt,fld,toast,render,openModal,closeModal,today,addDays,fmtDate,BRL,papelReal,save,monthName,mesAtual,sumV,saldoConta,contas,recebido,area,FORMAS,folhaDoMes:XR?XR.folhaDoMes:null}):null;
 const XV=window.SLCrescer?window.SLCrescer({S,A,esc,opt,fld,toast,render,openModal,closeModal,today,addDays,fmtDate,BRL,pode,papelReal,euMembro,save,patch,del,cli,area,saldo,pacoteAtivo,grupo,areaDoGenero,waTo,origens,monthName,mesAtual,contas,FORMAS,ABERTO}):null;
+const XAv=window.SLAvisos?window.SLAvisos({S,A,esc,toast,render,pode,papelReal,closeModal:()=>closeModal(),modalSujo:()=>modalSujo(),nomeTela:k=>(VIEWS.find(v=>v[0]===k)||[])[1],moduloDaTela:k=>VIEW_MOD[k]}):null;
 V.equipe=()=>XR?XR.viewEquipe():"";
 /* ---------- confirmações, lista de espera e busca rápida ---------- */
 const PERIODOS=[["m","Manhã"],["t","Tarde"],["n","Noite"]];
@@ -3368,7 +3370,7 @@ Object.assign(A,{
         catch(e){toast(e.userMessage||"Não foi possível rescindir");return false}}})},
 });
 Object.assign(A,{agAbertos:()=>agAbertosModal()});
-function route(){const h=location.hash.slice(1);const v=VIEWS.some(x=>x[0]===h)?h:"painel";if(v!==S.view){if(v!=="config")S.cfgDraft=null;if(v==="agenda")S._scrolled=false}S.view=v;S.jan=null;render()}
+function route(){const h=location.hash.slice(1);const av=/^avisos(?:\/(\d+))?$/.exec(h);const v=av?"avisos":VIEWS.some(x=>x[0]===h)?h:"painel";if(v!==S.view){if(v!=="config")S.cfgDraft=null;if(v==="agenda")S._scrolled=false}S.view=v;S.jan=null;if(XAv){XAv.sairDe(v);if(av&&av[1])XAv.tocar(av[1])}render()}
 window.addEventListener("hashchange",route);
 
 /* ---------- início ---------- */
@@ -3382,6 +3384,7 @@ route();
   SL.aoNovaVersao(()=>{S.novaVersao=true;tentarNovaVersao()});
   setInterval(tentarNovaVersao,30000);
   subscribe();
+  if(XAv)XAv.carregar();
 })();
 /* Migração do sistema antigo (public/js/migracao.js, carregado antes deste arquivo). */
 const MIG=window.SLMigracao?window.SLMigracao({S,A,esc,opt,toast,render,openModal,baixarCSV,today}):null;

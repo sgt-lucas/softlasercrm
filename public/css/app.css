@@ -636,3 +636,42 @@ details.acc>summary b{font-family:var(--f-display);font-size:1.05rem;white-space
 .regua-item:last-child{border-bottom:0}
 .mini{display:inline-flex;align-items:center;gap:6px;font-size:.9rem;color:var(--muted)}
 .mini input{padding:4px 6px}
+
+/* ---------- central de avisos ---------- */
+.side-avisos{text-decoration:none;position:relative;margin-bottom:-10px}
+.side-avisos[hidden],.side-avisos .badge[hidden]{display:none}
+.side-avisos.on{border-color:var(--beam);color:var(--fg)}
+.side-avisos .badge{background:var(--cta);color:var(--cta-fg);font-variant-numeric:tabular-nums;line-height:1.5}
+.av-li{align-items:flex-start;gap:14px}
+.av-abrir{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;text-align:left;background:none;border:0;padding:4px 0;cursor:pointer;color:var(--fg)}
+.av-abrir:hover .av-t b{text-decoration:underline;text-underline-offset:3px}
+.av-t{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.av-t b{font-weight:500}
+.av-li.novo .av-t b{font-weight:700}
+.av-li.novo .av-t b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--beam);margin-right:7px}
+.av-t small,.av-foco small{color:var(--muted);font-variant-numeric:tabular-nums}
+.av-c{color:var(--muted);overflow-wrap:anywhere}
+.av-li>.btn{flex:none}
+.av-foco{display:flex;flex-direction:column;gap:8px;border:1px solid var(--beam);margin-bottom:16px}
+.av-foco p{margin:0;overflow-wrap:anywhere}
+.av-foco .row{justify-content:flex-end;flex-wrap:wrap;gap:8px}
+.av-faixa{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 14px;margin-bottom:12px}
+.av-faixa span{flex:1;min-width:200px;overflow-wrap:anywhere}
+.av-faixa b{display:block}
+.so-leitor{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.toast a{color:inherit;font-weight:700;margin-left:10px}
+@media (max-width:820px){
+  /* na faixa de cima o sino e a busca ficam pequenos, para sobrar espaço para o menu */
+  .side{gap:8px}
+  .side-search{justify-content:center;width:36px;height:36px;padding:0}
+  .side-avisos{margin-bottom:0}
+  .side-avisos span{display:none}
+  .side-avisos .badge{position:absolute;top:-5px;right:-5px;padding:0 5px}
+  .av-li{flex-direction:column;gap:8px}
+  .av-abrir{width:100%}
+}
+@media (min-width:821px){
+  .menu-fechado .side-avisos{justify-content:center;padding:10px}
+  .menu-fechado .side-avisos span{display:none}
+  .menu-fechado .side-avisos .badge{position:absolute;top:-5px;right:-2px;padding:0 5px}
+}

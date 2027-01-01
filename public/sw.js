@@ -22,7 +22,7 @@ self.addEventListener("notificationclick", (e) => {
   e.waitUntil((async () => {
     const lista = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of lista) {
-      if (c.url.includes("/sistema")) { await c.focus(); try { await c.navigate(url); } catch (err) { /* segue */ } return; }
+      if (c.url.includes("/sistema")) { await c.focus(); try { await c.navigate(url); } catch (err) { c.postMessage({ sl: "abrir", url }); } return; }
     }
     await self.clients.openWindow(url);
   })());

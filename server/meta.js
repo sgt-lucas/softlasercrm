@@ -105,7 +105,7 @@ export default async function rotasMeta(app, { db, cfg, store, segredos, avisos 
             const lead = leadDaMeta(j, conf().origem);
             let novo = false;
             await store.gravar('leads', `meta_${lid}`, (a) => { if (a) return a; novo = true; return lead; }, { usuario: SISTEMA, ip: req.ip, acao: 'lead do anúncio' });
-            if (novo) await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'Novo lead do anúncio', corpo: `${lead.nome}${lead.campanha ? ` · ${lead.campanha}` : ''}`, url: '/sistema#comercial', tag: 'lead' });
+            if (novo) await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'Novo lead do anúncio', corpo: `${lead.nome}${lead.campanha ? ` · ${lead.campanha}` : ''}`, url: '/sistema#comercial', tag: 'lead', item: { tipo: 'lead', id: `meta_${lid}` } });
             resultados.push(novo ? `lead ${lid} criado` : `lead ${lid} já existia`);
           } catch (err) { resultados.push(`lead ${lid}: ${err.message}`); }
         }
