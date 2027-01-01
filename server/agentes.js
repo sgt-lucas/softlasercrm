@@ -196,8 +196,8 @@ export function criarAgentes(ctx) {
     if (!avisar) return;
     const brl = (n) => `R$ ${n.toFixed(2).replace('.', ',')}`;
     await avisos?.notificar({ papeis: ['admin'] }, nivel === 'teto'
-      ? { titulo: `${AGENTES[agente].nome}: teto do mês atingido`, corpo: `Gasto de IA em ${brl(u.reais)} de ${brl(teto)}. O agente para até o mês virar ou o teto subir.`, url: '/sistema#config', tag: `ia_teto_${agente}` }
-      : { titulo: `${AGENTES[agente].nome}: 80% do teto`, corpo: `Gasto de IA em ${brl(u.reais)} de ${brl(teto)} neste mês.`, url: '/sistema#config', tag: `ia_80_${agente}` }).catch(() => {});
+      ? { titulo: `${AGENTES[agente].nome}: teto do mês atingido`, corpo: `Gasto de IA em ${brl(u.reais)} de ${brl(teto)}. O agente para até o mês virar ou o teto subir.`, url: '/sistema#config', tag: `ia_teto_${agente}`, item: { tipo: 'tela', id: 'agentes' } }
+      : { titulo: `${AGENTES[agente].nome}: 80% do teto`, corpo: `Gasto de IA em ${brl(u.reais)} de ${brl(teto)} neste mês.`, url: '/sistema#config', tag: `ia_80_${agente}`, item: { tipo: 'tela', id: 'agentes' } }).catch(() => {});
   }
 
   // Soma o uso de uma chamada (o robô do WhatsApp já soma o dele; os outros chamam esta).

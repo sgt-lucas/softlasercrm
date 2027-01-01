@@ -100,5 +100,10 @@ export async function anonimizarCliente(db, store, id, { usuario, ip, forcar = f
     [id, ids],
   );
   await db.query('delete from links_assinatura where doc_id = any($1::text[])', [ids]);
+  // Os avisos guardados levam o nome no texto: somem os ligados à ficha e os que citam o nome completo.
+  await db.query(
+    "delete from avisos where item_id = any($1::text[]) or (position(' ' in $2) > 0 and position(lower($2) in lower(titulo || ' ' || corpo)) > 0)",
+    [ids, String(ficha.nome || '').trim()],
+  );
   return { registrosAlterados: alterados };
 }

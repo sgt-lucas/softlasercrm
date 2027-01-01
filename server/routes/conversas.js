@@ -75,7 +75,7 @@ export default async function rotasConversas(app, ctx) {
     await anexar(id, [{ de: 'sistema', texto: `Passada para a equipe: ${motivo}` }], { modo: 'humano', aguardando: true, motivo: texto(motivo, 300), passadaEm: new Date().toISOString() });
     if (avisarCliente && !c.teste) await enviar(id, avisarCliente);
     if (!jaEstava && !c.teste) {
-      await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'WhatsApp: cliente aguardando a equipe', corpo: `${c.nome || telBR(c.tel)} · ${texto(motivo, 120)}`, url: '/sistema#conversas', tag: `wa_${id}` });
+      await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'WhatsApp: cliente aguardando a equipe', corpo: `${c.nome || telBR(c.tel)} · ${texto(motivo, 120)}`, url: '/sistema#conversas', tag: `wa_${id}`, item: { tipo: 'conversa', id } });
     }
   }
 
@@ -123,7 +123,7 @@ export default async function rotasConversas(app, ctx) {
     if (!c.teste && !r.ativo) {
       if (!c.aguardando) {
         await gravar(id, (a) => ({ ...a, aguardando: true, motivo: 'Robô desligado: a equipe responde', passadaEm: new Date().toISOString() }));
-        await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'WhatsApp: cliente aguardando a equipe', corpo: `${c.nome || telBR(c.tel)} · robô desligado`, url: '/sistema#conversas', tag: `wa_${id}` });
+        await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'WhatsApp: cliente aguardando a equipe', corpo: `${c.nome || telBR(c.tel)} · robô desligado`, url: '/sistema#conversas', tag: `wa_${id}`, item: { tipo: 'conversa', id } });
       }
       return;
     }
@@ -143,7 +143,7 @@ export default async function rotasConversas(app, ctx) {
     if (conv._conferirPagamento && !c.teste) {
       const { clienteId, nome } = conv._conferirPagamento;
       await anexar(id, [{ de: 'sistema', texto: `Cadastro pelo WhatsApp: confira o pagamento de ${primeiro(nome)} e ligue a venda.` }]);
-      await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'WhatsApp: confira um pagamento', corpo: `${texto(nome, 80)} se cadastrou pelo WhatsApp dizendo que já pagou. Confira o pagamento e ligue a venda.`, url: '/sistema#conversas', tag: `cad_${clienteId}` });
+      await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'WhatsApp: confira um pagamento', corpo: `${texto(nome, 80)} se cadastrou pelo WhatsApp dizendo que já pagou. Confira o pagamento e ligue a venda.`, url: '/sistema#conversas', tag: `cad_${clienteId}`, item: { tipo: 'conversa', id } });
     }
     await gravar(id, (a) => ({ ...a, clienteIds: (conv.clienteIds || []).map((x) => ({ id: x.id, nome: x.nome })), leadId: conv.lead?.id || a.leadId || '' }));
     if (res.erro) {
@@ -151,7 +151,7 @@ export default async function rotasConversas(app, ctx) {
         const u = await robo.usoDoMes();
         if (!u.avisadoTeto && !c.teste) {
           await store.gravar('roboUso', u.mes, (a) => ({ ...(a || {}), avisadoTeto: true }), { usuario: ROBO, semHistorico: true });
-          await avisos.notificar({ papeis: ['admin'] }, { titulo: 'Robô do WhatsApp parou: teto do mês', corpo: `O gasto de IA chegou a R$ ${u.reais.toFixed(2).replace('.', ',')}. As conversas vão para a equipe até o mês virar ou o teto subir.`, url: '/sistema#config', tag: 'robo_teto' });
+          await avisos.notificar({ papeis: ['admin'] }, { titulo: 'Robô do WhatsApp parou: teto do mês', corpo: `O gasto de IA chegou a R$ ${u.reais.toFixed(2).replace('.', ',')}. As conversas vão para a equipe até o mês virar ou o teto subir.`, url: '/sistema#config', tag: 'robo_teto', item: { tipo: 'tela', id: 'agentes' } });
         }
         return passarParaEquipe(id, 'Teto mensal de gasto do robô atingido', { avisarCliente: 'Obrigada pela mensagem! Uma pessoa da nossa equipe vai continuar o atendimento por aqui.' });
       }

@@ -209,6 +209,7 @@ export default async function rotasStone(app, ctx) {
       corpo: `${BRL(total)} no total. Confira em Financeiro → Contas e extrato → Vendas da Stone.${falhas.length ? ` Não foi possível ler: ${falhas.map((c) => c.rotulo).join(', ')}.` : ''}`,
       url: '/sistema#financeiro',
       tag: 'stone_conciliacao',
+      item: { tipo: 'tela', id: 'stone' },
     }).catch(() => {});
   };
 }

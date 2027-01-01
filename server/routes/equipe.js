@@ -27,7 +27,15 @@ export default async function rotasEquipe(app, { db, cfg, store, avisos }) {
     return { ok: true };
   });
   app.post('/api/push/sair', async (req) => { await avisos.sair(req.usuario, String(req.body?.endpoint || '')); return { ok: true }; });
-  app.post('/api/push/teste', async (req) => ({ ok: true, enviados: await avisos.notificar({ usuarios: [req.usuario.id] }, { titulo: 'Notificações ativadas', corpo: 'Você vai receber aqui os avisos do sistema da clínica.', url: '/sistema#missoes', tag: 'teste' }) }));
+  app.post('/api/push/teste', async (req) => ({ ok: true, enviados: await avisos.notificar({ usuarios: [req.usuario.id] }, { titulo: 'Notificações ativadas', corpo: 'Você vai receber aqui os avisos do sistema da clínica.', url: '/sistema#missoes', tag: 'teste', semHistorico: true }) }));
+
+  // ---------- central de avisos (cada pessoa só vê e muda os próprios) ----------
+  app.get('/api/avisos', async (req) => avisos.listar(req.usuario));
+  app.post('/api/avisos/:id', async (req, reply) => {
+    const bool = (v) => (typeof v === 'boolean' ? v : null);
+    const ok = await avisos.marcar(req.usuario, req.params.id, { lido: bool(req.body?.lido), resolvido: bool(req.body?.resolvido) });
+    return ok ? { ok: true } : reply.code(404).send({ erro: 'Aviso não encontrado.' });
+  });
 
   // ---------- agenda no calendário do celular ----------
   // Cada pessoa gera o próprio link. Gerar de novo invalida o anterior. O link mostra só as iniciais
@@ -103,16 +111,16 @@ export default async function rotasEquipe(app, { db, cfg, store, avisos }) {
   });
 
   // ---------- avisos automáticos ----------
-  store.aoGravar(async ({ col, antigo, novo }) => {
+  store.aoGravar(async ({ col, id, antigo, novo }) => {
     if (!novo) return;
     // Cliente chegou: avisa a aplicadora do horário.
     if (col === 'agendamentos' && novo.status === 'compareceu' && antigo?.status !== 'compareceu' && novo.profissionalId) {
       const c = novo.clienteId ? await store.obter('clientes', novo.clienteId) : null;
-      await avisos.notificar({ membros: [novo.profissionalId] }, { titulo: 'Cliente chegou', corpo: `${c?.nome || 'Sua cliente'} chegou para o horário das ${novo.hora || ''}.`, url: '/sistema#agenda', tag: 'chegada' });
+      await avisos.notificar({ membros: [novo.profissionalId] }, { titulo: 'Cliente chegou', corpo: `${c?.nome || 'Sua cliente'} chegou para o horário das ${novo.hora || ''}.`, url: '/sistema#agenda', tag: 'chegada', item: { tipo: 'agendamento', id } });
     }
     // Compra paga pelo site.
     if (col === 'pedidosSite' && novo.status === 'pago' && antigo?.status !== 'pago') {
-      await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: novo.tipo === 'vale' ? 'Vale-presente pago pelo site' : 'Venda paga pelo site', corpo: `${novo.nome || 'Cliente'} · R$ ${Number(novo.total || 0).toFixed(2).replace('.', ',')}`, url: '/sistema#pacotes', tag: 'site' });
+      await avisos.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: novo.tipo === 'vale' ? 'Vale-presente pago pelo site' : 'Venda paga pelo site', corpo: `${novo.nome || 'Cliente'} · R$ ${Number(novo.total || 0).toFixed(2).replace('.', ',')}`, url: '/sistema#pacotes', tag: 'site', item: novo.tipo === 'vale' ? { tipo: 'vale', id: novo.valeId } : { tipo: 'venda', id: novo.vendaId } });
     }
   });
 }

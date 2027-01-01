@@ -394,7 +394,7 @@ export default async function rotasSite(app, ctx) {
       for (const m of (alvo.length ? alvo : membros.filter((x) => x.funcao === 'gerente')).slice(0, 5)) {
         await ctx.criarMissao?.(`d_${id}_${m.id}`.slice(0, 80), montarMissao({ titulo, desc, prazo, prioridade: tipo === 'arrependimento' ? 'urgente' : 'normal', vinculo: cli ? { tipo: 'cliente', id: cli.id, nome: cli.nome } : null, auto: { regra: 'pedidoDireito' } }, m, { id: 'sistema', nome: 'Site' }), { id: null, nome: 'Site' });
       }
-      await ctx.avisos?.notificar({ papeis: ['admin'] }, { titulo: 'Pedido de cliente pelo site', corpo: titulo, url: '/sistema#config', tag: 'pedido-direito' });
+      await ctx.avisos?.notificar({ papeis: ['admin'] }, { titulo: 'Pedido de cliente pelo site', corpo: titulo, url: '/sistema#config', tag: 'pedido-direito', item: { tipo: 'pedido', id } });
     } catch (e) { console.error('pedido da cliente', e?.message || e); }
     // Confirmação imediata por e-mail (se o e-mail automático estiver configurado).
     let emailEnviado = false;
@@ -480,11 +480,11 @@ export default async function rotasSite(app, ctx) {
         await store.gravar('leads', o.id, (a) => ({ ...a, historico: [...(a.historico || []), { em, texto: `Cadastrou-se no site e ganhou um cupom. Veja o lead "${ORIGEM_CADASTRO}" desta pessoa.` }] }), { usuario: SISTEMA, acao: 'lead: aviso de cadastro no site' });
       }
       contarCadastro(req.ip);
-      return { ...publico(cp), novo: true };
+      return { ...publico(cp), novo: true, leadId };
     });
     if (r.erro) return reply.code(409).send({ erro: r.erro });
-    const { novo, ...resposta } = r;
-    if (novo) ctx.avisos?.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'Novo cadastro no site', corpo: `${nome} ganhou o cupom de ${String(oferta.pct).replace('.', ',')}%. Chame no WhatsApp em até 24h.`, url: '/sistema#comercial', tag: 'lead' })?.catch?.(() => {});
+    const { novo, leadId, ...resposta } = r;
+    if (novo) ctx.avisos?.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'Novo cadastro no site', corpo: `${nome} ganhou o cupom de ${String(oferta.pct).replace('.', ',')}%. Chame no WhatsApp em até 24h.`, url: '/sistema#comercial', tag: 'lead', item: { tipo: 'lead', id: leadId } })?.catch?.(() => {});
     return resposta;
   });
 

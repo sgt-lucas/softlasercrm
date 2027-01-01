@@ -128,7 +128,7 @@ export default async function rotasChaves(app, { db, cfg, store, segredos, aviso
     );
     if (!rows.length) return reply.code(409).send({ erro: 'Este aparelho já está cadastrado.' });
     await store.registrar({ usuario: u, acao: `cadastrou um aparelho para entrar com Face ID ou digital (${nome})`, ip: req.ip });
-    avisos?.notificar({ usuarios: [u.id] }, { titulo: `${nome} cadastrado no seu login`, corpo: 'Não foi você? Remova em Minha conta.', url: '/sistema#painel', tag: 'seguranca' });
+    avisos?.notificar({ usuarios: [u.id] }, { titulo: `${nome} cadastrado no seu login`, corpo: 'Não foi você? Remova em Minha conta.', url: '/sistema#painel', tag: 'seguranca', item: { tipo: 'tela', id: 'conta' } });
     return { ok: true, id };
   });
 

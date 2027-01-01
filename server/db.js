@@ -152,6 +152,20 @@ const MIGRACOES = [
      usuario_id text references usuarios(id) on delete cascade,
      expira_em timestamptz not null
    );`,
+  // Central de avisos: um aviso por pessoa, guardado 90 dias. item_* diz o que o toque abre.
+  `create table if not exists avisos (
+     id bigserial primary key,
+     usuario_id text not null references usuarios(id) on delete cascade,
+     em timestamptz not null default now(),
+     titulo text not null,
+     corpo text not null default '',
+     url text not null default '/sistema',
+     item_tipo text,
+     item_id text,
+     lido_em timestamptz,
+     resolvido_em timestamptz
+   );
+   create index if not exists avisos_usuario on avisos (usuario_id, em desc);`,
 ];
 
 function envolver(exec, query, tx, close, tipo) {

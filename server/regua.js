@@ -334,7 +334,7 @@ export default async function rotasRegua(app, ctx) {
     if (!ag.pediuRemarcar) {
       await store.gravar('agendamentos', d.i, (a) => ({ ...a, pediuRemarcar: { em: new Date().toISOString(), via: 'e-mail' } }), { usuario: quem, ip: req.ip, acao: 'cliente pediu para remarcar pelo e-mail' });
       const c = await store.obter('clientes', ag.clienteId);
-      try { await ctx.avisos?.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'Cliente pediu para remarcar', corpo: `${c?.nome || 'Cliente'} · ${quando}`, url: '/sistema#agenda', tag: 'remarcar' }); } catch { /* segue */ }
+      try { await ctx.avisos?.notificar({ papeis: ['admin', 'gerente', 'vendas'] }, { titulo: 'Cliente pediu para remarcar', corpo: `${c?.nome || 'Cliente'} · ${quando}`, url: '/sistema#agenda', tag: 'remarcar', item: { tipo: 'agendamento', id: d.i } }); } catch { /* segue */ }
     }
     const z = zapDe(`Olá! Preciso remarcar minha sessão de ${dataBR(ag.data)}, às ${ag.hora}.`);
     return html(reply, 'Pedido enviado', `<p>Avisamos a clínica que você precisa remarcar a sessão de <b>${quando}</b>. A equipe vai falar com você.</p>${z ? `<p>Se preferir, já chame a gente:</p><a class="b" href="${esc(z)}">Falar no WhatsApp</a>` : ''}`);

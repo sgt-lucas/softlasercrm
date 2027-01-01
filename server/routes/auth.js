@@ -29,7 +29,7 @@ export const criarContarFalha = ({ db, store, avisos }) => async (u, ip, acao, m
   await store.registrar({ usuario: u, acao, ip });
   if (!travou) return;
   await store.registrar({ usuario: u, acao: `login bloqueado por 15 minutos (5 ${motivo})`, ip });
-  avisos?.notificar({ papeis: ['admin'] }, { titulo: 'Login bloqueado por tentativas', corpo: `${u.nome} (${u.login}): 5 ${motivo} seguidos. IP ${ip}. Se não foi a pessoa, troque a senha dela.`, url: '/sistema#config', tag: 'seguranca' });
+  avisos?.notificar({ papeis: ['admin'] }, { titulo: 'Login bloqueado por tentativas', corpo: `${u.nome} (${u.login}): 5 ${motivo} seguidos. IP ${ip}. Se não foi a pessoa, troque a senha dela.`, url: '/sistema#config', tag: 'seguranca', item: { tipo: 'tela', id: 'usuarios' } });
 };
 
 export default async function rotasAuth(app, { db, cfg, store, segredos, avisos }) {

@@ -13,6 +13,15 @@ const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 const novoId = () => `m${Date.now().toString(36)}${crypto.randomBytes(4).toString('hex')}`;
 const txt = (v, max) => String(v ?? '').trim().slice(0, max);
 const VINCULOS = ['cliente', 'venda', 'agendamento', 'lead'];
+// Telas que quem cria a missão pode escolher para ela abrir.
+const TELAS = ['agenda', 'clientes', 'conversas', 'comercial', 'pacotes', 'pagamentos', 'financeiro', 'relacionamento', 'estoque', 'equipe', 'relatorios'];
+
+const devolvida = (m) => (m.despachos || []).some((d) => d.tipo === 'devolvida');
+// A ação pedida foi feita: encerra, ou manda para conferência quando a missão pede.
+function feitaPeloSistema(a, tipo, texto) {
+  const em = new Date().toISOString();
+  return { ...a, status: a.conferir ? 'conferir' : 'encerrada', ...(a.conferir ? {} : { encerradaEm: em }), ajuda: false, alerta: false, despachos: [...(a.despachos || []), { tipo, texto, por: 'sistema', porNome: 'Sistema (automática)', em }] };
+}
 export const DESPACHOS = {
   resolvido: 'Resolvido',
   parcial: 'Resolvido em parte',
@@ -62,6 +71,7 @@ export function montarMissao(base, membro, criador) {
     hora: HORA.test(base.hora || '') ? base.hora : '',
     prioridade: base.prioridade === 'urgente' ? 'urgente' : 'normal',
     vinculo: limparVinculo(base.vinculo),
+    ...(TELAS.includes(base.tela) ? { tela: base.tela } : {}),
     passos: limparPassos(base.passos),
     conferir: base.tipo === 'aviso' ? false : !!base.conferir,
     status: 'aberta',
@@ -83,10 +93,11 @@ export default async function rotasMissoes(app, ctx) {
   const url = '/sistema#missoes';
   const erro = (reply, code, msg) => reply.code(code).send({ erro: msg });
 
-  async function avisarNova(m) {
+  const sobre = (id) => ({ tipo: 'missao', id });
+  async function avisarNova(m, id) {
     await avisos.notificar({ membros: [m.resp] }, {
       titulo: m.tipo === 'aviso' ? 'Novo aviso' : m.prioridade === 'urgente' ? 'Missão urgente' : 'Nova missão',
-      corpo: m.titulo, url, tag: 'missao',
+      corpo: m.titulo, url, tag: 'missao', item: sobre(id),
     });
   }
 
@@ -94,7 +105,7 @@ export default async function rotasMissoes(app, ctx) {
   async function criar(id, m, usuario) {
     let criada = false;
     await store.gravar('missoes', id, (antigo) => { if (antigo) return antigo; criada = true; return m; }, { usuario, acao: 'criou' });
-    if (criada) await avisarNova(m);
+    if (criada) await avisarNova(m, id);
     return criada;
   }
   ctx.criarMissao = criar;
@@ -158,6 +169,7 @@ export default async function rotasMissoes(app, ctx) {
       if (b.conferir !== undefined && o.tipo !== 'aviso') o.conferir = !!b.conferir;
       if (b.passos !== undefined) o.passos = limparPassos(b.passos, a.passos || []);
       if (b.vinculo !== undefined) o.vinculo = limparVinculo(b.vinculo);
+      if (b.tela !== undefined) { if (TELAS.includes(b.tela)) o.tela = b.tela; else delete o.tela; }
       if (novoResp) { o.resp = novoResp.id; o.respNome = novoResp.nome || ''; }
       return o;
     }, meta(req));
@@ -233,9 +245,9 @@ export default async function rotasMissoes(app, ctx) {
     // Avisos para quem criou e para a gerência.
     const criador = r.criadoPor && r.criadoPor !== 'sistema' ? [r.criadoPor] : [];
     const nome = req.usuario.nome;
-    if (tipo === 'ajuda') await avisos.notificar({ usuarios: criador, papeis: ['admin', 'gerente'] }, { titulo: `${nome} pediu ajuda`, corpo: `${r.titulo}: ${texto}`, url, tag: 'missao' }, { excetoUsuario: req.usuario.id });
-    else if (alertaAdiamento) await avisos.notificar({ usuarios: criador, papeis: ['admin', 'gerente'] }, { titulo: 'Missão adiada 3 vezes', corpo: `${nome}: ${r.titulo}`, url, tag: 'missao' }, { excetoUsuario: req.usuario.id });
-    else if (r.status === 'conferir') await avisos.notificar({ usuarios: criador.length ? criador : [], papeis: criador.length ? [] : ['admin', 'gerente'] }, { titulo: 'Missão para conferir', corpo: `${nome}: ${r.titulo} (${DESPACHOS[tipo]})`, url, tag: 'missao' }, { excetoUsuario: req.usuario.id });
+    if (tipo === 'ajuda') await avisos.notificar({ usuarios: criador, papeis: ['admin', 'gerente'] }, { titulo: `${nome} pediu ajuda`, corpo: `${r.titulo}: ${texto}`, url, tag: 'missao', item: sobre(req.params.id) }, { excetoUsuario: req.usuario.id });
+    else if (alertaAdiamento) await avisos.notificar({ usuarios: criador, papeis: ['admin', 'gerente'] }, { titulo: 'Missão adiada 3 vezes', corpo: `${nome}: ${r.titulo}`, url, tag: 'missao', item: sobre(req.params.id) }, { excetoUsuario: req.usuario.id });
+    else if (r.status === 'conferir') await avisos.notificar({ usuarios: criador.length ? criador : [], papeis: criador.length ? [] : ['admin', 'gerente'] }, { titulo: 'Missão para conferir', corpo: `${nome}: ${r.titulo} (${DESPACHOS[tipo]})`, url, tag: 'missao', item: sobre(req.params.id) }, { excetoUsuario: req.usuario.id });
     return { ok: true, status: r.status, prazo: r.prazo };
   });
 
@@ -254,7 +266,7 @@ export default async function rotasMissoes(app, ctx) {
       if (acao === 'encerrar') o.encerradaEm = em;
       return o;
     }, meta(req));
-    if (acao === 'devolver') await avisos.notificar({ membros: [r.resp] }, { titulo: 'Missão devolvida', corpo: `${r.titulo}: ${texto}`, url, tag: 'missao' });
+    if (acao === 'devolver') await avisos.notificar({ membros: [r.resp] }, { titulo: 'Missão devolvida', corpo: `${r.titulo}: ${texto}`, url, tag: 'missao', item: sobre(req.params.id) });
     return { ok: true };
   });
 
@@ -283,8 +295,43 @@ export default async function rotasMissoes(app, ctx) {
       }
     }
     criadas += await regrasAutomaticas(config, hoje, membros);
+    await concluirFeitas();
     return criadas;
   }
+
+  // ---------- concluir sozinha ----------
+  // Só as ações que o sistema consegue conferir; abrir a tela não conta. As escritas à mão seguem no Despachar.
+  const um = async (sql, params) => (await ctx.db.query(sql, params)).rows[0];
+  const FEITA = {
+    atraso: async (m) => !(await um("select 1 from docs where col = 'pagamentos' and id = any($1::text[]) and data->>'status' = 'pendente' and data->>'vencimento' < $2 limit 1",
+      [m.auto.parcelas || [m.id.slice('a_atraso_'.length)], agoraLocal().data])),
+    lead: async (m) => {
+      const l = m.vinculo?.tipo === 'lead' ? await store.obter('leads', m.vinculo.id) : null;
+      return !!l && (!!l.ultimoContato || (l.etapa || 'novo') !== 'novo' || (l.historico || []).some((h) => h.canal));
+    },
+    semagenda: async (m) => !!(await um("select 1 from docs where col = 'agendamentos' and data->>'pacoteId' = $1 and coalesce(data->>'status','') <> 'cancelado' limit 1", [m.id.slice('a_semagenda_'.length)])),
+    estoque: async (m) => {
+      const p = await store.obter('produtos', m.auto.produto);
+      if (!p || !/^[0-9.]+$/.test(String(p.minimo ?? ''))) return false;
+      const { saldo } = await um("select coalesce(sum((data->>'qtd')::numeric), 0) as saldo from docs where col = 'movEstoque' and data->>'produtoId' = $1 and (data->>'qtd') ~ '^-?[0-9.]+$'", [m.auto.produto]);
+      return Number(saldo) > Number(p.minimo);
+    },
+    // O identificador da missão é d_<pedido>_<pessoa>.
+    pedidoDireito: async (m) => (await store.obter('pedidosDireitos', m.id.split('_')[1] || ''))?.status === 'respondido',
+  };
+
+  async function concluirFeitas(regra) {
+    const { rows } = await ctx.db.query("select id, data from docs where col = 'missoes' and data->>'status' = 'aberta' and data->'auto'->>'regra' = any($1::text[])", [regra ? [regra] : Object.keys(FEITA)]);
+    for (const { id, data: m } of rows) {
+      // Quem conferiu e devolveu disse que ainda falta: só o despacho fecha.
+      if (devolvida(m) || !(await FEITA[m.auto.regra]({ ...m, id }))) continue;
+      let mudou = false;
+      const r = await store.gravar('missoes', id, (a) => { if (a?.status !== 'aberta') return a; mudou = true; return m.auto.regra === 'atraso' ? feitaPeloSistema(a, 'paga', 'As parcelas desta missão não estão mais em atraso.') : feitaPeloSistema(a, 'feita', 'A ação pedida foi registrada no sistema.'); }, { usuario: SISTEMA, acao: 'concluiu (ação feita)' });
+      if (mudou && r.status === 'conferir') await avisos.notificar({ papeis: ['admin', 'gerente'] }, { titulo: 'Missão para conferir', corpo: r.titulo, url, tag: 'missao', item: sobre(id) });
+    }
+  }
+  const GATILHO = { pagamentos: 'atraso', leads: 'lead', agendamentos: 'semagenda', movEstoque: 'estoque', produtos: 'estoque', pedidosDireitos: 'pedidoDireito' };
+  store.aoGravar(({ col }) => (GATILHO[col] ? concluirFeitas(GATILHO[col]) : null));
 
   // Cobrança: uma missão por cliente, que acompanha as parcelas e fecha sozinha quando a dívida acaba.
   // O fechamento vale mesmo com a regra desligada, para não sobrar missão de parcela já paga.
@@ -305,7 +352,7 @@ export default async function rotasMissoes(app, ctx) {
     const texto = async (x) => textoCobranca(x.parcelas.map((i) => porId.get(i)).filter(Boolean), await nomeDe(x.clienteId));
     const grava = (id, fn, acao) => store.gravar('missoes', id, (a) => (a && ['aberta', 'conferir'].includes(a.status) ? fn(a) : a), { usuario: SISTEMA, acao });
     const nota = (a, tipo, t) => ({ despachos: [...(a.despachos || []), { tipo, texto: t, por: 'sistema', porNome: SISTEMA.nome, em: new Date().toISOString() }] });
-    for (const id of plano.fechar) await grava(id, (a) => ({ ...a, ...nota(a, 'paga', 'As parcelas desta missão não estão mais em atraso.'), status: 'encerrada', encerradaEm: new Date().toISOString(), ajuda: false, alerta: false }), 'fechou (parcelas pagas)');
+    for (const id of plano.fechar) await grava(id, (a) => (a.status === 'conferir' || (a.conferir && devolvida(a)) ? a : feitaPeloSistema(a, 'paga', 'As parcelas desta missão não estão mais em atraso.')), 'fechou (parcelas pagas)');
     for (const { id } of plano.juntar) await grava(id, (a) => ({ ...a, ...nota(a, 'cancelada', 'Juntada na missão única de cobrança desta cliente.'), status: 'cancelada' }), 'juntou na cobrança da cliente');
     for (const x of plano.atualizar) {
       const t = await texto(x);

@@ -110,7 +110,7 @@ export function criarTrabalhoAgentes(ctx) {
     const id = `${agente}_${tipo}_${periodo || agoraLocal().data}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80);
     const doc = { agente, tipo, titulo: limpa(titulo, 200), texto: limpa(texto, 20000), periodo, criadoEm: new Date().toISOString(), ...extra };
     await store.gravar('iaRelatorios', id, () => doc, { usuario: SISTEMA_IA, semHistorico: true });
-    await ctx.avisos?.notificar({ papeis: ['admin'] }, { titulo: `${AGENTES[agente].nome}: ${doc.titulo}`, corpo: 'O relatório está em Configurações → Agentes de IA → Relatórios.', url: '/sistema#config', tag: `ia_rel_${agente}` }).catch(() => {});
+    await ctx.avisos?.notificar({ papeis: ['admin'] }, { titulo: `${AGENTES[agente].nome}: ${doc.titulo}`, corpo: 'O relatório está em Configurações → Agentes de IA → Relatórios.', url: '/sistema#config', tag: `ia_rel_${agente}`, item: { tipo: 'tela', id: 'agentes' } }).catch(() => {});
     return { id, ...doc };
   }
 
